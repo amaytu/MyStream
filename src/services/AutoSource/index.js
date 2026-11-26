@@ -4,5 +4,6 @@ const parseStream = require('./parseStream');
 const scoreStream = require('./scoreStream');
 const selectStreams = require('./selectStreams');
 const deviceCapabilities = require('./deviceCapabilities');
+const { getAudioPreference, setAudioPreference } = require('./audioPreference');
 
-module.exports = { parseStream, scoreStream, selectStreams, deviceCapabilities };
+module.exports = { parseStream, scoreStream, selectStreams, deviceCapabilities, getAudioPreference, setAudioPreference };

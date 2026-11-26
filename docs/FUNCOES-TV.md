@@ -1,0 +1,38 @@
+# MyStream TV — funções pedidas
+
+> Princípio: app **didático como a Netflix**. Qualquer pessoa usa sem explicação; tudo intuitivo e responsivo no controle remoto. Na dúvida, menos opções.
+
+## Ordem de trabalho
+
+1. Telas principais utilizáveis na TV (Início, Busca, Filmes, Séries, **Assistir mais tarde**, Detalhes, Player).
+2. App Android TV (WebView + stremio-server-go embutido).
+3. Funções abaixo.
+
+## 1. Assistir mais tarde
+
+- Botão **+** nos Detalhes (e no hero do Início) salva filme ou série.
+- **Assistir mais tarde** é item do menu lateral, ao lado de Filmes, Séries e Buscar (substitui "Minha lista").
+
+## 2. Saída automática da lista
+
+- Começou a assistir um item da lista: ele **sai de Assistir mais tarde** e vai para **Continuar assistindo**.
+- Terminou: sai das duas. "Terminou" não é 100% da duração, por causa dos créditos:
+  - filme: ≥ 92% assistido **ou** faltando ≤ 7 min (o que vier primeiro);
+  - episódio: ≥ 95% **ou** faltando ≤ 2 min; série só sai quando o último episódio disponível termina.
+  - Se o addon informar início dos créditos, isso tem prioridade sobre as regras acima.
+
+## 3. Avançar/voltar segurando ◀ ▶
+
+- Toque curto: ±10 s.
+- Segurando: velocidade sobe com o tempo pressionado, de **1x até 5x**, para frente (▶) e para trás (◀).
+  - Sugestão: 1x → 2x (0,6 s) → 3x (1,2 s) → 4x (1,8 s) → 5x (2,4 s).
+- Durante a busca mostra só a barra de progresso com a posição-alvo e a velocidade (ex.: "▶▶ 3x · 42:10"); o vídeo salta para a posição ao soltar (não reproduz acelerado, que pesa na TV fraca).
+
+## 4. Player limpo
+
+- Só: **pausar/continuar** e **avançar/voltar**. Sem troca de idioma ou legenda (o conteúdo já é PT-BR dublado ou legendado, escolhido antes de tocar).
+- Barra de progresso aparece ao apertar qualquer tecla e some em 3 s.
+- Opções que podem ser adicionadas depois (só se o usuário pedir):
+  - **Próximo episódio** automático nos créditos (com "Pular" de 10 s);
+  - **Pular abertura** (quando houver marcação);
+  - **Trocar fonte** escondido, só se a atual travar (hoje o AutoSource já troca sozinho).
