@@ -1,0 +1,69 @@
+// Copyright (C) 2026 MyStream contributors — GPL-2.0
+
+// Extrai características de um stream a partir do que os addons escrevem em name/title/description.
+// Os addons não seguem um padrão, então tudo aqui é heurística tolerante.
+
+const normalize = (text) => text
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '');
+
+const RESOLUTIONS = [
+    [2160, /\b(2160p|4k|uhd)\b/],
+    [1440, /\b1440p\b/],
+    [1080, /\b(1080p|fhd|full ?hd)\b/],
+    [720, /\b(720p|hd ?rip)\b|\bhd\b/],
+    [480, /\b(480p|576p|sd)\b/],
+];
+
+const parseSize = (text) => {
+    const match = text.match(/(?:💾\s*)?(\d+(?:[.,]\d+)?)\s*(gb|gib|mb|mib)\b/);
+    if (!match) return null;
+    const value = parseFloat(match[1].replace(',', '.'));
+    return match[2].startsWith('g') ? value * 1024 : value; // MB
+};
+
+const parseSeeders = (text) => {
+    const match = text.match(/👤\s*(\d+)/) || text.match(/\bseed(?:ers|s)?\s*[:=]?\s*(\d+)/);
+    return match ? parseInt(match[1], 10) : null;
+};
+
+const parseStream = (stream, addon = {}) => {
+    const raw = [stream.name, stream.title, stream.description, stream.behaviorHints && stream.behaviorHints.filename]
+        .filter((part) => typeof part === 'string')
+        .join('\n');
+    const text = normalize(raw);
+
+    const resolution = (RESOLUTIONS.find(([, re]) => re.test(text)) || [null])[0];
+    const dual = /\b(dual|dual ?audio|multi ?audio|multi)\b/.test(text);
+    const subbedPt = /(legendad|sub(s|title)?s? ?pt|pt-?br ?subs?)/.test(text);
+    // "PT-BR"/bandeira sozinhos são ambíguos (podem ser da legenda): só contam como dublado se não for legendado
+    const dubExplicit = /(dublad|\bdub\b|nacional)/.test(text);
+    const dubHint = /(pt-?br|portugues|🇧🇷|\bptbr\b)/.test(text);
+    const dubbed = dual || dubExplicit || (dubHint && !subbedPt);
+
+    let kind = 'other';
+    if (typeof stream.url === 'string') kind = 'http';
+    else if (typeof stream.infoHash === 'string') kind = 'torrent';
+
+    return {
+        stream,
+        addonName: addon.name || null,
+        addonId: addon.id || null,
+        kind,
+        resolution,
+        dubbed,
+        dual,
+        subbedPt,
+        cached: /\[(rd|ad|pm|tb|dl|ed|oc|pk)\+\]|⚡|\bcached\b|\binstant\b/.test(text),
+        cam: /\b(cam|camrip|hdcam|ts|telesync|hdts|tc|telecine)\b/.test(text),
+        hevc: /\b(x265|h\.?265|hevc)\b/.test(text),
+        av1: /\bav1\b/.test(text),
+        hdr: /\b(hdr10\+?|hdr|dolby ?vision|dovi|dv)\b/.test(text),
+        sizeMb: parseSize(text),
+        seeders: parseSeeders(raw.toLowerCase()),
+        notWebReady: Boolean(stream.behaviorHints && stream.behaviorHints.notWebReady),
+    };
+};
+
+module.exports = parseStream;

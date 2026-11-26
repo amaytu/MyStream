@@ -1,0 +1,79 @@
+// Copyright (C) 2026 MyStream contributors — GPL-2.0
+
+const parseStream = require('../src/services/AutoSource/parseStream');
+const scoreStream = require('../src/services/AutoSource/scoreStream');
+const selectStreams = require('../src/services/AutoSource/selectStreams');
+
+const TV_1080 = { maxResolution: 1080, hevc: true, av1: false, hdr: false, torrents: true, nativePlayer: false };
+const TV_NO_SERVER = { ...TV_1080, torrents: false };
+
+describe('parseStream', () => {
+    test('lê formato do Torrentio', () => {
+        const p = parseStream({ name: 'Torrentio\n1080p', title: 'Movie.2026.1080p.WEB-DL.DUAL.x265\n👤 152 💾 2.4 GB ⚙️ TPB', infoHash: 'abc' });
+        expect(p).toMatchObject({ kind: 'torrent', resolution: 1080, dual: true, dubbed: true, hevc: true, seeders: 152 });
+        expect(Math.round(p.sizeMb)).toBe(2458);
+    });
+
+    test('legendado com PT-BR não vira dublado', () => {
+        const p = parseStream({ name: 'Addon BR', title: 'Filme 720p LEGENDADO PT-BR', url: 'https://x/y.mp4' });
+        expect(p).toMatchObject({ kind: 'http', resolution: 720, subbedPt: true, dubbed: false });
+    });
+
+    test('detecta debrid em cache e CAM', () => {
+        expect(parseStream({ name: '[RD+] Comet 4K', url: 'https://x' }).cached).toBe(true);
+        expect(parseStream({ name: 'Filme HDCAM', url: 'https://x' }).cam).toBe(true);
+    });
+});
+
+describe('scoreStream', () => {
+    test('idioma é filtro obrigatório', () => {
+        const dub = parseStream({ title: 'Filme 1080p DUBLADO', url: 'https://x' });
+        const original = parseStream({ title: 'Movie 1080p WEB', url: 'https://x' });
+        expect(scoreStream(dub, { audio: 'sub', device: TV_1080 })).toBe(-Infinity);
+        expect(scoreStream(original, { audio: 'dub', device: TV_1080 })).toBe(-Infinity);
+        expect(scoreStream(dub, { audio: 'dub', device: TV_1080 })).toBeGreaterThan(0);
+    });
+
+    test('torrent sem streaming server ou sem seeds é descartado', () => {
+        const t = parseStream({ title: 'Movie 1080p DUAL\n👤 40', infoHash: 'a' });
+        expect(scoreStream(t, { audio: 'dub', device: TV_NO_SERVER })).toBe(-Infinity);
+        const dead = parseStream({ title: 'Movie 1080p DUAL\n👤 0', infoHash: 'b' });
+        expect(scoreStream(dead, { audio: 'dub', device: TV_1080 })).toBe(-Infinity);
+    });
+
+    test('4K numa TV 1080p não vence um 1080p equivalente', () => {
+        const uhd = parseStream({ title: 'Filme 2160p DUBLADO', url: 'https://a' });
+        const fhd = parseStream({ title: 'Filme 1080p DUBLADO', url: 'https://b' });
+        const ctx = { audio: 'dub', device: TV_1080 };
+        expect(scoreStream(fhd, ctx)).toBeGreaterThan(scoreStream(uhd, ctx));
+    });
+});
+
+describe('selectStreams', () => {
+    const groups = [
+        { addon: { name: 'A' }, streams: [
+            { title: 'Filme 1080p DUBLADO', url: 'https://slow/1.mp4' },
+            { title: 'Filme 1080p DUBLADO', url: 'https://fast/2.mp4' },
+            { title: 'Filme 720p LEGENDADO', url: 'https://c/3.mp4' },
+        ] },
+        { addon: { name: 'B' }, streams: [
+            { title: 'Filme 1080p DUAL\n👤 3', infoHash: 'h1' },
+            { title: 'Filme 1080p DUAL\n👤 3', infoHash: 'h1' }, // duplicado
+        ] },
+    ];
+
+    test('mede latência e reordena; remove duplicados e idioma errado', async () => {
+        const fetchImpl = (url) => new Promise((resolve) => {
+            setTimeout(() => resolve({ ok: true, status: 206 }), url.includes('slow') ? 600 : 5);
+        });
+        const latency = { candidates: 3, timeoutMs: 1000 };
+        const result = await selectStreams(groups, { audio: 'dub', device: TV_1080, probe: latency, fetchImpl });
+        expect(result.map((r) => r.stream.url || r.stream.infoHash)).toEqual(['https://fast/2.mp4', 'https://slow/1.mp4', 'h1']);
+    });
+
+    test('fonte que não responde vai para o fim', async () => {
+        const fetchImpl = (url) => (url.includes('fast') ? Promise.reject(new Error('down')) : Promise.resolve({ ok: true, status: 206 }));
+        const result = await selectStreams(groups, { audio: 'dub', device: TV_1080, fetchImpl });
+        expect(result[result.length - 1].stream.url).toBe('https://fast/2.mp4');
+    });
+});

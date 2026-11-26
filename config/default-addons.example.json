@@ -1,0 +1,28 @@
+{
+    "$comment": "Copie para config/default-addons.json (ignorado pelo git) e preencha as URLs vazias. Addons com configurationRequired precisam da URL JÁ configurada (com seu token/opções), gerada na página /configure de cada addon. Teste com: pnpm addons:check",
+    "content": [
+        { "name": "Brazuca Torrents", "transportUrl": "https://94c8cb9f702d-brazuca-torrents.baby-beamup.club/manifest.json" },
+        { "name": "Torrentio", "transportUrl": "https://torrentio.strem.fun/manifest.json" },
+        { "name": "Mico-Leão Dublado", "transportUrl": "" },
+        { "name": "FenixFlix", "transportUrl": "" },
+        { "name": "Iracemaflix", "transportUrl": "" },
+        { "name": "CineTorrent", "transportUrl": "" },
+        { "name": "FrostStream", "transportUrl": "" },
+        { "name": "MediaFusion", "transportUrl": "", "note": "Exige configuração (gere a URL em /configure)" },
+        { "name": "Comet", "transportUrl": "", "note": "Exige configuração com serviço debrid" },
+        { "name": "KnightCrawler", "transportUrl": "", "note": "Self-hosted ou instância hospedada" },
+        { "name": "Jackettio", "transportUrl": "", "note": "Exige Jackett + debrid" },
+        { "name": "Orion", "transportUrl": "", "note": "Exige chave da API Orion" },
+        { "name": "Anime Kitsu", "transportUrl": "https://anime-kitsu.strem.fun/manifest.json" }
+    ],
+    "subtitles": [
+        { "name": "OpenSubtitles v3", "transportUrl": "https://opensubtitles-v3.strem.io/manifest.json" },
+        { "name": "OpenSubtitles PRO", "transportUrl": "", "note": "Exige login OpenSubtitles" },
+        { "name": "SubDL Subtitles", "transportUrl": "", "note": "Exige chave da API SubDL" },
+        { "name": "SubSource Subtitles", "transportUrl": "" },
+        { "name": "SubSense", "transportUrl": "" },
+        { "name": "Stremio Community Subtitles", "transportUrl": "" },
+        { "name": "SubMaker", "transportUrl": "" },
+        { "name": "Subtito", "transportUrl": "" }
+    ]
+}

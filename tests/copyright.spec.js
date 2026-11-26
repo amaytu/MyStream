@@ -3,7 +3,8 @@
 const fs = require('fs');
 const { default: readdirp} = require('readdirp');
 
-const COPYRIGHT_HEADER = /^\/\/ Copyright \(C\) 2017-\d{4} Smart code 203358507.*/;
+// MyStream: arquivos novos usam o cabeçalho do MyStream (GPL-2.0)
+const COPYRIGHT_HEADER = /^\/\/ Copyright \(C\) (2017-\d{4} Smart code 203358507|\d{4} MyStream contributors).*/;
 
 describe('copyright', () => {
     test('js', async () => {

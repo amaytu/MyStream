@@ -1,5 +1,6 @@
 // Copyright (C) 2017-2023 Smart code 203358507
 
+const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const { execSync } = require('child_process');
@@ -13,6 +14,17 @@ const TerserPlugin = require('terser-webpack-plugin');
 const packageJson = require('./package.json');
 
 const COMMIT_HASH = execSync('git rev-parse HEAD').toString().trim();
+
+// MyStream: addons pré-instalados (config/default-addons.json, fora do git)
+const DEFAULT_ADDONS = (() => {
+    const file = process.env.MYSTREAM_ADDONS_CONFIG || path.resolve(__dirname, 'config', 'default-addons.json');
+    if (!fs.existsSync(file)) return '[]';
+    const config = JSON.parse(fs.readFileSync(file, 'utf8'));
+    const entries = [].concat(config.content || [], config.subtitles || [])
+        .filter((addon) => typeof addon.transportUrl === 'string' && addon.transportUrl.length > 0)
+        .map(({ name, transportUrl }) => ({ name, transportUrl }));
+    return JSON.stringify(entries);
+})();
 
 const THREAD_LOADER = {
     loader: 'thread-loader',
@@ -222,7 +234,8 @@ module.exports = (env, argv) => ({
             SERVICE_WORKER_DISABLED: false,
             DEBUG: argv.mode !== 'production',
             VERSION: packageJson.version,
-            COMMIT_HASH
+            COMMIT_HASH,
+            MYSTREAM_DEFAULT_ADDONS: DEFAULT_ADDONS
         }),
         new webpack.ProvidePlugin({
             Buffer: ['buffer', 'Buffer']

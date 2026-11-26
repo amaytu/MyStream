@@ -1,0 +1,104 @@
+// Copyright (C) 2026 MyStream contributors — GPL-2.0
+
+// Instala em silêncio os addons padrão definidos em config/default-addons.json.
+// O usuário nunca vê nem gerencia addons: eles só alimentam o AutoSource.
+
+const React = require('react');
+const { useCore } = require('stremio/core');
+const { useProfile } = require('stremio/common');
+
+const STORAGE_KEY = 'mystream.defaultAddons.attempted';
+const FETCH_TIMEOUT_MS = 8000;
+
+const readDefaults = () => {
+    try {
+        const list = JSON.parse(process.env.MYSTREAM_DEFAULT_ADDONS || '[]');
+        return Array.isArray(list) ? list : [];
+    } catch (_) {
+        return [];
+    }
+};
+
+const readAttempted = () => {
+    try {
+        return new Set(JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]'));
+    } catch (_) {
+        return new Set();
+    }
+};
+
+const saveAttempted = (set) => {
+    try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(Array.from(set)));
+    } catch (_) {
+        // storage indisponível (modo privado / TV sem storage): tenta de novo no próximo boot
+    }
+};
+
+const fetchManifest = async (transportUrl) => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+    try {
+        const response = await fetch(transportUrl, { signal: controller.signal });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        return await response.json();
+    } finally {
+        clearTimeout(timer);
+    }
+};
+
+const DefaultAddonsInstaller = () => {
+    const core = useCore();
+    const profile = useProfile();
+    const userId = profile.auth?.user?._id ?? 'anonymous';
+    // lido via ref: a lista muda a cada install e não deve reiniciar o efeito
+    const addonsRef = React.useRef(profile.addons);
+    addonsRef.current = profile.addons;
+
+    React.useEffect(() => {
+        const defaults = readDefaults();
+        if (defaults.length === 0) return;
+
+        let cancelled = false;
+        const attempted = readAttempted();
+        const installedUrls = new Set(addonsRef.current.map((addon) => addon.transportUrl));
+        const installedIds = new Set(addonsRef.current.map((addon) => addon.manifest.id));
+        // "attempted" é por usuário: se o usuário (ou o app) remover um addon, não reinstala sozinho
+        const pending = defaults.filter(({ transportUrl }) => !installedUrls.has(transportUrl) && !attempted.has(`${userId}|${transportUrl}`));
+
+        (async () => {
+            for (const { name, transportUrl } of pending) {
+                if (cancelled) return;
+                try {
+                    const manifest = await fetchManifest(transportUrl);
+                    if (installedIds.has(manifest.id)) continue;
+                    if (manifest.behaviorHints?.configurationRequired) {
+                        console.warn(`[MyStream] ${name}: precisa de URL já configurada em config/default-addons.json`);
+                        continue;
+                    }
+                    core.transport.dispatch({
+                        action: 'Ctx',
+                        args: {
+                            action: 'InstallAddon',
+                            args: { transportUrl, manifest, flags: { official: false, protected: false } }
+                        }
+                    });
+                    installedIds.add(manifest.id);
+                    attempted.add(`${userId}|${transportUrl}`);
+                    saveAttempted(attempted);
+                } catch (error) {
+                    // offline ou addon fora do ar: tenta de novo no próximo boot
+                    console.warn(`[MyStream] Falha ao instalar ${name}:`, error.message);
+                }
+            }
+        })();
+
+        return () => {
+            cancelled = true;
+        };
+    }, [userId, core.transport]);
+
+    return null;
+};
+
+module.exports = DefaultAddonsInstaller;

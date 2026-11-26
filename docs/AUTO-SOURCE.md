@@ -1,0 +1,52 @@
+# AutoSource — seleção automática de fonte
+
+**Regra de produto:** o usuário nunca vê nem escolhe addons. Ele escolhe o título, **Dublado** ou **Legendado**, o episódio (ou "Assistir") — e o app decide de onde tocar.
+
+## Fluxo
+
+```
+Detalhes ──► [Dublado | Legendado] ──► Episódio / Assistir
+                                            │
+             streams de todos os addons ◄───┘  (core: MetaDetails → streams)
+                         │
+         parseStream → scoreStream → filtra/ordena
+                         │
+         probe: mede latência real dos 3 melhores (HTTP Range 0-0, 2,5 s)
+                         │
+         toca o 1º ──falhou/travou──► próximo da lista (fallback silencioso)
+                         │
+         legenda (se Legendado): melhor PT-BR dos addons de legenda
+```
+
+## Pontuação (`src/services/AutoSource`)
+
+| Critério | Efeito |
+|---|---|
+| Idioma | **Filtro.** Dublado exige DUBLADO/DUAL/NACIONAL (PT-BR/bandeira só contam se não for "legendado"). Legendado exige áudio original (DUAL serve). |
+| Compatibilidade | **Filtro.** HEVC/AV1 que a TV não decodifica, torrent sem streaming server, torrent com 0 seeds, `notWebReady` sem player nativo. |
+| Qualidade | 2160 = 100, 1080 = 80, 720 = 55, 480 = 25, desconhecida = 40. Acima do que a tela mostra vale a nota da tela − 10 (gasta banda à toa). |
+| Velocidade | Debrid em cache +60, HTTP direto +40, torrent até +50 (log dos seeds). |
+| Latência medida | < 0,5 s +30 · < 1,5 s +15 · < 3 s 0 · lenta −30 · sem resposta −200. |
+| Penalidades | CAM/TS −300, HDR em tela SDR −20, arquivo > 20 GB −20. |
+
+O resultado é uma **lista ordenada**: o primeiro toca, os demais ficam prontos como fallback.
+
+## Addons padrão
+
+- Lista em `config/default-addons.example.json`. Copie para `config/default-addons.json` (fora do git, porque URLs configuradas carregam tokens pessoais de debrid/OpenSubtitles) e preencha as URLs.
+- `pnpm addons:check` testa cada URL e diz se está **OK**, precisa **CONFIGURAR** ou está fora do ar.
+- No build, o webpack embute a lista; `DefaultAddonsInstaller` instala em silêncio no primeiro boot (e não reinstala um addon removido).
+- A aba e o menu de Addons foram removidos da navegação.
+
+## Limitações conhecidas
+
+- **Torrents precisam do streaming server** (o `server.js` do Stremio rodando na rede). Sem ele, o AutoSource só usa fontes HTTP/debrid. Isso afeta Brazuca Torrents, Torrentio, Mico-Leão, KnightCrawler etc. sem debrid.
+- Comet, MediaFusion, Jackettio, Orion, OpenSubtitles PRO e SubDL só funcionam com a URL já configurada (token/conta).
+- A detecção de idioma e qualidade é heurística sobre o texto que cada addon escreve. Ajuste os padrões em `parseStream.js` e cubra com teste em `tests/autoSource.spec.js`.
+
+## Próximos passos de integração
+
+1. Tela de Detalhes (TV): seletor Dublado/Legendado + botão Assistir, chamando `selectStreams` com os streams do `MetaDetails`.
+2. Player: ao erro ou buffering > 8 s nos primeiros 15 s, troca para o próximo stream da lista.
+3. Legendas: escolher automaticamente a melhor PT-BR (casando nome do release/hash) quando "Legendado".
+4. Lembrar a preferência Dublado/Legendado por série.

@@ -4,3 +4,5 @@
 /npm-debug.log
 .DS_Store
 .prettierignore
+# MyStream: URLs de addons podem conter tokens pessoais
+/config/default-addons.json
