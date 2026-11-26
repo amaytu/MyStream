@@ -54,6 +54,9 @@ const selectStreams = async (groups, { audio, device, probe = DEFAULT_PROBE, fet
     if (probe && typeof fetchImpl === 'function') {
         const candidates = ranked.slice(0, probe.candidates).filter((item) => item.kind === 'http');
         const timings = await Promise.all(candidates.map((item) => probeHttp(item.stream.url, probe.timeoutMs, fetchImpl)));
+        // Se nenhum respondeu, o problema é a medição (CORS, rede bloqueada), não as fontes:
+        // penalizar todos jogaria os melhores para trás dos que nem foram medidos.
+        if (timings.every((ms) => ms === null)) return ranked;
         candidates.forEach((item, index) => {
             item.latencyMs = timings[index];
             item.score += latencyPoints(timings[index]);

@@ -77,3 +77,44 @@ describe('selectStreams', () => {
         expect(result[result.length - 1].stream.url).toBe('https://fast/2.mp4');
     });
 });
+
+describe('selectStreams sem medição possível', () => {
+    test('mantém a ordem quando nenhuma sonda responde (ex.: CORS)', async () => {
+        const groups = [{ addon: { name: 'A' }, streams: [
+            { title: 'Filme 720p DUBLADO', url: 'https://a/720.mp4' },
+            { title: 'Filme 1080p DUBLADO', url: 'https://a/1080.mp4' },
+            { title: 'Filme 480p DUBLADO', url: 'https://a/480.mp4' },
+            { title: 'Filme DUBLADO', url: 'https://a/sem-resolucao.mp4' },
+        ] }];
+        const failing = () => Promise.reject(new Error('CORS'));
+        const ranked = await selectStreams(groups, { audio: 'dub', device: TV_1080, fetchImpl: failing });
+        expect(ranked.map((item) => item.resolution)).toEqual([1080, 720, null, 480]);
+    });
+});
+
+describe('audioPreference', () => {
+    const { getAudioPreference, setAudioPreference } = require('../src/services/AutoSource/audioPreference');
+    const memoryStorage = () => {
+        const data = {};
+        return { getItem: (key) => (key in data ? data[key] : null), setItem: (key, value) => { data[key] = String(value); } };
+    };
+
+    test('padrão é dublado', () => {
+        expect(getAudioPreference('tt1', memoryStorage())).toBe('dub');
+    });
+
+    test('lembra por título e usa a última escolha nos demais', () => {
+        const storage = memoryStorage();
+        setAudioPreference('tt1', 'sub', storage);
+        expect(getAudioPreference('tt1', storage)).toBe('sub');
+        expect(getAudioPreference('tt2', storage)).toBe('sub');
+        setAudioPreference('tt2', 'dub', storage);
+        expect(getAudioPreference('tt1', storage)).toBe('sub');
+        expect(getAudioPreference('tt2', storage)).toBe('dub');
+    });
+
+    test('storage corrompido ou bloqueado não quebra', () => {
+        expect(getAudioPreference('tt1', { getItem: () => '{oops' })).toBe('dub');
+        expect(() => setAudioPreference('tt1', 'sub', { getItem: () => null, setItem: () => { throw new Error('quota'); } })).not.toThrow();
+    });
+});

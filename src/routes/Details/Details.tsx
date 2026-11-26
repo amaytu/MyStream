@@ -26,7 +26,7 @@ import Actions from './Actions';
 import Toolbar from './Actions/Toolbar';
 import Videos from './Videos';
 import type { ScrollMemory } from './Videos';
-import Streams from './Streams';
+import AutoPlay, { AudioToggle, useAudioPreference } from './AutoPlay';
 import Live from './Live';
 import Placeholder from './Placeholder';
 import Panel from './Panel';
@@ -82,6 +82,8 @@ const Details = () => {
     const { share } = useMetaLinks(metaItem?.links);
     const trailerHref = metaItem?.trailerStreams[0]?.deepLinks.player ?? null;
     const [season, setSeason] = useSeason();
+    // MyStream: Dublado/Legendado lembrado por título, escolhido já na tela da série
+    const [audio, setAudio] = useAudioPreference(id);
     const actions = useDetailsActions(metaItem, details.libraryItem);
     const primary = usePrimaryAction(metaItem, video, details.libraryItem, details.streams, canMarkWatched);
     const originPath = useMemo(() => getStoredOrigin(), [getStoredOrigin]);
@@ -204,6 +206,12 @@ const Details = () => {
                                         <Placeholder variant={streamPath !== null && type !== 'movie' ? 'episode' : 'hero'} />
                                         :
                                         <Hero key={metaItem.id} metaItem={metaItem} video={video} libraryItem={details.libraryItem} compact={isMobile}>
+                                            {
+                                                streamPath === null && metaItem.type !== 'movie' ?
+                                                    <AudioToggle className={styles['audio-toggle']} value={audio} onSelect={setAudio} />
+                                                    :
+                                                    null
+                                            }
                                             <Actions
                                                 primary={primary}
                                                 trailerHref={trailerHref}
@@ -220,12 +228,12 @@ const Details = () => {
                 </div>
                 {
                     streamPath !== null ?
-                        <Streams
+                        <AutoPlay
                             streams={streams}
                             video={video}
-                            type={streamPath.type}
                             canMarkWatched={canMarkWatched}
-                            onEpisodeSearch={onEpisodeSearch}
+                            audio={audio}
+                            onAudioSelect={setAudio}
                         />
                         :
                         metaPath !== null && type === 'movie' && metaLoading ?
