@@ -167,3 +167,19 @@ html:not(.active-slider-within) {
         }
     }
 }
+
+// MyStream: indicador da busca segurando ◀▶ (só opacity anima; sem blur)
+.player-container .hold-seek-indicator {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    z-index: 3;
+    padding: 0.75rem 1.5rem;
+    border-radius: 0.75rem;
+    background-color: rgba(11, 11, 13, 0.8);
+    color: #F5F5F7;
+    font-size: 2rem;
+    font-weight: 700;
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+}

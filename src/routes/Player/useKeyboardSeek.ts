@@ -2,6 +2,7 @@
 
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { useLiveRef } from 'stremio/common';
+import { holdSeekOffset, holdSpeed } from './holdSeek';
 
 type DebouncedCallback = (() => void) & {
     cancel: () => void,
@@ -19,14 +20,14 @@ type Props = {
 const debounce = require('lodash.debounce') as (callback: () => void, wait: number) => DebouncedCallback;
 const DEBOUNCE_TIME = 300;
 const PREVIEW_TIME = 1500;
-const HOLD_ACCELERATION = 1.05;
-const MAX_HOLD_STEP = 0.1;
 
 const useKeyboardSeek = ({ time, duration, minimum = 0, onSeek, setSeeking }: Props) => {
     const [target, setTarget] = useState<number | null>(null);
     const targetRef = useRef<number | null>(null);
     const pendingRef = useRef(false);
-    const holdStepRef = useRef<number | null>(null);
+    // MyStream: segurar ◀▶ acelera por tempo (1x → 5x), ver holdSeek.ts
+    const holdRef = useRef<{ direction: 1 | -1, startedAt: number, lastAt: number } | null>(null);
+    const [speed, setSpeed] = useState<number | null>(null);
     const timeRef = useLiveRef(time);
     const durationRef = useLiveRef(duration);
     const minimumRef = useLiveRef(minimum ?? 0);
@@ -34,7 +35,8 @@ const useKeyboardSeek = ({ time, duration, minimum = 0, onSeek, setSeeking }: Pr
     const setSeekingRef = useLiveRef(setSeeking);
 
     const stopHold = useCallback(() => {
-        holdStepRef.current = null;
+        holdRef.current = null;
+        setSpeed(null);
     }, []);
     const move = useCallback((offset: number) => {
         if (timeRef.current === null) return;
@@ -101,18 +103,18 @@ const useKeyboardSeek = ({ time, duration, minimum = 0, onSeek, setSeeking }: Pr
         reset.cancel();
         commit.cancel();
 
-        if (holdStepRef.current === null) {
-            holdStepRef.current = offset;
-        } else if (Math.sign(holdStepRef.current) === Math.sign(offset)) {
-            const duration = durationRef.current;
-            if (duration !== null && !isNaN(duration) && duration > 0) {
-                holdStepRef.current = Math.sign(holdStepRef.current) * Math.min(Math.abs(holdStepRef.current) * HOLD_ACCELERATION, (duration - (minimumRef.current ?? 0)) * MAX_HOLD_STEP);
-            }
-        } else {
-            return;
+        const direction: 1 | -1 = offset < 0 ? -1 : 1;
+        const now = Date.now();
+        const hold = holdRef.current;
+        if (hold !== null && hold.direction !== direction) {
+            return; // apertou o lado oposto sem soltar: ignora
         }
 
-        move(holdStepRef.current);
+        const heldMs = hold !== null ? now - hold.startedAt : 0;
+        const frameMs = hold !== null ? now - hold.lastAt : 0;
+        holdRef.current = { direction, startedAt: hold?.startedAt ?? now, lastAt: now };
+        setSpeed(holdSpeed(heldMs));
+        move(holdSeekOffset(direction, Math.abs(offset), heldMs, frameMs));
     }, []);
 
     useLayoutEffect(() => {
@@ -125,6 +127,7 @@ const useKeyboardSeek = ({ time, duration, minimum = 0, onSeek, setSeeking }: Pr
 
     return {
         time: target,
+        speed,
         seekBy,
         seekTo,
         cancel,

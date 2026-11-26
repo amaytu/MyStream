@@ -315,6 +315,7 @@ const Player = () => {
     }, [canSeek, seekStart, seekEnd, video.state.duration, video.state.manifest]);
     const {
         time: keyboardSeekTime,
+        speed: keyboardSeekSpeed,
         seekBy: seekByKeyboard,
         seekTo: onSeekRequested,
         cancel: cancelKeyboardSeek,
@@ -1103,6 +1104,15 @@ const Player = () => {
                 onMouseDown={onBarMouseDown}
                 onTouchEnd={onContainerMouseLeave}
             />
+            {
+                // MyStream: velocidade da busca segurando ◀▶ (1x a 5x)
+                keyboardSeekTime !== null && keyboardSeekSpeed !== null ?
+                    <div className={styles['hold-seek-indicator']} role={'status'}>
+                        {`${keyboardSeekTime < (video.state.time ?? 0) ? '◀◀' : '▶▶'} ${keyboardSeekSpeed}x`}
+                    </div>
+                    :
+                    null
+            }
             <Indicator
                 className={classnames(styles['layer'], styles['indicator-layer'])}
                 videoState={video.state}
