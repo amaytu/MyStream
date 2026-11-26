@@ -13,9 +13,11 @@ const { DelayedRenderer, Chips, Image, MainNavBars, LibItem, MultiselectMenu } =
 const { default: Placeholder } = require('./Placeholder');
 const useLibrary = require('./useLibrary');
 const useSelectableInputs = require('./useSelectableInputs');
+const { isWatchLater, keepInContinueWatching } = require('stremio/services/WatchLater');
 const styles = require('./styles');
 
 const SCROLL_TO_BOTTOM_TRESHOLD = 400;
+const WATCH_LATER_EMPTY = 'Nada salvo ainda. Use o botão + num filme ou série para assistir mais tarde.';
 
 function withModel(Library) {
     const LibraryWithModel = () => {
@@ -53,6 +55,10 @@ const Library = ({ model }) => {
     const notifications = useNotifications();
     const [library, loadNextPage] = useLibrary(model, urlParams, queryParams);
     const [typeSelect, sortChips, hasNextPage] = useSelectableInputs(library);
+    // MyStream: a biblioteca é "Assistir mais tarde" — só o que ainda não começou a ser visto
+    const catalog = React.useMemo(() => {
+        return library.catalog.filter(model === 'library' ? isWatchLater : keepInContinueWatching);
+    }, [library.catalog, model]);
     const scrollContainerRef = React.useRef(null);
     const onScrollToBottom = React.useCallback(() => {
         if (hasNextPage) {
@@ -73,7 +79,7 @@ const Library = ({ model }) => {
     return (
         <MainNavBars className={styles['library-container']} route={model}>
             {
-                profile.auth !== null ?
+                profile.auth !== null || model === 'library' ?
                     <div className={styles['library-content']}>
                         <div className={styles['selectable-inputs-container']}>
                             <MultiselectMenu {...typeSelect} className={styles['select-input-container']} />
@@ -92,19 +98,19 @@ const Library = ({ model }) => {
                                     </div>
                                 </DelayedRenderer>
                                 :
-                                library.catalog.length === 0 ?
+                                catalog.length === 0 ?
                                     <div className={styles['message-container']}>
                                         <Image
                                             className={styles['image']}
                                             src={require('/assets/images/empty.png')}
                                             alt={' '}
                                         />
-                                        <div className={styles['message-label']}>{model === 'library' ? t('LIBRARY_EMPTY') : t('BOARD_CONTINUE_WATCHING_EMPTY')}</div>
+                                        <div className={styles['message-label']}>{model === 'library' ? WATCH_LATER_EMPTY : t('BOARD_CONTINUE_WATCHING_EMPTY')}</div>
                                     </div>
                                     :
                                     <div ref={scrollContainerRef} className={classnames(styles['meta-items-container'], 'animation-fade-in')} onScroll={onScroll}>
                                         {
-                                            library.catalog.map((libItem, index) => (
+                                            catalog.map((libItem, index) => (
                                                 <LibItem
                                                     {...libItem}
                                                     key={index}
