@@ -220,3 +220,23 @@
         min-width: 0;
     }
 }
+
+// MyStream: com o teclado ocupando a esquerda, 6 capas por fileira ficavam estreitas e os
+// títulos quebravam no meio. Mostra 3 capas (2 se forem horizontais), maiores.
+.search-container .search-layout .search-content {
+    .search-row-poster, .search-row-square {
+        .meta-item, .meta-item-placeholder {
+            &:nth-child(n+4) {
+                display: none;
+            }
+        }
+    }
+
+    .search-row-landscape {
+        .meta-item, .meta-item-placeholder {
+            &:nth-child(n+3) {
+                display: none;
+            }
+        }
+    }
+}

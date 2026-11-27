@@ -6,6 +6,7 @@ import { pickClosest } from './rowNavigation';
 // Fileiras do Início/Busca (MetaRow marca cada uma com data-board-row) e o topo da tela (hero).
 const ROW = '[data-board-row]';
 const TOP = '[data-row-nav-top]';
+const CURRENT_TAB = 'nav [aria-current="page"]';
 const FOCUSABLE = '[tabindex]:not([tabindex="-1"]), a[href]:not([tabindex="-1"]), button:not([tabindex="-1"])';
 
 const focusables = (scope: Element): HTMLElement[] => Array.from(scope.querySelectorAll<HTMLElement>(FOCUSABLE));
@@ -47,7 +48,17 @@ const useRowNavigation = (containerRef: React.RefObject<HTMLElement | null>) => 
             } else {
                 targetScope = index > 0 ? rows[index - 1] : top;
             }
-            if (targetScope === null) return; // sem vizinho: deixa o padrão (ex.: ir ao menu)
+            if (targetScope === null) {
+                // ▲ sem nada acima: vai direto para a aba atual da barra superior. O polyfill
+                // às vezes gastava um toque rolando a página antes de chegar lá.
+                const tab = !down ? document.querySelector<HTMLElement>(CURRENT_TAB) : null;
+                if (tab !== null) {
+                    event.preventDefault();
+                    tab.focus({ preventScroll: true });
+                    container.scrollTop = 0;
+                }
+                return;
+            }
 
             const candidates = focusables(targetScope);
             const best = pickClosest(current.getBoundingClientRect(), candidates.map((element) => element.getBoundingClientRect()));

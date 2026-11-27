@@ -15,6 +15,8 @@ const { useRouteActive } = require('stremio/common/useRouteFocused');
 const { useNavigateWithOrigin } = require('stremio-router');
 const { AddonDetailsModal, Button, DelayedRenderer, Image, MainNavBars, MetaItem, MetaPreview, ModalDialog, MultiselectMenu } = require('stremio/components');
 const { default: MetaPreviewSheet } = require('stremio/components/MetaPreviewSheet');
+
+const OPEN_DETAILS_DIRECTLY = true;
 const useDiscover = require('./useDiscover');
 const useSelectableInputs = require('./useSelectableInputs');
 const { default: FiltersSheet } = require('./FiltersSheet');
@@ -173,6 +175,9 @@ const Discover = () => {
         }
     }, []);
     const metaItemOnClick = React.useCallback((event) => {
+        // MyStream: na TV o OK abre os Detalhes direto (sem prévia nem "primeiro clique seleciona").
+        // A largura útil do WebView da TV (~960 px) fazia o Stremio tratá-la como celular.
+        if (OPEN_DETAILS_DIRECTLY) return;
         const index = Number(event.currentTarget.dataset.index);
         const hasIndex = Number.isInteger(index);
 
