@@ -37,6 +37,7 @@ public class TvBridge {
             }
             boolean showSubtitles = data.optBoolean("showSubtitles", false);
             boolean hasNext = data.optBoolean("hasNext", false);
+            java.util.ArrayList<String> audioLanguages = languages(data.optJSONArray("audioLanguages"));
             java.util.ArrayList<String> fallbacks = new java.util.ArrayList<>();
             org.json.JSONArray reserves = data.optJSONArray("fallbacks");
             for (int i = 0; reserves != null && i < reserves.length(); i++) {
@@ -52,7 +53,8 @@ public class TvBridge {
                     showSubtitles,
                     subtitles,
                     hasNext,
-                    fallbacks));
+                    fallbacks,
+                    audioLanguages));
         } catch (org.json.JSONException error) {
             android.util.Log.e("MyStreamTV", "play: JSON inválido", error);
         }
@@ -143,6 +145,26 @@ public class TvBridge {
         long start = value.optLong("start_ms", -1);
         long end = value.optLong("end_ms", -1);
         return start >= 0 && end - start >= 5000 ? new long[] { start, end } : new long[] { -1, -1 };
+    }
+
+    /** Idiomas de áudio preferidos (ex.: ["ja"] no legendado de anime), trocados durante a reprodução. */
+    @JavascriptInterface
+    public void audioLanguages(String json) {
+        try {
+            java.util.ArrayList<String> list = languages(new org.json.JSONArray(json));
+            activity.runOnUiThread(() -> PlayerActivity.setAudioLanguagesOnCurrent(list));
+        } catch (org.json.JSONException error) {
+            android.util.Log.e("MyStreamTV", "audioLanguages: JSON inválido", error);
+        }
+    }
+
+    private static java.util.ArrayList<String> languages(org.json.JSONArray list) {
+        java.util.ArrayList<String> result = new java.util.ArrayList<>();
+        for (int i = 0; list != null && i < list.length(); i++) {
+            String language = list.optString(i, "");
+            if (language.matches("[A-Za-z]{2,3}(-[A-Za-z]{2})?")) result.add(language);
+        }
+        return result;
     }
 
     private static long[] range(org.json.JSONObject value) {

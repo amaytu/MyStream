@@ -12,6 +12,7 @@ const { useStreamingServer, withCoreSuspender } = require('stremio/common');
 const useProfile = require('stremio/common/useProfile');
 const { getAudioPreference, fallbacksFor, prewarmTorrent, prewarmNextEpisode, deviceCapabilities } = require('stremio/services/AutoSource');
 const { fetchSkipTimes, lookupFor } = require('stremio/services/SkipTimes/skipTimes');
+const { audioLanguagesFor, fetchCountry } = require('./audioLanguage');
 const usePlayer = require('./usePlayer');
 const { nativeStreamUrl, resumeTime, portugueseSubtitles, nextEpisode, episodeTag } = require('./nativeStream');
 
@@ -47,6 +48,20 @@ const NativePlayer = () => {
         fallbacksFor(selected).map((stream) => nativeStreamUrl(stream, serverUrl)).filter((value) => typeof value === 'string' && value !== url)
         :
         []), [selected, serverUrl, url]);
+    // Faixa de áudio: dublado = português; legendado = o áudio original (anime em japonês…)
+    const [country, setCountry] = React.useState(null);
+    React.useEffect(() => {
+        let cancelled = false;
+        fetchCountry({ id, type }).then((value) => {
+            if (!cancelled) setCountry(value);
+        });
+        return () => {
+            cancelled = true;
+        };
+    }, [id, type]);
+    const audioLanguages = React.useMemo(() => audioLanguagesFor({ audio: wantsSubtitles ? 'sub' : 'dub', id, type, country }), [wantsSubtitles, id, type, country]);
+    const sentAudioRef = React.useRef(null);
+
     const next = React.useMemo(() => (metaItem !== null ? nextEpisode(metaItem.videos, videoId) : null), [metaItem, videoId]);
 
     // Abre o player nativo assim que a fonte e o nome do título estão prontos. Não espera as
@@ -70,11 +85,22 @@ const NativePlayer = () => {
             subtitles: initial,
             hasNext: next !== null,
             fallbacks,
+            audioLanguages,
         }));
+        sentAudioRef.current = audioLanguages.join(',');
         // a 1ª reserva já fica aquecida: se precisar trocar, ela começa rápido
         const reserve = selected !== null ? fallbacksFor(selected)[0] : null;
         if (reserve) prewarmTorrent(reserve, serverUrl);
-    }, [url, player, metaItem, episode, wantsSubtitles, subtitles, next, fallbacks, selected, serverUrl]);
+    }, [url, player, metaItem, episode, wantsSubtitles, subtitles, next, fallbacks, selected, serverUrl, audioLanguages]);
+
+    // o país de origem chegou depois de o vídeo abrir: troca para a faixa original
+    React.useEffect(() => {
+        if (openedRef.current === null || sentAudioRef.current === null || typeof window.MyStreamTV.audioLanguages !== 'function') return;
+        const key = audioLanguages.join(',');
+        if (key === sentAudioRef.current) return;
+        sentAudioRef.current = key;
+        window.MyStreamTV.audioLanguages(JSON.stringify(audioLanguages));
+    }, [audioLanguages]);
 
     // "Pular abertura/resumo" e a hora dos créditos (para chamar o próximo episódio)
     const currentVideo = React.useMemo(() => (metaItem !== null ? metaItem.videos.find((video) => video.id === videoId) ?? null : null), [metaItem, videoId]);

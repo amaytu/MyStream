@@ -320,3 +320,25 @@ describe('◀▶ sem item na mesma altura', () => {
         expect(pickHorizontalLoose(rect(20, 100), [rect(600, 100, 100, 0)], 'left')).toBe(-1);
     });
 });
+
+describe('faixa de áudio: dublado em português, legendado no original', () => {
+    const { audioLanguagesFor, languageForCountry } = require('../src/routes/Player/audioLanguage');
+
+    it('dublado sempre português', () => {
+        expect(audioLanguagesFor({ audio: 'dub', id: 'kitsu:3936', type: 'series' })).toEqual(['pt-BR', 'pt']);
+        expect(audioLanguagesFor({ audio: 'dub', id: 'tt0816692', type: 'movie', country: 'USA' })).toEqual(['pt-BR', 'pt']);
+    });
+
+    it('legendado: anime em japonês, os outros na língua do país de origem', () => {
+        expect(audioLanguagesFor({ audio: 'sub', id: 'kitsu:3936', type: 'series' })).toEqual(['ja']);
+        expect(audioLanguagesFor({ audio: 'sub', id: 'tt0816692', type: 'movie', country: 'USA, UK' })).toEqual(['en']);
+        expect(audioLanguagesFor({ audio: 'sub', id: 'tt6751668', type: 'movie', country: 'South Korea' })).toEqual(['ko', 'en']);
+        expect(audioLanguagesFor({ audio: 'sub', id: 'tt1', type: 'movie', country: 'Brazil' })).toEqual(['pt-BR', 'pt']);
+        expect(audioLanguagesFor({ audio: 'sub', id: 'tt1', type: 'movie', country: null })).toEqual(['en']);
+    });
+
+    it('lê o 1º país da lista', () => {
+        expect(languageForCountry('France, Belgium')).toBe('fr');
+        expect(languageForCountry('Atlantis')).toBeNull();
+    });
+});
