@@ -259,6 +259,7 @@ describe('aquecer o torrent antes do Play', () => {
         expect(JSON.parse(calls[0].options.body).peerSearch.sources).toEqual(stream.sources);
         expect(calls[1].url).toBe('http://127.0.0.1:11470/abc/2');
         expect(calls[1].options.headers.Range).toBe('bytes=0-0');
+        expect(calls[2].options.headers.Range).toBe('bytes=-1');
     });
 
     it('não repete o mesmo torrent enquanto ele ainda está aquecido', () => {
@@ -303,5 +304,19 @@ describe('etiqueta do episódio no player', () => {
         const videos = [{ id: 'tt1:2:3' }, { id: 'tt1:2:4' }];
         expect(videoFromHref(videos, '#/detail/series/tt1/tt1%3A2%3A4').id).toBe('tt1:2:4');
         expect(videoFromHref(videos, '#/detail/series/tt1?season=2')).toBeNull();
+    });
+});
+
+describe('◀▶ sem item na mesma altura', () => {
+    const { pickHorizontal, pickHorizontalLoose } = require('../src/common/gridNavigation');
+    const rect = (left, top, width = 100, height = 40) => ({ left, top, width, height, bottom: top + height });
+
+    it('na mesma faixa não há vizinho: a regra estrita não pula', () => {
+        expect(pickHorizontal(rect(600, 100), [rect(20, 400), rect(250, 420)], 'left')).toBe(-1);
+    });
+
+    it('saindo de coluna, vai para o mais próximo daquele lado (lista -> botões)', () => {
+        expect(pickHorizontalLoose(rect(600, 100), [rect(20, 400), rect(250, 420), rect(700, 100, 100, 0)], 'left')).toBe(1);
+        expect(pickHorizontalLoose(rect(20, 100), [rect(600, 100, 100, 0)], 'left')).toBe(-1);
     });
 });

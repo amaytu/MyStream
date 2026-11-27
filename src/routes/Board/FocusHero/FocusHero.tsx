@@ -36,12 +36,16 @@ const LABELS = { featured: 'Em destaque', watch: 'Assistir' };
 const FocusHero = ({ className, item, featured, onFocus }: Props) => {
     // Foco inicial previsível: ao abrir o Início, o OK já vai para "Assistir".
     const playRef = useRef<HTMLElement>(null);
-    const hasItem = item !== null;
+    const itemId = item?.id ?? null;
+    // Também quando o destaque troca de título (o catálogo termina de carregar e o botão é
+    // recriado): sem isso o foco caía no vazio uns segundos depois de abrir o app.
     useEffect(() => {
-        if (hasItem && (document.activeElement === null || document.activeElement === document.body)) {
+        const active = document.activeElement as HTMLElement | null;
+        const lost = active === null || active === document.body || active.getClientRects().length === 0;
+        if (itemId !== null && lost) {
             playRef.current?.focus({ preventScroll: true });
         }
-    }, [hasItem]);
+    }, [itemId]);
 
     if (item === null) {
         return <div className={classNames(className, styles['focus-hero'], styles['empty'])} />;

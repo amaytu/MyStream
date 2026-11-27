@@ -81,7 +81,8 @@ const TvKeyboard = ({ className, query, onSearch }: Props) => {
     const keys = mode === 'letters' ? LETTERS : SYMBOLS;
 
     return (
-        <div className={classNames(className, styles['tv-keyboard'])}>
+        // coluna própria: ▲▼ ficam no teclado; ▶ vai para os resultados
+        <div className={classNames(className, styles['tv-keyboard'])} data-nav-column={'keyboard'}>
             <div className={styles['typed']} aria-live={'polite'}>
                 {text.length > 0 ? text : <span className={styles['placeholder']}>{LABELS.placeholder}</span>}
             </div>

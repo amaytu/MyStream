@@ -241,3 +241,30 @@ describe('pular abertura (IntroDB / AniSkip)', () => {
         expect(lookupFor({ type: 'series', id: 'tt1', video: { season: 0, episode: 1 } })).toBeNull();
     });
 });
+
+describe('corrida de fontes', () => {
+    const { raceTorrents, runnersFor, resetRaces } = require('../src/services/AutoSource/raceSources');
+    const torrent = (hash, resolution = 1080) => ({ kind: 'torrent', resolution, stream: { infoHash: hash, fileIdx: 0 } });
+
+    beforeEach(() => resetRaces());
+
+    it('só concorrem torrents da mesma resolução da melhor, sem repetir', () => {
+        const ranked = [torrent('A'), torrent('B'), torrent('C', 720), torrent('a'), torrent('D'), torrent('E')];
+        expect(runnersFor(ranked).map((item) => item.stream.infoHash)).toEqual(['A', 'B', 'D']);
+        expect(runnersFor([{ kind: 'http', resolution: 1080, stream: { url: 'https://x' } }, torrent('B')])).toEqual([]);
+    });
+
+    it('fica com a primeira que conecta', async () => {
+        const delays = { a: 300, b: 50, d: 100 };
+        const fetchImpl = (url) => new Promise((resolve) => setTimeout(() => resolve({ ok: true }), delays[url.split('/')[3]]));
+        const winner = await raceTorrents([torrent('A'), torrent('B'), torrent('D')], 'http://127.0.0.1:11470/', { fetchImpl });
+        expect(winner.stream.infoHash).toBe('B');
+        expect(winner.index).toBe(1);
+    });
+
+    it('todas falham ou sem corrida possível: null', async () => {
+        const failing = () => Promise.resolve({ ok: false });
+        expect(await raceTorrents([torrent('A'), torrent('B')], 'http://s/', { fetchImpl: failing })).toBeNull();
+        expect(await raceTorrents([torrent('A')], 'http://s/', { fetchImpl: failing })).toBeNull();
+    });
+});

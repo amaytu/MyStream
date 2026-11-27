@@ -70,4 +70,29 @@ const pickHorizontal = (from, candidates, direction) => {
     return best;
 };
 
-module.exports = { pickVertical, pickHorizontal };
+/**
+ * ◀/▶ saindo de uma coluna (ex.: da lista de episódios, à direita, para os botões lá embaixo à
+ * esquerda), quando nada está na mesma altura: o item mais próximo naquele lado, pesando mais a
+ * distância vertical. Não usar em grades (lá ▶ no fim da linha não deve descer de linha).
+ * @param {'left'|'right'} direction
+ */
+const pickHorizontalLoose = (from, candidates, direction) => {
+    const right = direction === 'right';
+    let best = -1;
+    let bestScore = Infinity;
+    candidates.forEach((rect, index) => {
+        if (!(rect.width > 0 && rect.height > 0)) return;
+        const beyond = right ? rect.left >= from.left + from.width - 1 : rect.left + rect.width <= from.left + 1;
+        if (!beyond) return;
+        const dx = right ? rect.left - (from.left + from.width) : from.left - (rect.left + rect.width);
+        const dy = rect.top > from.top + from.height ? rect.top - (from.top + from.height) : from.top > rect.top + rect.height ? from.top - (rect.top + rect.height) : 0;
+        const score = Math.max(0, dx) + 2 * dy;
+        if (score < bestScore) {
+            best = index;
+            bestScore = score;
+        }
+    });
+    return best;
+};
+
+module.exports = { pickVertical, pickHorizontal, pickHorizontalLoose };
