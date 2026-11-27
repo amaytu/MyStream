@@ -100,3 +100,24 @@ describe('teclado da busca', () => {
         expect(filterSuggestions(history, '')).toEqual([]);
     });
 });
+
+describe('navegação ▲▼ entre fileiras', () => {
+    const { pickClosest } = require('../src/common/rowNavigation');
+    const card = (left, width = 180, height = 270) => ({ left, width, height });
+
+    test('escolhe o cartão mais alinhado na horizontal', () => {
+        expect(pickClosest(card(400), [card(150), card(375), card(600)])).toBe(1);
+    });
+
+    test('ignora itens escondidos', () => {
+        expect(pickClosest(card(400), [card(400, 0, 0), card(700)])).toBe(1);
+    });
+
+    test('empate: prefere o maior (cartão, não botão pequeno)', () => {
+        expect(pickClosest(card(400), [{ left: 470, width: 40, height: 40 }, card(400)])).toBe(1);
+    });
+
+    test('fileira vazia', () => {
+        expect(pickClosest(card(400), [])).toBe(-1);
+    });
+});
