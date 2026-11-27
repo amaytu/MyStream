@@ -1,6 +1,12 @@
 // Copyright (C) 2017-2024 Smart code 203358507
+// MyStream (2026): barra superior com texto no lugar da barra lateral de ícones.
 
-@import (reference) '~stremio/common/screen-sizes.less';
+@text: #F5F5F7;
+@muted: #A0A0AA;
+@accent: #FF5A36;
+@bg: #0B0B0D;
+@ease: cubic-bezier(0.2, 0, 0, 1);
+@top-nav-size: 6.5rem;
 
 .main-nav-bars-container {
     position: relative;
@@ -10,42 +16,82 @@
     margin-right: var(--safe-area-inset-right);
     width: calc(100% - var(--safe-area-inset-left) - var(--safe-area-inset-right));
     height: calc(100% - var(--safe-area-inset-bottom));
+    // telas herdadas do Stremio descontam a barra lateral/superior por estas variáveis
+    --vertical-nav-bar-size: 0rem;
+    --horizontal-nav-bar-size: @top-nav-size;
 
-    .horizontal-nav-bar {
+    .top-nav {
         position: absolute;
         top: 0;
         right: 0;
         left: 0;
-        z-index: 1;
-    }
+        z-index: 2;
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        height: @top-nav-size;
+        // "um pouco pra baixo": respeita a área segura da TV
+        padding: 1.75rem 4rem 0;
+        // degradê estático para o texto ler bem sobre o hero (sem blur)
+        background: linear-gradient(180deg, fade(@bg, 90%) 0%, fade(@bg, 0%) 100%);
 
-    .vertical-nav-bar {
-        position: absolute;
-        top: calc(var(--horizontal-nav-bar-size) + var(--safe-area-inset-top));
-        bottom: 0;
-        left: 0;
-        z-index: 1;
+        .brand {
+            flex: none;
+            white-space: nowrap;
+            margin-right: 2rem;
+            font-size: 2rem;
+            font-weight: 800;
+            letter-spacing: 0.02em;
+            color: @accent;
+        }
+
+        .tabs {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .spacer {
+            flex: 1;
+        }
+
+        .tab {
+            display: flex;
+            align-items: center;
+            height: 2.75rem;
+            padding: 0 1.25rem;
+            border-radius: 999px;
+            font-size: 1.25rem;
+            font-weight: 600;
+            color: @muted;
+            white-space: nowrap;
+            transition: transform 150ms @ease;
+
+            &.selected {
+                color: @text;
+                box-shadow: inset 0 -0.1875rem 0 @accent;
+                border-radius: 0;
+            }
+
+            &:focus,
+            &:focus-visible {
+                outline: none;
+                border-radius: 999px;
+                box-shadow: none;
+                background-color: #FFFFFF;
+                color: @bg;
+                transform: scale(1.06);
+            }
+        }
     }
 
     .nav-content-container {
         position: absolute;
-        top: calc(var(--horizontal-nav-bar-size) + var(--safe-area-inset-top));
+        top: 0;
         right: 0;
         bottom: 0;
-        left: var(--vertical-nav-bar-size);
+        left: 0;
         z-index: 0;
-    }
-}
-
-@media only screen and (max-width: @minimum) {
-    .main-nav-bars-container {
-        .nav-content-container {
-            left: 0;
-            bottom: var(--vertical-nav-bar-size);
-        }
-
-        .vertical-nav-bar {
-            top: initial;
-        }
+        padding-top: @top-nav-size;
     }
 }

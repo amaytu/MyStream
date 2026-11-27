@@ -12,11 +12,13 @@ const { default: useLiveTvContinueWatching } = require('./useLiveTvContinueWatch
 const { Placeholder: SpotlightPlaceholder } = require('./Spotlight');
 const { default: FocusHero, useFocusedItem } = require('./FocusHero');
 const { default: useScrolledPast } = require('./Spotlight/useScrolledPast');
+const { default: useRowNavigation } = require('stremio/common/useRowNavigation');
 const styles = require('./styles');
 const { default: StreamingServerWarning } = require('./StreamingServerWarning');
 const { default: RemoteNotification } = require('stremio/components/RemoteNotification');
 
 const THRESHOLD = 5;
+const SHOW_SERVER_WARNING = false;
 
 const Board = () => {
     const t = useTranslate();
@@ -37,7 +39,9 @@ const Board = () => {
         (continueWatchingPreview.items.length > 0 ? 1 : 0) +
         (liveTvCatalog.items.length > 0 ? 1 : 0);
     const showStreamingServerWarning = React.useMemo(() => {
-        return streamingServer.settings !== null && streamingServer.settings.type === 'Err' && (
+        // MyStream: o servidor vem embutido no app da TV; sem ele o AutoSource usa HTTP/debrid.
+        // O aviso (com link para instalar o servidor do Stremio) não faz sentido aqui.
+        return SHOW_SERVER_WARNING && streamingServer.settings !== null && streamingServer.settings.type === 'Err' && (
             isNaN(profile.settings.streamingServerWarningDismissed.getTime()) ||
             profile.settings.streamingServerWarningDismissed.getTime() < Date.now());
     }, [profile.settings, streamingServer.settings]);
@@ -53,7 +57,12 @@ const Board = () => {
         return [...spotlightItems, ...fromCatalogs];
     }, [spotlightItems, board.catalogs]);
     const focusedItem = useFocusedItem(scrollContainerRef, heroItems);
+    useRowNavigation(scrollContainerRef);
     const heroItem = focusedItem ?? heroItems[0] ?? null;
+    // com o foco no hero, mostra ele inteiro (o navegador só rola o mínimo para o botão aparecer)
+    const onHeroFocus = React.useCallback(() => {
+        if (scrollContainerRef.current) scrollContainerRef.current.scrollTop = 0;
+    }, []);
     const spotlightSentinelRef = React.useRef(null);
     const scrolledPastSpotlight = useScrolledPast(spotlightSentinelRef, scrollContainerRef, heroItem !== null);
     return (
@@ -68,6 +77,7 @@ const Board = () => {
                                 className={styles['board-spotlight']}
                                 item={heroItem}
                                 featured={focusedItem === null}
+                                onFocus={onHeroFocus}
                             />
                             :
                             spotlightVisible ?

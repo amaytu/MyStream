@@ -15,6 +15,7 @@
 
 :import('~stremio/components/MainNavBars/MainNavBars.less') {
     nav-content-container: nav-content-container;
+    top-nav: top-nav;
 }
 
 .board-container {
@@ -47,17 +48,24 @@
                 opacity: 1;
             }
 
+            // MyStream: depois de passar do hero a barra fica sólida (nada aparece por trás)
+            &.scrolled .top-nav {
+                background: var(--primary-background-color);
+            }
+
             .nav-content-container {
                 top: 0;
                 left: 0;
+                padding-top: 0; // o hero fica atrás da barra superior
             }
 
             .board-content {
-                padding-left: calc(var(--vertical-nav-bar-size) + 1rem);
+                // alinhado com a barra superior (4rem menos o respiro de 1rem de cada cartão)
+                padding-left: 3rem;
                 scroll-padding-top: calc(var(--horizontal-nav-bar-size) + var(--safe-area-inset-top));
 
                 .board-spotlight {
-                    margin: 0 -1rem 0 calc(-1 * (var(--vertical-nav-bar-size) + 1rem));
+                    margin: 0 -1rem 0 -3rem;
                     width: auto;
                 }
 

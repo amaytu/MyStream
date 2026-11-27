@@ -1,6 +1,6 @@
 // Copyright (C) 2026 MyStream contributors — GPL-2.0
 
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import classNames from 'classnames';
 import Icon from '@stremio/stremio-icons/react';
 import Button from 'stremio/components/Button';
@@ -24,6 +24,8 @@ type Props = {
     item: HeroItem | null,
     // "EM DESTAQUE" quando é o item inicial; some quando o hero segue o foco
     featured: boolean,
+    // foco entrou no hero (ex.: botão Assistir)
+    onFocus?: () => void,
 };
 
 const TYPE_LABELS: Record<string, string> = { movie: 'Filme', series: 'Série' };
@@ -31,7 +33,16 @@ const LABELS = { featured: 'Em destaque', watch: 'Assistir' };
 
 // Hero da direção Cinema: mostra o título em foco (docs/DESIGN-TV.md).
 // Sem carrossel automático; a troca é um fade de opacidade quando o foco para.
-const FocusHero = ({ className, item, featured }: Props) => {
+const FocusHero = ({ className, item, featured, onFocus }: Props) => {
+    // Foco inicial previsível: ao abrir o Início, o OK já vai para "Assistir".
+    const playRef = useRef<HTMLElement>(null);
+    const hasItem = item !== null;
+    useEffect(() => {
+        if (hasItem && (document.activeElement === null || document.activeElement === document.body)) {
+            playRef.current?.focus({ preventScroll: true });
+        }
+    }, [hasItem]);
+
     if (item === null) {
         return <div className={classNames(className, styles['focus-hero'], styles['empty'])} />;
     }
@@ -42,7 +53,7 @@ const FocusHero = ({ className, item, featured }: Props) => {
     const art = item.background || item.poster;
 
     return (
-        <div className={classNames(className, styles['focus-hero'])}>
+        <div className={classNames(className, styles['focus-hero'])} onFocus={onFocus} data-row-nav-top={true}>
             {/* key: cada item entra com fade; só opacity anima */}
             <div key={item.id} className={styles['frame']}>
                 {
@@ -65,7 +76,7 @@ const FocusHero = ({ className, item, featured }: Props) => {
                     {
                         href !== null ?
                             <div className={styles['actions']}>
-                                <Button className={classNames(styles['button'], styles['primary'])} href={href} title={LABELS.watch}>
+                                <Button ref={playRef} className={classNames(styles['button'], styles['primary'])} href={href} title={LABELS.watch}>
                                     <Icon className={styles['icon']} name={'play'} />
                                     <span>{LABELS.watch}</span>
                                 </Button>

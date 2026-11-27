@@ -10,6 +10,7 @@ const useSearch = require('./useSearch');
 const styles = require('./styles');
 const { useSearchParams } = require('react-router-dom');
 const { default: TvKeyboard } = require('./TvKeyboard');
+const { default: useRowNavigation } = require('stremio/common/useRowNavigation');
 
 const SEARCH_HINT = 'Digite o nome de um filme, série ou ator.';
 
@@ -37,6 +38,7 @@ const Search = () => {
         catalogs: search.catalogs,
         loadRange: loadSearchRows,
     });
+    useRowNavigation(scrollContainerRef);
     return (
         <MainNavBars className={styles['search-container']} route={'search'} query={query}>
             <div className={styles['search-layout']}>
