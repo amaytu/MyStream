@@ -7,3 +7,8 @@ app/src/main/assets/web/
 # binário do streaming server (compilado à parte, ver README)
 app/src/main/jniLibs/
 *.apk
+
+# chave de assinatura do release (nunca no git)
+keystore.properties
+*.jks
+*.keystore

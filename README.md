@@ -40,16 +40,17 @@ O app não traz conteúdo nem addons: as fontes vêm dos addons que você config
 
 ## Instalar na TV
 
-O passo a passo completo (gerar o APK, ativar a depuração na TV e instalar pelo cabo USB ou pela rede) está em **[docs/INSTALAR-NA-TV.md](docs/INSTALAR-NA-TV.md)**. Ele foi escrito para que outra pessoa, ou outra IA, consiga seguir do zero.
-
-Resumo, para quem já tem o ambiente pronto:
+**Versão pronta:** baixe o `MyStream.apk` da [última Release](https://github.com/amaytu/MyStream/releases/latest). Com o computador e a TV na mesma rede e a depuração ligada na TV, o script acha a TV e instala sozinho:
 
 ```powershell
-corepack pnpm install
-corepack pnpm build
-cd android; .\gradlew assembleDebug
-adb install -r app\build\outputs\apk\debug\app-debug.apk
+powershell -ExecutionPolicy Bypass -File scripts\install-tv.ps1   # Windows
 ```
+
+```bash
+bash scripts/install-tv.sh                                          # macOS / Linux
+```
+
+O passo a passo completo (ligar a depuração na TV, instalar pelo cabo ou pela rede, compilar do código) está em **[docs/INSTALAR-NA-TV.md](docs/INSTALAR-NA-TV.md)**. Ele foi escrito para que outra pessoa, ou outra IA, consiga seguir do zero.
 
 Desenvolvimento da interface no navegador: `corepack pnpm start` (http://localhost:8080). Testes: `corepack pnpm test`.
 
