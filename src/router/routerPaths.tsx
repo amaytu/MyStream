@@ -31,6 +31,11 @@ export default [
         element: <routes.Library />,
     },
     {
+        path: '/themes',
+        view: 1,
+        element: <routes.Themes />,
+    },
+    {
         path: '/search',
         view: 1,
         element: <routes.Search />,

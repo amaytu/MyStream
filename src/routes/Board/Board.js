@@ -64,7 +64,18 @@ const Board = () => {
         if (scrollContainerRef.current) scrollContainerRef.current.scrollTop = 0;
     }, []);
     const spotlightSentinelRef = React.useRef(null);
-    const scrolledPastSpotlight = useScrolledPast(spotlightSentinelRef, scrollContainerRef, heroItem !== null);
+    const scrolledPastHero = useScrolledPast(spotlightSentinelRef, scrollContainerRef, heroItem !== null);
+    // MyStream: a barra fica sólida assim que a página sai do topo. Antes disso o hero
+    // aparecia por trás da barra (o "Assistir" ficava atrás da logo).
+    const [scrolledFromTop, setScrolledFromTop] = React.useState(false);
+    React.useEffect(() => {
+        const container = scrollContainerRef.current;
+        if (!container) return;
+        const update = () => setScrolledFromTop(container.scrollTop > 8);
+        container.addEventListener('scroll', update, { passive: true });
+        return () => container.removeEventListener('scroll', update);
+    }, [scrollContainerRef]);
+    const scrolledPastSpotlight = scrolledPastHero || scrolledFromTop;
     return (
         <div className={styles['board-container']}>
             <EventModal />

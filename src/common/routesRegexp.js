@@ -25,6 +25,10 @@ const routesRegexp = {
         regexp: /^\/continuewatching(?:\/([^/]*))?$/,
         urlParamsNames: ['type']
     },
+    themes: {
+        regexp: /^\/themes$/,
+        urlParamsNames: []
+    },
     search: {
         regexp: /^\/search$/,
         urlParamsNames: []

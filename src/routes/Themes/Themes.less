@@ -1,0 +1,60 @@
+// Copyright (C) 2026 MyStream contributors — GPL-2.0
+
+@surface: #1C1C21;
+@text: #F5F5F7;
+@muted: #A0A0AA;
+@accent: #FF5A36;
+@bg: #0B0B0D;
+@ease: cubic-bezier(0.2, 0, 0, 1);
+
+.focus() {
+    &:focus,
+    &:focus-visible {
+        outline: none;
+        background-color: #FFFFFF;
+        color: @bg;
+        transform: scale(1.05);
+    }
+}
+
+.themes-container {
+    width: 100%;
+    height: 100%;
+    background-color: var(--primary-background-color);
+
+    .themes-content {
+        height: 100%;
+        padding: 1.5rem 4rem 3rem;
+        overflow-x: hidden;
+        overflow-y: auto;
+        color: @text;
+    }
+
+    .title {
+        margin: 0 0 1.5rem;
+        font-size: 2.5rem;
+        font-weight: 800;
+    }
+
+    .grid {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 1rem;
+        // respiro para o item focado crescer sem ser cortado pela borda da rolagem
+        padding: 0.5rem;
+        margin: -0.5rem;
+    }
+
+    .theme {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        height: 5rem;
+        border-radius: 0.75rem;
+        background-color: @surface;
+        font-size: 1.5rem;
+        font-weight: 700;
+        transition: transform 150ms @ease;
+        .focus();
+    }
+}
