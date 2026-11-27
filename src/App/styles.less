@@ -284,3 +284,12 @@ html {
         --bottom-overlay-size: 6rem;
     }
 }
+
+// MyStream: sem desfoque de fundo em lugar nenhum. Na GPU da TV o backdrop-filter refaz o
+// desfoque da imagem de trás a cada quadro (rolagem e animações engasgavam).
+*,
+*::before,
+*::after {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+}

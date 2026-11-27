@@ -7,7 +7,8 @@
 @overlay-hover: rgba(255, 255, 255, 0.1);
 @overlay-strong: rgba(255, 255, 255, 0.15);
 @live-color: #e50914;
-@panel-background: rgba(12, 11, 17, 0.62);
+// MyStream: mais opaco no lugar do desfoque (backdrop-filter pesava na rolagem da lista)
+@panel-background: rgba(12, 11, 17, 0.86);
 @hero-base-fallback: ~"min(calc(var(--dynamic-viewport-width) * 4 / 3), calc(var(--dynamic-viewport-height) * 0.7))";
 @hero-base: ~"var(--hero-base, @{hero-base-fallback})";
 @hero-limit: ~"var(--hero-limit, calc(@{hero-base-fallback} * 0.493))";
