@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import useStreamingServer from 'stremio/common/useStreamingServer';
-import { deviceCapabilities, selectStreams } from 'stremio/services/AutoSource';
+import { availableAudio, deviceCapabilities, selectStreams } from 'stremio/services/AutoSource';
 import useStreamsByAddon from '../Streams/useStreamsByAddon';
 
 export type Audio = 'dub' | 'sub';
@@ -27,6 +27,10 @@ export type AutoSourceState = {
     fallbacks: RankedStream[],
     // havia torrents, mas sem streaming server eles não tocam
     needsServer: boolean,
+    // versões que existem e tocam nesta TV (parcial enquanto os addons respondem)
+    available: { dub: boolean, sub: boolean },
+    // todos os addons já responderam
+    complete: boolean,
 };
 
 type Ranked = {
@@ -71,8 +75,9 @@ const useAutoSource = (streams: MetaDetails['streams'], audio: Audio): AutoSourc
         let status: AutoSourceState['status'] = 'searching';
         if (streams.length === 0) status = 'no-addons';
         else if (current && ranked.final && loadingCount === 0) status = best !== null ? 'ready' : 'empty';
-        return { status, best, fallbacks, needsServer };
-    }, [ranked, audio, streams.length, loadingCount, groups, device.torrents]);
+        const available = availableAudio(groups, device);
+        return { status, best, fallbacks, needsServer, available, complete: loadingCount === 0 };
+    }, [ranked, audio, streams.length, loadingCount, groups, device]);
 };
 
 export default useAutoSource;

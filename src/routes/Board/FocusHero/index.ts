@@ -2,7 +2,8 @@
 
 import FocusHero from './FocusHero';
 import useFocusedItem from './useFocusedItem';
+import FollowingHero from './FollowingHero';
 
 export type { HeroItem } from './FocusHero';
-export { useFocusedItem };
+export { useFocusedItem, FollowingHero };
 export default FocusHero;

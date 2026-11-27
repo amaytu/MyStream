@@ -46,7 +46,7 @@ Canvas com todas as propostas: https://claude.ai/artifact/5pgWqUwDaxgiZJ13412XuD
 | Superfícies | `#16161A` / `#1C1C21` |
 | Texto | `#F5F5F7` |
 | Texto secundário | `#A0A0AA` |
-| Destaque (marca) | `#FF5A36` |
+| Destaque (marca) | `#7B61FF` |
 | Foco | `#FFFFFF` |
 | Fonte de títulos | Bebas Neue |
 | Fonte de texto | Inter (mínimo 20 px a 1080p) |

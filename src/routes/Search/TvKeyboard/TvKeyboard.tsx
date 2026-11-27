@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import classNames from 'classnames';
 import Button from 'stremio/components/Button';
-import { KEYS, applyKey, filterSuggestions } from './keyboardText';
+import { LETTERS, SYMBOLS, applyKey, filterSuggestions } from './keyboardText';
 import styles from './TvKeyboard.less';
 
 const useLocalSearch = require('stremio/components/NavBar/HorizontalNavBar/SearchBar/useLocalSearch');
@@ -15,22 +15,26 @@ type Props = {
     onSearch: (text: string) => void,
 };
 
+type Mode = 'letters' | 'symbols';
+
 const SEARCH_DELAY = 600;
-const SPECIAL_KEYS = [
-    { key: 'space', label: 'Espaço' },
-    { key: 'backspace', label: 'Apagar' },
-    { key: 'clear', label: 'Limpar' },
-];
+const MAX_SUGGESTIONS = 3;
 const LABELS = {
-    eyebrow: 'Buscar',
     placeholder: 'Filme, série ou ator',
     keyboard: 'Teclado',
     suggestions: 'Sugestões',
+    space: 'Espaço',
+    backspace: 'Apagar',
+    clear: 'Limpar',
+    toSymbols: '123',
+    toLetters: 'ABC',
 };
 
-// Teclado A–Z/0–9 em grade 6×6 para buscar só com o controle (docs/DESIGN-TV.md).
+// Teclado da TV que cabe inteiro na tela: grade de 7 colunas com as letras e, num botão,
+// a troca para números e símbolos (mesma área, sem rolar).
 const TvKeyboard = ({ className, query, onSearch }: Props) => {
     const [text, setText] = useState(query ?? '');
+    const [mode, setMode] = useState<Mode>('letters');
     const localSearch = useLocalSearch();
     const firstKeyRef = useRef<HTMLElement>(null);
     const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -64,54 +68,54 @@ const TvKeyboard = ({ className, query, onSearch }: Props) => {
     }, [text, updateLocalSearch]);
     const suggestions = useMemo(() => {
         const history = Array.isArray(localSearch.items) ? localSearch.items.map((item: LocalSearchItem) => item.query) : [];
-        return filterSuggestions(history, text);
+        return filterSuggestions(history, text, MAX_SUGGESTIONS);
     }, [localSearch.items, text]);
 
     useEffect(() => {
-        firstKeyRef.current?.focus();
+        firstKeyRef.current?.focus({ preventScroll: true });
         return () => {
             if (timerRef.current !== null) clearTimeout(timerRef.current);
         };
     }, []);
 
+    const keys = mode === 'letters' ? LETTERS : SYMBOLS;
+
     return (
         <div className={classNames(className, styles['tv-keyboard'])}>
-            <div className={styles['eyebrow']}>{LABELS.eyebrow}</div>
             <div className={styles['typed']} aria-live={'polite'}>
                 {text.length > 0 ? text : <span className={styles['placeholder']}>{LABELS.placeholder}</span>}
             </div>
             <div className={styles['keys']} role={'group'} aria-label={LABELS.keyboard}>
                 {
-                    KEYS.map((key: string, index: number) => (
+                    keys.map((key: string, index: number) => (
                         <Button key={key} ref={index === 0 ? firstKeyRef : undefined} className={styles['key']} onClick={() => press(key)}>
                             {key}
                         </Button>
                     ))
                 }
+                {/* última linha: troca de teclado, espaço, apagar, limpar */}
+                <Button className={classNames(styles['key'], styles['special'], styles['mode-key'])} onClick={() => setMode(mode === 'letters' ? 'symbols' : 'letters')}>
+                    {mode === 'letters' ? LABELS.toSymbols : LABELS.toLetters}
+                </Button>
+                <Button className={classNames(styles['key'], styles['special'], styles['space-key'])} onClick={() => press('space')}>
+                    {LABELS.space}
+                </Button>
+                <Button className={classNames(styles['key'], styles['special'], styles['wide-key'])} onClick={() => press('backspace')}>
+                    {LABELS.backspace}
+                </Button>
+                <Button className={classNames(styles['key'], styles['special'])} onClick={() => press('clear')}>
+                    {LABELS.clear}
+                </Button>
             </div>
-            <div className={styles['special-keys']}>
+            <div className={styles['suggestions']} role={'group'} aria-label={LABELS.suggestions}>
                 {
-                    SPECIAL_KEYS.map(({ key, label }) => (
-                        <Button key={key} className={classNames(styles['key'], styles['special'])} onClick={() => press(key)}>
-                            {label}
+                    suggestions.map((suggestion: string) => (
+                        <Button key={suggestion} className={styles['suggestion']} onClick={() => pick(suggestion)}>
+                            {suggestion}
                         </Button>
                     ))
                 }
             </div>
-            {
-                suggestions.length > 0 ?
-                    <div className={styles['suggestions']} role={'group'} aria-label={LABELS.suggestions}>
-                        {
-                            suggestions.map((suggestion: string) => (
-                                <Button key={suggestion} className={styles['suggestion']} onClick={() => pick(suggestion)}>
-                                    {suggestion}
-                                </Button>
-                            ))
-                        }
-                    </div>
-                    :
-                    null
-            }
         </div>
     );
 };

@@ -2,7 +2,10 @@
 
 // Edição do texto do teclado da TV. Funções puras para testar sem DOM.
 
-const KEYS = 'abcdefghijklmnopqrstuvwxyz1234567890'.split('');
+// Dois teclados que cabem inteiros na tela (grade de 7 colunas): letras e números/símbolos.
+const LETTERS = 'abcdefghijklmnopqrstuvwxyz'.split('');
+const SYMBOLS = [...'1234567890', '-', '\'', ':', '&', '!', '?', '.', ',', '(', ')', '@', '#'];
+const KEYS = LETTERS.concat('1234567890'.split(''));
 const MAX_LENGTH = 60;
 
 const applyKey = (text, key) => {
@@ -30,4 +33,4 @@ const filterSuggestions = (history, text, max = 4) => {
     return result;
 };
 
-module.exports = { KEYS, applyKey, filterSuggestions, MAX_LENGTH };
+module.exports = { KEYS, LETTERS, SYMBOLS, applyKey, filterSuggestions, MAX_LENGTH };

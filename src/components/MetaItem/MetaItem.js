@@ -6,6 +6,7 @@ const classnames = require('classnames');
 const { useTranslation } = require('react-i18next');
 const { useHover } = require('react-aria/useHover');
 const filterInvalidDOMProps = require('filter-invalid-dom-props').default;
+const { default: AudioBadge } = require('./AudioBadge');
 const { useNavigateWithOrigin } = require('stremio-router');
 const { default: Icon } = require('@stremio/stremio-icons/react');
 const { default: ActionMenu } = require('stremio/components/ActionMenu');
@@ -122,6 +123,8 @@ const MetaItem = React.memo(({ className, type, name, poster, posterShape, poste
                         }
                     </div>
                     {artwork.overlay}
+                    {/* MyStream: dub / leg / dub/leg */}
+                    <AudioBadge type={type} id={props.id} />
                     {
                         onPlayClick ?
                             <div title={t('CONTINUE_WATCHING')} className={styles['play-icon-layer']} onClick={playOnClick}>
@@ -202,6 +205,7 @@ const MetaItem = React.memo(({ className, type, name, poster, posterShape, poste
 MetaItem.displayName = 'MetaItem';
 
 MetaItem.propTypes = {
+    id: PropTypes.string,
     className: PropTypes.string,
     type: PropTypes.string,
     name: PropTypes.string,

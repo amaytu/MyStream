@@ -40,6 +40,8 @@ const compatibilityPoints = (p, device) => {
     if (p.hevc && !device.hevc) return -Infinity;
     if (p.av1 && !device.av1) return -Infinity;
     if (p.notWebReady && !device.nativePlayer) return -Infinity;
+    // áudio que o player desta TV não decodifica (ex.: AC3/DTS no navegador) = vídeo mudo
+    if (p.audioCodec && device.audio && device.audio[p.audioCodec] === false) return -Infinity;
     let points = 0;
     if (p.hdr && !device.hdr) points -= 20; // toca, mas com cores lavadas
     if (p.cam) points -= 300;

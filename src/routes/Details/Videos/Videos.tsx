@@ -1,8 +1,7 @@
 // Copyright (C) 2017-2026 Smart code 203358507
 
-import React, { memo, useMemo, useRef, useState } from 'react';
+import React, { memo, useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import Toggle from 'stremio/components/Toggle';
 import useMediaQuery from 'stremio/common/useMediaQuery';
 import screenSizes from 'stremio/common/screen-sizes.less';
 import EpisodePicker from '../EpisodePicker';
@@ -10,7 +9,6 @@ import Message from '../Message';
 import Panel from '../Panel';
 import Placeholder from '../Placeholder';
 import { DATE_FORMAT, getMinutesLeft, parseDate } from '../format';
-import Search from './Search';
 import SeasonPicker from './SeasonPicker';
 import VideoRow from './Video';
 import useScrollMemory from './useScrollMemory';
@@ -29,7 +27,6 @@ type Props = {
     libraryItem: LibraryItem | null,
     season: number | null,
     onSeasonSelect: (season: number) => void,
-    onToggleNotifications: () => void,
     onMarkVideoWatched: (video: Pick<Video, 'id' | 'released'>, watched: boolean) => void,
     onMarkSeasonWatched: (season: number, watched: boolean) => void,
     onEpisodeSearch: (season: number, episode: number) => void,
@@ -47,7 +44,6 @@ const Videos = ({
     libraryItem,
     season,
     onSeasonSelect,
-    onToggleNotifications,
     onMarkVideoWatched,
     onMarkSeasonWatched,
     onEpisodeSearch,
@@ -55,7 +51,7 @@ const Videos = ({
 }: Props) => {
     const { t, i18n } = useTranslation();
     const isMobile = useMediaQuery(`(max-width: ${screenSizes.xxsmall})`);
-    const [search, setSearch] = useState('');
+    const search = ''; // MyStream: sem busca de episódio
     const listRef = useRef<HTMLDivElement>(null);
 
     const { seasons, selectedSeason, videos, options } = useSeasons(metaItem?.videos ?? NO_VIDEOS, season, libraryItem);
@@ -83,8 +79,6 @@ const Videos = ({
 
     const ready = metaItem !== null && !error && videos.length > 0;
     const onSelectVideo = useScrollMemory(listRef, scrollMemoryRef, `${metaItem?.id}:${selectedSeason}`, ready && !hidden);
-
-    const showNotifications = metaItem !== null && metaItem.inLibrary && libraryItem !== null && metaItem.videos.length > 0;
 
     if (metaItem === null && !error) {
         return (
@@ -123,15 +117,8 @@ const Videos = ({
             resetKey={`${metaItem.id}:${selectedSeason}`}
             hidden={hidden}
         >
-            <Search className={styles['search']} value={search} placeholder={t('SEARCH_VIDEOS')} onChange={setSearch} />
-            {
-                showNotifications ?
-                    <Toggle className={styles['notifications']} checked={!libraryItem.state.noNotif} onClick={onToggleNotifications}>
-                        {t('DETAIL_RECEIVE_NOTIF_SERIES')}
-                    </Toggle>
-                    :
-                    null
-            }
+            {/* MyStream: sem busca de episódio (abria o teclado do sistema) e sem o botão de
+                notificações; na série só ficam a temporada e os episódios. */}
             <div ref={listRef} className={styles['list']}>
                 {
                     filteredVideos.map(({ video, releasedLabel }) => (

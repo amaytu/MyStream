@@ -3,7 +3,7 @@
 
 @text: #F5F5F7;
 @muted: #A0A0AA;
-@accent: #FF5A36;
+@accent: #7B61FF;
 @bg: #0B0B0D;
 @ease: cubic-bezier(0.2, 0, 0, 1);
 @top-nav-size: 6.5rem;
@@ -33,7 +33,7 @@
         // "um pouco pra baixo": respeita a área segura da TV
         padding: 1.75rem 3rem 0 4rem;
         // degradê estático para o texto ler bem sobre o hero (sem blur)
-        background: linear-gradient(180deg, fade(@bg, 90%) 0%, fade(@bg, 0%) 100%);
+        background: linear-gradient(180deg, fade(@bg, 95%) 0%, fade(@bg, 75%) 55%, fade(@bg, 0%) 100%);
 
         .brand {
             flex: none;
@@ -63,8 +63,10 @@
             border-radius: 999px;
             font-size: 1.125rem;
             font-weight: 600;
-            color: @muted;
+            color: #C8C8D0;
             white-space: nowrap;
+            // legível mesmo sobre partes claras do hero
+            text-shadow: 0 1px 6px rgba(0, 0, 0, 0.85);
             transition: transform 150ms @ease;
 
             &.selected {
@@ -80,6 +82,7 @@
                 box-shadow: none;
                 background-color: #FFFFFF;
                 color: @bg;
+                text-shadow: none;
                 transform: scale(1.06);
             }
         }

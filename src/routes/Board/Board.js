@@ -10,7 +10,7 @@ const useBoard = require('./useBoard');
 const useContinueWatchingPreview = require('./useContinueWatchingPreview');
 const { default: useLiveTvContinueWatching } = require('./useLiveTvContinueWatching');
 const { Placeholder: SpotlightPlaceholder } = require('./Spotlight');
-const { default: FocusHero, useFocusedItem } = require('./FocusHero');
+const { FollowingHero } = require('./FocusHero');
 const { default: useScrolledPast } = require('./Spotlight/useScrolledPast');
 const { default: useRowNavigation } = require('stremio/common/useRowNavigation');
 const styles = require('./styles');
@@ -56,9 +56,8 @@ const Board = () => {
         const fromCatalogs = board.catalogs.flatMap((catalog) => catalog.content?.type === 'Ready' ? catalog.content.content : []);
         return [...spotlightItems, ...fromCatalogs];
     }, [spotlightItems, board.catalogs]);
-    const focusedItem = useFocusedItem(scrollContainerRef, heroItems);
     useRowNavigation(scrollContainerRef);
-    const heroItem = focusedItem ?? heroItems[0] ?? null;
+    const heroItem = heroItems[0] ?? null;
     // com o foco no hero, mostra ele inteiro (o navegador só rola o mínimo para o botão aparecer)
     const onHeroFocus = React.useCallback(() => {
         if (scrollContainerRef.current) scrollContainerRef.current.scrollTop = 0;
@@ -84,10 +83,10 @@ const Board = () => {
                 <div ref={scrollContainerRef} className={styles['board-content']} onScroll={onScroll}>
                     {
                         heroItem !== null ?
-                            <FocusHero
+                            <FollowingHero
                                 className={styles['board-spotlight']}
-                                item={heroItem}
-                                featured={focusedItem === null}
+                                containerRef={scrollContainerRef}
+                                items={heroItems}
                                 onFocus={onHeroFocus}
                             />
                             :

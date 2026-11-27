@@ -6,6 +6,8 @@ import { useLocation } from 'react-router';
 import Button from 'stremio/components/Button';
 import { ANIME_HREF, catalogHref } from 'stremio/common/catalogLinks';
 import { useContentGamepadNavigation } from 'stremio/services/GamepadNavigation';
+import useGridNavigation from 'stremio/common/useGridNavigation';
+import { pickVertical } from 'stremio/common/gridNavigation';
 import styles from './MainNavBars.less';
 
 // MyStream: barra superior com texto (pedido do usuário: nada de barra lateral nem ícones).
@@ -58,31 +60,36 @@ const MainNavBars = memo(({ className, route, children }: Props) => {
         if (current !== null && current !== event.target) current.focus();
     }, []);
 
-    // ▲ quando não há nada acima no conteúdo: vai direto para a aba atual (todas as telas).
-    // Telas com fileiras tratam ▲ antes (useRowNavigation) e marcam o evento como resolvido.
-    React.useEffect(() => {
-        const content = contentRef.current as HTMLElement | null;
-        if (!content) return;
-        const onKeyDown = (event: KeyboardEvent) => {
-            if (event.key !== 'ArrowUp' || event.defaultPrevented) return;
-            if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-            const current = document.activeElement as HTMLElement | null;
-            if (!current || !content.contains(current)) return;
-            const top = current.getBoundingClientRect().top;
-            const hasAbove = Array.from(content.querySelectorAll<HTMLElement>('[tabindex]:not([tabindex="-1"])'))
-                .some((element) => {
-                    if (element === current || element.contains(current)) return false;
-                    const rect = element.getBoundingClientRect();
-                    return rect.width > 0 && rect.height > 0 && rect.bottom <= top + 1;
-                });
-            if (hasAbove) return;
-            const tab = document.querySelector<HTMLElement>('nav [aria-current="page"]');
-            if (tab === null) return;
+    // ▲▼ em grade em todas as telas com a barra (Filmes, Séries, Animes, Temas, Busca…);
+    // ▲ sem nada acima vai para a aba atual. O Início trata as fileiras antes (useRowNavigation).
+    useGridNavigation(contentRef);
+
+    // ◀▶ entre abas: vizinha direta, sem o polyfill de navegação espacial (caro na TV)
+    const onNavKeyDown = React.useCallback((event: React.KeyboardEvent<HTMLElement>) => {
+        if (event.key === 'ArrowDown') {
+            // ▼ da barra: o item do conteúdo mais próximo, logo abaixo da aba
+            const content = contentRef.current as HTMLElement | null;
+            const tab = document.activeElement as HTMLElement | null;
+            if (content === null || tab === null) return;
+            const candidates = Array.from(content.querySelectorAll<HTMLElement>('[tabindex]:not([tabindex="-1"]), a[href]:not([tabindex="-1"])'))
+                .filter((element) => element.closest('[data-vertical-skip]') === null);
+            const rects = candidates.map((element) => element.getBoundingClientRect());
+            const visible = rects.map((rect) => (rect.bottom > 0 && rect.top < window.innerHeight ? rect : { ...rect.toJSON(), width: 0, height: 0 }));
+            const best = pickVertical(tab.getBoundingClientRect(), visible, 'down');
             event.preventDefault();
-            tab.focus({ preventScroll: true });
-        };
-        content.addEventListener('keydown', onKeyDown);
-        return () => content.removeEventListener('keydown', onKeyDown);
+            if (best !== -1) candidates[best].focus({ preventScroll: true });
+            return;
+        }
+        if (event.key === 'ArrowUp') {
+            event.preventDefault();
+            return;
+        }
+        if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+        const tabs = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('a[href]'));
+        const index = tabs.indexOf(document.activeElement as HTMLElement);
+        const next = tabs[index + (event.key === 'ArrowRight' ? 1 : -1)];
+        event.preventDefault();
+        if (index !== -1 && next !== undefined) next.focus({ preventScroll: true });
     }, []);
 
     const navRoute = route === 'continue_watching' ? 'library' : (route ?? '');
@@ -101,7 +108,7 @@ const MainNavBars = memo(({ className, route, children }: Props) => {
 
     return (
         <div className={classnames(className, styles['main-nav-bars-container'])}>
-            <nav className={styles['top-nav']} aria-label={NAV_LABEL} onFocus={onNavFocus}>
+            <nav className={styles['top-nav']} aria-label={NAV_LABEL} onFocus={onNavFocus} onKeyDown={onNavKeyDown}>
                 <div className={styles['brand']}>{BRAND}</div>
                 <div className={styles['tabs']}>{TABS.map(renderTab)}</div>
                 <div className={styles['spacer']} />

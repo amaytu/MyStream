@@ -16,7 +16,15 @@ const canPlay = (video, type) => {
 const deviceCapabilities = ({ streamingServerReady = false, nativePlayer = false } = {}) => {
     if (cached === null) {
         const video = document.createElement('video');
-        const height = Math.round(window.screen.height * (window.devicePixelRatio || 1));
+        // No app da TV, o Android informa o painel real (a interface pode rodar em 720p num painel 1080p)
+        const bridge = window.MyStreamTV;
+        let panel = 0;
+        try {
+            panel = bridge && typeof bridge.panelHeight === 'function' ? Number(bridge.panelHeight()) || 0 : 0;
+        } catch (_) {
+            panel = 0;
+        }
+        const height = Math.max(panel, Math.round(window.screen.height * (window.devicePixelRatio || 1)));
         cached = {
             maxResolution: height >= 2000 ? 2160 : height >= 1000 ? 1080 : 720,
             hevc: canPlay(video, 'video/mp4; codecs="hvc1.1.6.L150.B0"') || canPlay(video, 'video/mp4; codecs="hev1.1.6.L150.B0"'),
@@ -25,7 +33,13 @@ const deviceCapabilities = ({ streamingServerReady = false, nativePlayer = false
         };
     }
     // torrents dependem do streaming server; player nativo (Tizen/webOS) aceita MKV etc.
-    return { ...cached, torrents: streamingServerReady, nativePlayer };
+    // Player nativo da TV (ExoPlayer) usa os decodificadores de hardware; o do navegador não.
+    const native = nativePlayer || Boolean(window.MyStreamTV && typeof window.MyStreamTV.play === 'function');
+    const audio = native ?
+        { ac3: true, eac3: true, dts: true, truehd: false }
+        :
+        { ac3: false, eac3: false, dts: false, truehd: false };
+    return { ...cached, torrents: streamingServerReady, nativePlayer: native, audio };
 };
 
 module.exports = deviceCapabilities;

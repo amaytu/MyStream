@@ -2,18 +2,21 @@
 
 import { useEffect } from 'react';
 import { pickClosest } from './rowNavigation';
+import findCurrentTab from './currentTab';
 
 // Fileiras do Início/Busca (MetaRow marca cada uma com data-board-row) e o topo da tela (hero).
 const ROW = '[data-board-row]';
 const TOP = '[data-row-nav-top]';
-const CURRENT_TAB = 'nav [aria-current="page"]';
 const FOCUSABLE = '[tabindex]:not([tabindex="-1"]), a[href]:not([tabindex="-1"]), button:not([tabindex="-1"])';
 
 const focusables = (scope: Element): HTMLElement[] => Array.from(scope.querySelectorAll<HTMLElement>(FOCUSABLE));
 
+// A fileira inteira (título + capas) encosta logo abaixo da barra superior; o container do
+// Início tem scroll-padding-top com a altura da barra, então nada fica cortado embaixo dela.
 const moveTo = (target: HTMLElement) => {
     target.focus({ preventScroll: true });
-    target.scrollIntoView({ block: 'center', inline: 'nearest' });
+    const row = target.closest(ROW);
+    (row ?? target).scrollIntoView({ block: 'start', inline: 'nearest' });
 };
 
 /**
@@ -51,7 +54,7 @@ const useRowNavigation = (containerRef: React.RefObject<HTMLElement | null>) => 
             if (targetScope === null) {
                 // ▲ sem nada acima: vai direto para a aba atual da barra superior. O polyfill
                 // às vezes gastava um toque rolando a página antes de chegar lá.
-                const tab = !down ? document.querySelector<HTMLElement>(CURRENT_TAB) : null;
+                const tab = !down ? findCurrentTab(container) : null;
                 if (tab !== null) {
                     event.preventDefault();
                     tab.focus({ preventScroll: true });

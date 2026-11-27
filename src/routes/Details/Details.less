@@ -29,18 +29,11 @@
         bottom: 0;
         left: var(--safe-area-inset-left);
         z-index: 1;
-        animation: content-enter 0.45s @ease-spring both;
+        // MyStream: a entrada da tela é a animação global de troca de telas (router/styles.css)
     }
 
     .hero {
         .hero-column();
-    }
-
-    // MyStream: seletor Dublado/Legendado acima do Assistir na tela da série
-    .audio-toggle {
-        flex: none;
-        align-self: flex-start;
-        margin-bottom: 1rem;
     }
 }
 

@@ -448,3 +448,24 @@
         }
     }
 }
+
+// MyStream: selo dub/leg no canto inferior direito da capa (estático, sem animação)
+.meta-item-container .audio-badge-layer {
+    position: absolute;
+    right: 0.5rem;
+    bottom: 0.5rem;
+    z-index: 2;
+    pointer-events: none;
+
+    .audio-badge {
+        display: block;
+        padding: 0.2rem 0.5rem;
+        border-radius: 0.375rem;
+        background-color: rgba(11, 11, 13, 0.85);
+        color: #F5F5F7;
+        font-size: 0.875rem;
+        font-weight: 700;
+        letter-spacing: 0.02em;
+        text-transform: lowercase;
+    }
+}
