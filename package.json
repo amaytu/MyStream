@@ -1,7 +1,7 @@
 {
     "name": "mystream",
     "displayName": "MyStream",
-    "version": "0.1.0",
+    "version": "1.0.0",
     "author": "amaytu (based on Stremio Web by Smart Code OOD)",
     "private": true,
     "packageManager": "pnpm@11.8.0",

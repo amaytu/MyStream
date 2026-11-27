@@ -10,6 +10,36 @@ Guia para uma **IA assistente** (ou pessoa) instalar o MyStream numa TV com Andr
 
 ---
 
+## Caminho rápido (recomendado): instalar a versão pronta
+
+Não precisa compilar nada. O APK de cada versão fica nas [Releases do GitHub](https://github.com/amaytu/MyStream/releases/latest) (`MyStream.apk`), e o script de instalação acha a TV na rede sozinho.
+
+**Precisa de:** o computador e a TV **na mesma rede** (Wi-Fi ou cabo), o `adb` instalado ([Android SDK Platform-Tools](https://developer.android.com/tools/releases/platform-tools)) e a depuração ligada na TV (etapa 2 abaixo).
+
+```powershell
+# Windows (na pasta do repositório clonado)
+powershell -ExecutionPolicy Bypass -File scripts\install-tv.ps1
+```
+
+```bash
+# macOS / Linux
+bash scripts/install-tv.sh
+```
+
+O script:
+1. baixa o APK da última versão;
+2. procura na rede local aparelhos com a depuração aberta (porta 5555) e confirma que é uma TV Android;
+3. espera o usuário **aceitar "Permitir depuração" na TV** (só na 1ª vez; peça ao usuário e aguarde);
+4. instala (por cima da versão anterior, **mantendo os dados**: Continuar assistindo, Assistir mais tarde, escolhas de áudio) e abre o app.
+
+Opções: IP da TV (`-Ip 192.168.0.50` / `bash scripts/install-tv.sh 192.168.0.50`), APK local (`-Apk caminho\MyStream.apk` / `APK=... bash ...`) e, só se aparecer o aviso de assinatura diferente, `-Reinstall` / `REINSTALL=1` (desinstala antes e **apaga os dados do app** naquela TV — confirme com o usuário).
+
+**Verificar:** o script termina com `Pronto: MyStream instalado e aberto em <IP>:5555`, e `adb -s <IP>:5555 shell dumpsys package app.mystream.tv | grep versionName` mostra a versão da Release.
+
+Se o script não achar a TV, siga as etapas abaixo (ligar a depuração, achar o IP, conectar à mão). Para **compilar** o app em vez de usar a versão pronta, siga da etapa 1 em diante.
+
+---
+
 ## 0. O que perguntar ao usuário primeiro
 
 1. Qual é a TV (marca/modelo) e se é Android TV / Google TV. (Tizen da Samsung e webOS da LG **não** rodam este APK.)
@@ -128,17 +158,19 @@ corepack pnpm install
 corepack pnpm build
 cd android
 $env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
-.\gradlew assembleDebug
+.\gradlew assembleRelease
 ```
 
-**Verificar:** existe `android/app/build/outputs/apk/debug/app-debug.apk` (~40 MB com o servidor de torrents). A tarefa `copyWebBuild` copia a pasta `build/` para dentro do APK; sempre rode `pnpm build` antes do Gradle quando mudar a interface.
+**Verificar:** existe `android/app/build/outputs/apk/release/app-release.apk` (~26 MB com o servidor de torrents).
+
+> **Assinatura.** Um APK compilado em outra máquina sai com outra assinatura, e o Android não deixa atualizar por cima de uma versão assinada com outra chave (`INSTALL_FAILED_UPDATE_INCOMPATIBLE`): seria preciso desinstalar, o que apaga os dados do app. Para TVs que já têm o MyStream da Release, prefira o **caminho rápido**. A chave das Releases fica fora do git (`android/keystore.properties`). A tarefa `copyWebBuild` copia a pasta `build/` para dentro do APK; sempre rode `pnpm build` antes do Gradle quando mudar a interface.
 
 ---
 
 ## 6. Instalar e abrir
 
 ```powershell
-adb -s <serial> install -r app\build\outputs\apk\debug\app-debug.apk
+adb -s <serial> install -r app\build\outputs\apk\release\app-release.apk
 adb -s <serial> shell am start -n app.mystream.tv/.MainActivity
 ```
 

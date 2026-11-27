@@ -60,5 +60,6 @@ Copie `libstremioserver.so` para `android/app/src/main/jniLibs/armeabi-v7a/`.
 Passo a passo completo de instalação (inclusive para outra IA seguir): [docs/INSTALAR-NA-TV.md](../docs/INSTALAR-NA-TV.md).
 
 
-- Assinatura: o release usa a chave de debug. Para distribuir, criar uma keystore própria.
+- Assinatura: `assembleRelease` assina com a chave de `android/keystore.properties` (fora do git: `storeFile`, `storePassword`, `keyAlias`, `keyPassword`). **Guarde essa chave**: só APKs assinados com ela atualizam as TVs que já têm o app (sem ela, é preciso desinstalar, o que apaga os dados). Sem o arquivo, o build usa a chave de debug da máquina.
+- Publicar uma versão: subir `versionCode`/`versionName` em `app/build.gradle`, `pnpm build`, `gradlew assembleRelease` e anexar o APK como `MyStream.apk` numa Release do GitHub (o script `scripts/install-tv.*` baixa sempre a última).
 - Testado numa Xiaomi MiTV (Android 11, armeabi-v7a, painel 1080p).
