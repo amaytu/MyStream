@@ -1,0 +1,54 @@
+// Copyright (C) 2026 MyStream contributors — GPL-2.0
+
+// Funções puras do player nativo (testáveis sem DOM).
+
+/**
+ * URL que o player nativo abre. HTTP/debrid: a própria URL. Torrent: o streaming server local
+ * (Rivulet) em /{infoHash}/{fileIdx}, com os trackers do addon para achar fontes mais rápido.
+ */
+const nativeStreamUrl = (stream, serverUrl) => {
+    if (!stream) return null;
+    const external = stream.deepLinks && stream.deepLinks.externalPlayer && stream.deepLinks.externalPlayer.streaming;
+    if (typeof external === 'string' && external.length > 0) return external;
+    if (typeof stream.url === 'string' && /^https?:\/\//i.test(stream.url)) return stream.url;
+    if (typeof stream.infoHash !== 'string' || stream.infoHash.length === 0) return null;
+    const base = serverUrl.endsWith('/') ? serverUrl : `${serverUrl}/`;
+    const fileIdx = Number.isInteger(stream.fileIdx) ? stream.fileIdx : 0;
+    const trackers = (Array.isArray(stream.sources) ? stream.sources : [])
+        .filter((source) => typeof source === 'string' && source.startsWith('tracker:'))
+        .map((source) => `tr=${encodeURIComponent(source.slice('tracker:'.length))}`);
+    return `${base}${stream.infoHash.toLowerCase()}/${fileIdx}${trackers.length > 0 ? `?${trackers.join('&')}` : ''}`;
+};
+
+/** De onde continuar (ms): o ponto salvo, se for o mesmo vídeo; senão do início. */
+const resumeTime = (player) => {
+    const item = player && player.libraryItem;
+    const path = player && player.selected && player.selected.streamRequest && player.selected.streamRequest.path;
+    if (!item || !path || item.state.video_id !== path.id) return 0;
+    return Math.max(0, item.state.timeOffset || 0);
+};
+
+// Legendas em português: português do Brasil primeiro, depois português. O player nativo tenta
+// uma por uma e fica com a primeira que baixar e for válida.
+const BRAZILIAN = /^(pob|pb|pt-?br|ptbr|brazilian)/i;
+const PORTUGUESE = /^(por|pt|portugu)/i;
+const MAX_SUBTITLES = 8;
+
+const portugueseSubtitles = (lists) => {
+    const seen = new Set();
+    const ranked = [];
+    for (const subtitle of lists.flat()) {
+        if (!subtitle || typeof subtitle.url !== 'string' || subtitle.url.length === 0 || seen.has(subtitle.url)) continue;
+        const lang = String(subtitle.lang || '');
+        const rank = BRAZILIAN.test(lang) ? 0 : PORTUGUESE.test(lang) ? 1 : -1;
+        if (rank === -1) continue;
+        seen.add(subtitle.url);
+        ranked.push({ rank, url: subtitle.url, lang });
+    }
+    return ranked
+        .sort((a, b) => a.rank - b.rank)
+        .slice(0, MAX_SUBTITLES)
+        .map(({ url, lang }) => ({ url, lang }));
+};
+
+module.exports = { nativeStreamUrl, resumeTime, portugueseSubtitles };

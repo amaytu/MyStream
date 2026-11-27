@@ -16,6 +16,18 @@ const RESOLUTIONS = [
     [480, /\b(480p|576p|sd)\b/],
 ];
 
+// Addons de lançamentos brasileiros (neles, DUAL = português + áudio original).
+const BRAZILIAN_ADDONS = /brazuca|mico|dublad|fenix|iracema|cinetorrent|frost/i;
+
+// Codec de áudio escrito no nome do lançamento. O player do navegador não toca AC3/E-AC3/DTS/TrueHD;
+// o player nativo da TV toca AC3/E-AC3/DTS (decodificador de hardware).
+const AUDIO_CODECS = [
+    ['truehd', /\b(truehd|true ?hd|atmos)\b/],
+    ['dts', /\bdts(-?hd|-?x|-?ma)?\b/],
+    ['eac3', /\b(e-?ac-?3|ddp(?=\d|\b)|dd\+|dolby digital plus)/],
+    ['ac3', /\b(ac-?3|dd ?5[ .]1|dolby digital)\b/],
+];
+
 const parseSize = (text) => {
     const match = text.match(/(?:💾\s*)?(\d+(?:[.,]\d+)?)\s*(gb|gib|mb|mib)\b/);
     if (!match) return null;
@@ -40,7 +52,10 @@ const parseStream = (stream, addon = {}) => {
     // "PT-BR"/bandeira sozinhos são ambíguos (podem ser da legenda): só contam como dublado se não for legendado
     const dubExplicit = /(dublad|\bdub\b|nacional)/.test(text);
     const dubHint = /(pt-?br|portugues|🇧🇷|\bptbr\b)/.test(text);
-    const dubbed = dual || dubExplicit || (dubHint && !subbedPt);
+    // "DUAL" sozinho não diz quais idiomas (há DUAL russo/inglês, por exemplo): só conta como
+    // dublado com indício de português ou vindo de um addon brasileiro.
+    const brazilianAddon = BRAZILIAN_ADDONS.test(addon.name || '');
+    const dubbed = dubExplicit || (dual && (dubHint || brazilianAddon)) || (dubHint && !subbedPt);
 
     let kind = 'other';
     if (typeof stream.url === 'string') kind = 'http';
@@ -63,6 +78,7 @@ const parseStream = (stream, addon = {}) => {
         sizeMb: parseSize(text),
         seeders: parseSeeders(raw.toLowerCase()),
         notWebReady: Boolean(stream.behaviorHints && stream.behaviorHints.notWebReady),
+        audioCodec: (AUDIO_CODECS.find(([, re]) => re.test(text)) || [null])[0],
     };
 };
 

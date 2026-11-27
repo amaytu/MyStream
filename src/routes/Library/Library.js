@@ -72,7 +72,8 @@ const Library = ({ model }) => {
         }
     }, [profile.auth, library.selected]);
     React.useEffect(() => {
-        if (!library.selected?.type && typeSelect.value) {
+        // MyStream: em "Assistir mais tarde" fica sem tipo = filmes e séries juntos
+        if (model !== 'library' && !library.selected?.type && typeSelect.value) {
             navigate(toPath(typeSelect.value));
         }
     }, [typeSelect.value, library.selected]);
@@ -81,10 +82,16 @@ const Library = ({ model }) => {
             {
                 profile.auth !== null || model === 'library' ?
                     <div className={styles['library-content']}>
-                        <div className={styles['selectable-inputs-container']}>
-                            <MultiselectMenu {...typeSelect} className={styles['select-input-container']} />
-                            <Chips {...sortChips} className={styles['select-input-container']} />
-                        </div>
+                        {/* MyStream: "Assistir mais tarde" sem filtros nem ordenação — só os filmes e séries */}
+                        {
+                            model !== 'library' ?
+                                <div className={styles['selectable-inputs-container']} data-vertical-skip={true}>
+                                    <MultiselectMenu {...typeSelect} className={styles['select-input-container']} />
+                                    <Chips {...sortChips} className={styles['select-input-container']} />
+                                </div>
+                                :
+                                null
+                        }
                         {
                             library.selected === null ?
                                 <DelayedRenderer delay={500}>

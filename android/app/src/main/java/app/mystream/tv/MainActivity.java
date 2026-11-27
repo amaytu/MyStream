@@ -35,6 +35,7 @@ public class MainActivity extends Activity {
     // Origem https "de mentira" servida dos assets: o core (WASM) e o worker exigem contexto seguro.
     private static final String APP_URL = "https://appassets.androidplatform.net/assets/web/index.html";
     private static final int VOICE_REQUEST = 1;
+    private static final int PLAYER_REQUEST = 2;
 
     private WebView webView;
 
@@ -65,6 +66,9 @@ public class MainActivity extends Activity {
         settings.setAllowFileAccess(false);
         settings.setAllowContentAccess(false);
 
+        // A interface da TV roda em 720p, mas o painel costuma ser maior (esta TV: 1920×1080).
+        // O AutoSource usa isso para escolher a qualidade do vídeo.
+        webView.addJavascriptInterface(new TvBridge(this), "MyStreamTV");
         webView.setWebChromeClient(new WebChromeClient());
         webView.setWebViewClient(new WebViewClient() {
             @Override
@@ -138,9 +142,37 @@ public class MainActivity extends Activity {
         }
     }
 
+    /** Chamado pela ponte JS (TvBridge.play). */
+    void openPlayer(String url, String title, String logo, long startMs, boolean showSubtitles, java.util.ArrayList<String> subtitles) {
+        if (url == null || url.isEmpty()) return;
+        Intent intent = new Intent(this, PlayerActivity.class)
+                .putExtra(PlayerActivity.EXTRA_URL, url)
+                .putExtra(PlayerActivity.EXTRA_TITLE, title)
+                .putExtra(PlayerActivity.EXTRA_LOGO, logo)
+                .putExtra(PlayerActivity.EXTRA_START_MS, startMs)
+                .putExtra(PlayerActivity.EXTRA_SHOW_SUBTITLES, showSubtitles)
+                .putStringArrayListExtra(PlayerActivity.EXTRA_SUBTITLES, subtitles);
+        startActivityForResult(intent, PLAYER_REQUEST);
+    }
+
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == PLAYER_REQUEST) {
+            // devolve o ponto onde parou para o app web salvar o progresso (Continuar assistindo)
+            JSONObject detail = new JSONObject();
+            try {
+                detail.put("timeMs", data != null ? data.getLongExtra(PlayerActivity.RESULT_TIME_MS, 0) : 0);
+                detail.put("durationMs", data != null ? data.getLongExtra(PlayerActivity.RESULT_DURATION_MS, 0) : 0);
+                detail.put("ended", data != null && data.getBooleanExtra(PlayerActivity.RESULT_ENDED, false));
+                String error = data != null ? data.getStringExtra(PlayerActivity.RESULT_ERROR) : null;
+                if (error != null) detail.put("error", error);
+            } catch (org.json.JSONException ignored) {
+                // campos simples: não falha
+            }
+            webView.evaluateJavascript("window.dispatchEvent(new CustomEvent('mystream-native-player', { detail: " + detail + " }));", null);
+            return;
+        }
         if (requestCode != VOICE_REQUEST || resultCode != RESULT_OK || data == null) return;
         ArrayList<String> results = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
         if (results == null || results.isEmpty()) return;

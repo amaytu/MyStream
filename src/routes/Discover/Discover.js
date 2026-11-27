@@ -17,6 +17,7 @@ const { AddonDetailsModal, Button, DelayedRenderer, Image, MainNavBars, MetaItem
 const { default: MetaPreviewSheet } = require('stremio/components/MetaPreviewSheet');
 
 const OPEN_DETAILS_DIRECTLY = true;
+const SHOW_FILTERS = false;
 const useDiscover = require('./useDiscover');
 const useSelectableInputs = require('./useSelectableInputs');
 const { default: FiltersSheet } = require('./FiltersSheet');
@@ -277,6 +278,7 @@ const Discover = () => {
                     <MetaItem
                         key={index}
                         className={classnames({ 'selected': selectedMetaItemIndex === index })}
+                        id={metaItem.id}
                         type={metaItem.type}
                         name={metaItem.name}
                         poster={metaItem.poster}
@@ -390,24 +392,31 @@ const Discover = () => {
         <MainNavBars className={styles['discover-container']} route={'discover'}>
             <div className={styles['discover-content']}>
                 <div className={styles['catalog-container']}>
-                    <div className={classnames(styles['selectable-inputs-container'], { [styles['epg-inputs']]: isEpgLayout })}>
+                    {/* MyStream: sem Filtros nem seletores — a navegação é só de cartão em cartão e, da
+                        1ª linha, ▲ vai para o menu. O título do catálogo continua visível. */}
+                    <div className={classnames(styles['selectable-inputs-container'], { [styles['epg-inputs']]: isEpgLayout })} data-vertical-skip={true}>
                         {isMobile ? <div className={styles['mobile-filters']}>
                             <div className={styles['catalog-summary']}>
                                 <div className={styles['catalog-type']}>{selectedTypeOption?.label ?? t('SELECT_TYPE')}</div>
                                 <div className={styles['catalog-name']} title={selectedCatalogOption?.label}>{selectedCatalogOption?.label ?? t('SELECT_CATALOG')}</div>
                             </div>
-                            <Button
-                                className={styles['mobile-filter-button']}
-                                role={'button'}
-                                aria-label={t('CATALOG_FILTERS')}
-                                aria-haspopup={'dialog'}
-                                aria-expanded={filtersOpen}
-                                onClick={openFilters}
-                            >
-                                <Icon name={'filters'} />
-                                <span>{t('FILTERS')}</span>
-                                {activeFilterCount > 0 && <span className={styles['filter-count']}>{activeFilterCount}</span>}
-                            </Button>
+                            {
+                                SHOW_FILTERS ?
+                                    <Button
+                                        className={styles['mobile-filter-button']}
+                                        role={'button'}
+                                        aria-label={t('CATALOG_FILTERS')}
+                                        aria-haspopup={'dialog'}
+                                        aria-expanded={filtersOpen}
+                                        onClick={openFilters}
+                                    >
+                                        <Icon name={'filters'} />
+                                        <span>{t('FILTERS')}</span>
+                                        {activeFilterCount > 0 && <span className={styles['filter-count']}>{activeFilterCount}</span>}
+                                    </Button>
+                                    :
+                                    null
+                            }
                         </div> : <div className={styles['selectable-inputs']}>
                             {selectInputs.map(({ title, options, value, onSelect }, index) => (
                                 <MultiselectMenu

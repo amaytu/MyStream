@@ -39,6 +39,9 @@ android {
 
 dependencies {
     implementation 'androidx.webkit:webkit:1.9.0'
+    // Player nativo: decodifica AC3/E-AC3/DTS no hardware da TV (o WebView não toca esses áudios)
+    implementation 'androidx.media3:media3-exoplayer:1.4.1'
+    implementation 'androidx.media3:media3-ui:1.4.1'
 }
 
 // Copia o build web (pnpm build, pasta ../../build) para os assets do APK.

@@ -9,7 +9,7 @@ const TV_NO_SERVER = { ...TV_1080, torrents: false };
 
 describe('parseStream', () => {
     test('lê formato do Torrentio', () => {
-        const p = parseStream({ name: 'Torrentio\n1080p', title: 'Movie.2026.1080p.WEB-DL.DUAL.x265\n👤 152 💾 2.4 GB ⚙️ TPB', infoHash: 'abc' });
+        const p = parseStream({ name: 'Torrentio\n1080p', title: 'Movie.2026.1080p.WEB-DL.DUAL.x265 PT-BR\n👤 152 💾 2.4 GB ⚙️ TPB', infoHash: 'abc' });
         expect(p).toMatchObject({ kind: 'torrent', resolution: 1080, dual: true, dubbed: true, hevc: true, seeders: 152 });
         expect(Math.round(p.sizeMb)).toBe(2458);
     });
@@ -56,7 +56,7 @@ describe('selectStreams', () => {
             { title: 'Filme 1080p DUBLADO', url: 'https://fast/2.mp4' },
             { title: 'Filme 720p LEGENDADO', url: 'https://c/3.mp4' },
         ] },
-        { addon: { name: 'B' }, streams: [
+        { addon: { name: 'Brazuca Torrents' }, streams: [
             { title: 'Filme 1080p DUAL\n👤 3', infoHash: 'h1' },
             { title: 'Filme 1080p DUAL\n👤 3', infoHash: 'h1' }, // duplicado
         ] },
@@ -116,5 +116,58 @@ describe('audioPreference', () => {
     test('storage corrompido ou bloqueado não quebra', () => {
         expect(getAudioPreference('tt1', { getItem: () => '{oops' })).toBe('dub');
         expect(() => setAudioPreference('tt1', 'sub', { getItem: () => null, setItem: () => { throw new Error('quota'); } })).not.toThrow();
+    });
+});
+
+describe('availableAudio / audioBadge', () => {
+    const { availableAudio, audioBadge } = require('../src/services/AutoSource/availableAudio');
+    const group = (...titles) => [{ addon: { name: 'A' }, streams: titles.map((title, i) => ({ title, url: `https://a/${i}.mp4` })) }];
+
+    test('só dublado', () => {
+        const available = availableAudio(group('Filme 1080p DUBLADO'), TV_1080);
+        expect(available).toEqual({ dub: true, sub: false });
+        expect(audioBadge(available)).toBe('dub');
+    });
+
+    test('só legendado', () => {
+        const available = availableAudio(group('Filme 1080p LEGENDADO'), TV_1080);
+        expect(available).toEqual({ dub: false, sub: true });
+        expect(audioBadge(available)).toBe('leg');
+    });
+
+    test('DUAL serve para os dois', () => {
+        expect(audioBadge(availableAudio(group('Filme 720p DUAL PT-BR'), TV_1080))).toBe('dub/leg');
+    });
+
+    test('torrent sem servidor não conta', () => {
+        const groups = [{ addon: {}, streams: [{ title: 'Filme DUBLADO 👤 50', infoHash: 'x' }] }];
+        expect(availableAudio(groups, TV_NO_SERVER)).toEqual({ dub: false, sub: false });
+        expect(audioBadge({ dub: false, sub: false })).toBeNull();
+    });
+});
+
+describe('idioma e áudio (regras da TV)', () => {
+    test('DUAL sem indício de português não é dublado (ex.: lançamento russo)', () => {
+        const p = parseStream({ title: 'Матрица The Matrix 1999 1080p DUAL\n👤 40', infoHash: 'r' }, { name: 'Torrentio' });
+        expect(p.dubbed).toBe(false);
+    });
+
+    test('DUAL de addon brasileiro é dublado', () => {
+        expect(parseStream({ title: 'Filme 2024 1080p DUAL', infoHash: 'b' }, { name: 'Brazuca Torrents' }).dubbed).toBe(true);
+    });
+
+    test('reconhece o codec de áudio', () => {
+        expect(parseStream({ title: 'Filme 1080p DTS-HD MA 5.1', url: 'https://x' }).audioCodec).toBe('dts');
+        expect(parseStream({ title: 'Filme 1080p DDP5.1', url: 'https://x' }).audioCodec).toBe('eac3');
+        expect(parseStream({ title: 'Filme 1080p AC3 5.1', url: 'https://x' }).audioCodec).toBe('ac3');
+        expect(parseStream({ title: 'Filme 1080p AAC', url: 'https://x' }).audioCodec).toBeNull();
+    });
+
+    test('áudio que o player não toca é descartado; no player nativo passa', () => {
+        const dts = parseStream({ title: 'Filme 1080p DUBLADO DTS', url: 'https://x' });
+        const web = { ...TV_1080, audio: { ac3: false, eac3: false, dts: false, truehd: false } };
+        const native = { ...TV_1080, nativePlayer: true, audio: { ac3: true, eac3: true, dts: true, truehd: false } };
+        expect(scoreStream(dts, { audio: 'dub', device: web })).toBe(-Infinity);
+        expect(scoreStream(dts, { audio: 'dub', device: native })).toBeGreaterThan(0);
     });
 });

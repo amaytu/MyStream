@@ -3,7 +3,6 @@
 import React from 'react';
 import classNames from 'classnames';
 import Icon from '@stremio/stremio-icons/react';
-import Button from 'stremio/components/Button';
 import type { MetaLink } from 'stremio/common/useMetaLinks';
 import styles from './Facts.less';
 
@@ -29,10 +28,11 @@ const Facts = ({ className, items, imdb, children }: Props) => {
             }
             {
                 imdb !== null ?
-                    <Button className={styles['imdb']} title={imdb.label} href={imdb.href} target={'_blank'}>
+                    // MyStream: nota do IMDb só como informação (não recebe foco nem abre site)
+                    <div className={styles['imdb']} title={imdb.label}>
                         <div className={styles['rating']}>{imdb.label}</div>
                         <Icon className={styles['icon']} name={'imdb'} />
-                    </Button>
+                    </div>
                     :
                     null
             }

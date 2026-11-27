@@ -50,7 +50,9 @@ module.exports = (env, argv) => ({
     devtool: argv.mode === 'production' ? 'source-map' : 'eval-source-map',
     entry: {
         main: './src/index.js',
-        worker: './node_modules/@stremio/stremio-core-web/worker.js'
+        worker: './node_modules/@stremio/stremio-core-web/worker.js',
+        // MyStream: selos dub/leg calculados fora da thread da interface
+        'badges-worker': './src/services/AudioBadges/badgeWorker.js'
     },
     output: {
         path: path.join(__dirname, 'build'),

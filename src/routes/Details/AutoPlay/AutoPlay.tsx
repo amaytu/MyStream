@@ -9,9 +9,9 @@ import { getEpisodeLabel } from '../format';
 import Panel from '../Panel';
 import useEpisodeNavigation from '../useEpisodeNavigation';
 import useStreamPlay from '../Streams/useStreamPlay';
-import AudioToggle from './AudioToggle';
 import useAutoSource from './useAutoSource';
-import type { Audio, RankedStream } from './useAutoSource';
+import type { Audio, AutoSourceState } from './useAutoSource';
+import Spinner from 'stremio/components/Spinner';
 import strings from './strings';
 import styles from './AutoPlay.less';
 
@@ -19,37 +19,73 @@ type Props = {
     streams: MetaDetails['streams'],
     video: Video | null,
     canMarkWatched: boolean,
+    // áudio preferido: o botão dele vem primeiro e recebe o foco
     audio: Audio,
     onAudioSelect: (audio: Audio) => void,
 };
 
-const describe = (item: RankedStream, audio: Audio) => {
-    const quality = item.resolution === null ? null : item.resolution >= 2160 ? '4K' : `${item.resolution}p`;
-    return [quality, strings[audio]].filter((part) => part !== null).join(' · ');
+type ChoiceProps = {
+    audio: Audio,
+    source: AutoSourceState,
+    video: Video | null,
+    canMarkWatched: boolean,
+    autoFocus: boolean,
+    onChoose: (audio: Audio) => void,
 };
 
-const AutoPlay = ({ streams, video, canMarkWatched, audio, onAudioSelect }: Props) => {
+// Um botão "Assistir dublado" / "Assistir legendado". A fonte é escolhida pelo AutoSource
+// (qualidade que a TV aproveita + velocidade medida na hora); o usuário nunca vê addons.
+const PlayChoice = ({ audio, source, video, canMarkWatched, autoFocus, onChoose }: ChoiceProps) => {
     const profile = useProfile();
-    const goBack = useGoBack();
-    const { openVideos } = useEpisodeNavigation();
-    const { status, best, fallbacks, needsServer } = useAutoSource(streams, audio);
+    const { best } = source;
     const { href, target, download, play } = useStreamPlay(best?.stream ?? null, profile.settings.playerType, {
         videoId: video?.id,
         videoReleased: video?.released,
         canMarkWatched,
     });
-    const playRef = useRef<HTMLElement>(null);
-    const other: Audio = audio === 'dub' ? 'sub' : 'dub';
+    const ref = useRef<HTMLElement>(null);
     const canPlay = best !== null && typeof href === 'string';
 
-    // Foco inicial previsível: quando a primeira fonte aparece, o OK do controle já toca.
+    // Foco inicial previsível: quando a fonte aparece, o OK do controle já toca.
     const focusedRef = useRef(false);
     useEffect(() => {
-        if (canPlay && !focusedRef.current && (document.activeElement === null || document.activeElement === document.body)) {
+        if (autoFocus && canPlay && !focusedRef.current && (document.activeElement === null || document.activeElement === document.body)) {
             focusedRef.current = true;
-            playRef.current?.focus();
+            ref.current?.focus();
         }
-    }, [canPlay]);
+    }, [autoFocus, canPlay]);
+
+    const onClick = useCallback(() => {
+        onChoose(audio);
+        play();
+    }, [audio, onChoose, play]);
+
+    return (
+        <Button
+            ref={ref}
+            className={styles['play-button']}
+            title={strings.watchAudio[audio]}
+            href={canPlay ? href ?? undefined : undefined}
+            target={target}
+            download={download}
+            disabled={!canPlay}
+            onClick={canPlay ? onClick : undefined}
+        >
+            {/* procurando a fonte: loading circular no lugar do ícone de play */}
+            {canPlay ? <Icon className={styles['play-icon']} name={'play'} /> : <Spinner className={styles['play-spinner']} size={'small'} label={strings.searching} />}
+            <span className={styles['play-label']}>{strings.watchAudio[audio]}</span>
+        </Button>
+    );
+};
+
+const AutoPlay = ({ streams, video, canMarkWatched, audio, onAudioSelect }: Props) => {
+    const goBack = useGoBack();
+    const { openVideos } = useEpisodeNavigation();
+    const dub = useAutoSource(streams, 'dub');
+    const sub = useAutoSource(streams, 'sub');
+    const sources: Record<Audio, AutoSourceState> = { dub, sub };
+    const complete = dub.complete;
+    const available = dub.available;
 
     const onEpisodes = useCallback(() => {
         if (video !== null && typeof video.deepLinks.metaDetailsVideos === 'string') {
@@ -75,61 +111,40 @@ const AutoPlay = ({ streams, video, canMarkWatched, audio, onAudioSelect }: Prop
         :
         null;
 
-    let message: React.ReactNode = null;
-    if (status === 'no-addons') {
-        message = <p className={styles['message']}>{strings.noAddons}</p>;
-    } else if (status === 'empty') {
-        message = (
+    // Ordem: o áudio preferido primeiro. Some o botão de uma versão que não existe; enquanto
+    // os addons ainda respondem, mostra os dois ("Procurando…") para nada pular de lugar.
+    const order: Audio[] = audio === 'dub' ? ['dub', 'sub'] : ['sub', 'dub'];
+    const visible = order.filter((option) => available[option] || !complete);
+    const first = visible[0];
+
+    let body: React.ReactNode;
+    if (dub.status === 'no-addons') {
+        body = <p className={styles['message']}>{strings.noAddons}</p>;
+    } else if (visible.length === 0) {
+        body = (
             <div className={styles['message']}>
-                <p>{strings.empty[audio]}</p>
-                {needsServer ? <p className={styles['hint']}>{strings.needsServer}</p> : null}
-                <Button className={styles['secondary-button']} onClick={() => onAudioSelect(other)}>
-                    {strings.tryOther[other]}
-                </Button>
+                <p>{strings.nothing}</p>
+                {dub.needsServer ? <p className={styles['hint']}>{strings.needsServer}</p> : null}
             </div>
         );
+    } else {
+        body = visible.map((option) => (
+            <PlayChoice
+                key={option}
+                audio={option}
+                source={sources[option]}
+                video={video}
+                canMarkWatched={canMarkWatched}
+                autoFocus={option === first}
+                onChoose={onAudioSelect}
+            />
+        ));
     }
 
     return (
         <Panel className={styles['auto-play']} ariaLabel={strings.watch} header={header}>
-            <div className={styles['body']}>
-                <AudioToggle value={audio} onSelect={onAudioSelect} />
-                {
-                    message ?? (
-                        <React.Fragment>
-                            <Button
-                                ref={playRef}
-                                className={styles['play-button']}
-                                title={strings.watch}
-                                href={canPlay ? href ?? undefined : undefined}
-                                target={target}
-                                download={download}
-                                disabled={!canPlay}
-                                onClick={canPlay ? play : undefined}
-                            >
-                                <Icon className={styles['play-icon']} name={'play'} />
-                                <span className={styles['play-label']}>{strings.watch}</span>
-                            </Button>
-                            <p className={styles['status']} role={'status'}>
-                                {
-                                    best !== null ?
-                                        describe(best, audio)
-                                        :
-                                        strings.searching
-                                }
-                            </p>
-                            {
-                                status === 'ready' && fallbacks.length > 0 ?
-                                    <p className={styles['hint']}>{strings.alternatives(Math.min(fallbacks.length, 5))}</p>
-                                    :
-                                    status === 'searching' && best !== null ?
-                                        <p className={styles['hint']}>{strings.searching}</p>
-                                        :
-                                        null
-                            }
-                        </React.Fragment>
-                    )
-                }
+            <div className={styles['body']} role={'group'}>
+                {body}
             </div>
         </Panel>
     );

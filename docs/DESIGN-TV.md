@@ -12,7 +12,7 @@ Direção escolhida: **A · Cinema** — hero imersivo do título em foco + file
 | `surface` | `#16161A` / `#1C1C21` | Teclas, chips, cartões vazios |
 | `text` | `#F5F5F7` | Texto principal |
 | `text-muted` | `#A0A0AA` | Metadados (contraste 7,9:1 no fundo) |
-| `accent` | `#FF5A36` | Marca, progresso, destaque de seção |
+| `accent` | `#7B61FF` | Marca, progresso, destaque de seção |
 | `focus` | `#FFFFFF` | Anel de foco |
 | Display | Bebas Neue | Títulos do hero e das capas |
 | Texto | Inter 400–700 | Todo o resto; **mínimo 20 px** a 1080p |

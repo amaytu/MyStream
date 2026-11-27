@@ -11,7 +11,6 @@ import Logo from 'stremio/components/Logo';
 import Still from './Still';
 import Facts from 'stremio/components/MetaPreview/Facts';
 import Description from './Description';
-import Links from './Links';
 import styles from './Hero.less';
 
 type Props = {
@@ -60,12 +59,8 @@ const Hero = ({ className, metaItem, video, libraryItem, compact = false, childr
                                 :
                                 null
                         }
-                        {
-                            !collapsible || expanded ?
-                                <Links className={styles['links']} groups={groups} centered={compact} />
-                                :
-                                null
-                        }
+                        {/* MyStream: gêneros/elenco viravam botões; a tela do título só tem os botões de assistir,
+                            temporada e "Assistir mais tarde". */}
                     </React.Fragment>
                     :
                     <React.Fragment>

@@ -7,6 +7,7 @@ import { useGoBack, useNavigateWithOrigin } from 'stremio-router';
 import { HorizontalNavBar } from 'stremio/components/NavBar';
 import DelayedRenderer from 'stremio/components/DelayedRenderer';
 import { useContentGamepadNavigation } from 'stremio/services/GamepadNavigation';
+import useGridNavigation from 'stremio/common/useGridNavigation';
 import { useProfile, withCoreSuspender } from 'stremio/common';
 import { hidesSpoiler } from './format';
 import useMediaQuery from 'stremio/common/useMediaQuery';
@@ -16,9 +17,7 @@ import useSeason from './useSeason';
 import useEpisodeNavigation from './useEpisodeNavigation';
 import useExternalPlayerCallback from './useExternalPlayerCallback';
 import useDetailsActions from './useDetailsActions';
-import usePrimaryAction from './usePrimaryAction';
 import useHeroCollapse from './useHeroCollapse';
-import useMetaLinks from 'stremio/common/useMetaLinks';
 import Background from './Background';
 import HeroArt from './HeroArt';
 import Hero from './Hero';
@@ -26,7 +25,7 @@ import Actions from './Actions';
 import Toolbar from './Actions/Toolbar';
 import Videos from './Videos';
 import type { ScrollMemory } from './Videos';
-import AutoPlay, { AudioToggle, useAudioPreference } from './AutoPlay';
+import AutoPlay, { useAudioPreference } from './AutoPlay';
 import Live from './Live';
 import Placeholder from './Placeholder';
 import Panel from './Panel';
@@ -79,13 +78,10 @@ const Details = () => {
     }, [profile.addons, addonUrl]);
     const isLiveMeta = isEpgProvider && metaItem !== null && (metaItem.behaviorHints?.isLive === true || metaItem.type === 'tv');
     const canMarkWatched = video !== null && details.libraryItem?.state.video_id === video.id && details.libraryItem.state.duration > 0;
-    const { share } = useMetaLinks(metaItem?.links);
-    const trailerHref = metaItem?.trailerStreams[0]?.deepLinks.player ?? null;
     const [season, setSeason] = useSeason();
     // MyStream: Dublado/Legendado lembrado por título, escolhido já na tela da série
     const [audio, setAudio] = useAudioPreference(id);
     const actions = useDetailsActions(metaItem, details.libraryItem);
-    const primary = usePrimaryAction(metaItem, video, details.libraryItem, details.streams, canMarkWatched);
     const originPath = useMemo(() => getStoredOrigin(), [getStoredOrigin]);
     const leave = useGoBack(originPath);
     const { fromVideos, insertVideos, openEpisode } = useEpisodeNavigation();
@@ -104,6 +100,8 @@ const Details = () => {
 
     useExternalPlayerCallback({ type, id, videoId }, details);
     useContentGamepadNavigation(contentRef, GAMEPAD_HANDLER_ID);
+    // MyStream: ▲▼ pulam direto entre episódios/botões em vez de rolar a lista
+    useGridNavigation(contentRef, { upToTabs: false });
     useHeroCollapse(rootRef, contentRef, isMobile && !isLiveMeta);
 
     const insertedVideosKeyRef = useRef<string | null>(null);
@@ -129,7 +127,7 @@ const Details = () => {
             className={styles['nav-bar']}
             backButton={true}
             fullscreenButton={true}
-            navMenu={true}
+            navMenu={false}
             originPath={fromVideos ? undefined : originPath}
             onBackButtonClick={isMobile ? undefined : leave}
         />
@@ -206,22 +204,13 @@ const Details = () => {
                                         <Placeholder variant={streamPath !== null && type !== 'movie' ? 'episode' : 'hero'} />
                                         :
                                         <Hero key={metaItem.id} metaItem={metaItem} video={video} libraryItem={details.libraryItem} compact={isMobile}>
-                                            {
-                                                streamPath === null && metaItem.type !== 'movie' ?
-                                                    <AudioToggle className={styles['audio-toggle']} value={audio} onSelect={setAudio} />
-                                                    :
-                                                    null
-                                            }
+                                            {/* MyStream: na tela do título só existem "Assistir dublado/legendado"
+                                                (painel AutoPlay), a temporada e salvar em "Assistir mais tarde". */}
                                             <Actions
-                                                primary={primary}
-                                                trailerHref={trailerHref}
+                                                primary={null}
                                                 inLibrary={metaItem.inLibrary}
                                                 onToggleLibrary={actions.toggleLibrary}
-                                                watched={metaItem.watched}
-                                                onToggleWatched={actions.toggleWatched}
-                                                ratingInfo={details.ratingInfo}
-                                                shareUrl={share?.href ?? null}
-                                                toggles={!isMobile}
+                                                toggles={true}
                                             />
                                         </Hero>
                     }
@@ -255,7 +244,6 @@ const Details = () => {
                             libraryItem={details.libraryItem}
                             season={videosSeason}
                             onSeasonSelect={setSeason}
-                            onToggleNotifications={actions.toggleNotifications}
                             onMarkVideoWatched={actions.markVideoWatched}
                             onMarkSeasonWatched={actions.markSeasonWatched}
                             onEpisodeSearch={onEpisodeSearch}
@@ -293,7 +281,7 @@ const DetailsFallback = () => {
                 className={styles['nav-bar']}
                 backButton={true}
                 fullscreenButton={true}
-                navMenu={true}
+                navMenu={false}
             />
             {
                 type === 'tv' ?

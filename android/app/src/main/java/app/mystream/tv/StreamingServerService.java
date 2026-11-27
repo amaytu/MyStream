@@ -11,7 +11,7 @@ import java.io.File;
 import java.io.IOException;
 
 /**
- * Roda o streaming server (stremio-server-go) embutido, em http://127.0.0.1:11470, enquanto o app
+ * Roda o streaming server (Rivulet Engine, MIT, compatível com o server.js do Stremio) embutido, em http://127.0.0.1:11470, enquanto o app
  * está aberto. Sem ele, só tocam fontes HTTP/debrid; torrents precisam do servidor.
  *
  * O binário vai em app/src/main/jniLibs/<abi>/libstremioserver.so (nome .so para o Android
@@ -43,10 +43,20 @@ public class StreamingServerService extends Service {
             ProcessBuilder builder = new ProcessBuilder(binary.getAbsolutePath())
                     .directory(home)
                     .redirectErrorStream(true);
+            // Rivulet Engine (MIT): variáveis documentadas em docs/CONFIGURATION.md do projeto
             builder.environment().put("HOME", home.getAbsolutePath());
             builder.environment().put("APP_PATH", home.getAbsolutePath());
-            builder.environment().put("CACHE_PATH", cache.getAbsolutePath());
-            builder.environment().put("NO_CORS", "1");
+            builder.environment().put("RIVULET_CACHE_ROOT", cache.getAbsolutePath());
+            // só a própria TV acessa o servidor (ele não tem autenticação)
+            builder.environment().put("BIND_ADDRESS", "127.0.0.1");
+            builder.environment().put("HTTP_PORT", "11470");
+            builder.environment().put("HTTPS_PORT", "0");
+            // a página do app vem desta origem (WebViewAssetLoader)
+            builder.environment().put("RIVULET_ALLOWED_ORIGINS", "https://appassets.androidplatform.net");
+            builder.environment().put("RIVULET_LOG_LEVEL", "info");
+            // TV com ~1 GB livre e arquivos de vários GB: guarda os pedaços só na RAM (200 MB).
+            // No disco o download parava com "file already closed"/"short write".
+            builder.environment().put("RIVULET_MEMORY_CACHE_SIZE", String.valueOf(200L * 1024 * 1024));
             process = builder.start();
             drainOutput(process);
             Log.i(TAG, "Streaming server iniciado.");

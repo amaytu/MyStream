@@ -1,0 +1,35 @@
+// Copyright (C) 2026 MyStream contributors — GPL-2.0
+
+// Botão "Assistir mais tarde" (direção Cinema): texto visível, foco = fundo branco + escala.
+.watch-later {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    height: 3.25rem;
+    padding: 0 1.5rem;
+    border-radius: 0.75rem;
+    background-color: #26262D;
+    color: #F5F5F7;
+    font-size: 1.125rem;
+    font-weight: 700;
+    white-space: nowrap;
+    transition: transform 150ms cubic-bezier(0.2, 0, 0, 1);
+
+    .watch-later-icon {
+        width: 1.25rem;
+        height: 1.25rem;
+        color: currentColor;
+    }
+
+    &.on .watch-later-icon {
+        color: #7B61FF;
+    }
+
+    &:focus,
+    &:focus-visible {
+        outline: none;
+        background-color: #FFFFFF;
+        color: #0B0B0D;
+        transform: scale(1.04);
+    }
+}

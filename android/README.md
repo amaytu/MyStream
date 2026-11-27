@@ -34,15 +34,29 @@ O MyStream aparece no launcher da TV (categoria `LEANBACK_LAUNCHER`).
 | Controle | Setas e OK chegam como teclado. **Voltar** volta uma tela; na raiz, sai do app. **Mic/Busca** abre o reconhecimento de voz do Android (pt-BR) e joga o texto na Busca. |
 | `StreamingServerService` | Se existir `jniLibs/<abi>/libstremioserver.so`, roda o servidor em `127.0.0.1:11470` enquanto o app está aberto. Sem ele, o AutoSource usa só fontes HTTP/debrid. |
 
-## Streaming server (pendente)
+## Streaming server (Rivulet Engine)
 
-1. Compilar o **stremio-server-go** para a ABI da TV (`arm64-v8a` ou `armeabi-v7a` — ver os dados levantados por ADB, seção 7 do contexto):
-   `GOOS=android GOARCH=arm64 CGO_ENABLED=0 go build -o libstremioserver.so`
-2. Copiar para `android/app/src/main/jniLibs/arm64-v8a/libstremioserver.so` (pasta fora do git).
-3. **A verificar:** as variáveis de ambiente que o servidor lê (`APP_PATH`, `CACHE_PATH`, `NO_CORS` foram copiadas do `server.js` oficial) e se ele sobe na porta 11470.
+O servidor de torrents é o [Rivulet Engine](https://github.com/rivulet-kodi/rivulet-engine) (MIT), compatível com o `server.js` do Stremio. O binário fica em `app/src/main/jniLibs/armeabi-v7a/libstremioserver.so` (fora do git) e roda em `127.0.0.1:11470` com cache só em RAM (200 MB), porque a TV tem pouco espaço livre.
+
+Para compilar (precisa de Go 1.27+ e do Android NDK r27c):
+
+```powershell
+git clone --depth 1 https://github.com/rivulet-kodi/rivulet-engine.git
+cd rivulet-engine
+$ndk = "$env:LOCALAPPDATA\Android\Sdk\ndk\android-ndk-r27c\toolchains\llvm\prebuilt\windows-x86_64\bin"
+$env:CGO_ENABLED = "1"; $env:GOOS = "android"; $env:GOARCH = "arm"; $env:GOARM = "7"
+$env:CC = "$ndk\armv7a-linux-androideabi24-clang.cmd"; $env:CXX = "$ndk\armv7a-linux-androideabi24-clang++.cmd"
+go build -trimpath -ldflags '-s -w -checklinkname=0 -linkmode=external -extldflags "-pie -lm -static-libstdc++"' -o libstremioserver.so ./cmd/rivulet-engine
+```
+
+Copie `libstremioserver.so` para `android/app/src/main/jniLibs/armeabi-v7a/`.
+
+## Player nativo
+
+`PlayerActivity` (ExoPlayer/Media3) toca os vídeos: decodifica no hardware AC3/E-AC3/DTS e HEVC, que o WebView da TV não toca. Interface mínima: fundo preto com a logo enquanto carrega; OK mostra a barra de tempo e, de novo, pausa; ◀/▶ segurado anda 10 s → 20 s → 30 s → 45 s → 60 s → 90 s → 2 min por passo. Ao fechar, devolve o ponto onde parou para o app web salvar (Continuar assistindo).
 
 ## Pendências
 
 - Ícone e banner são provisórios ("MS" em laranja); trocar pela identidade final.
 - Assinatura: o release usa a chave de debug. Para distribuir, criar uma keystore própria.
-- Não testado em aparelho ainda.
+- Testado numa Xiaomi MiTV (Android 11, armeabi-v7a, painel 1080p).
