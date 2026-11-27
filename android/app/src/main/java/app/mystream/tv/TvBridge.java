@@ -36,15 +36,142 @@ public class TvBridge {
                 if (item != null && item.optString("url", "").startsWith("http")) subtitles.add(item.optString("url"));
             }
             boolean showSubtitles = data.optBoolean("showSubtitles", false);
+            boolean hasNext = data.optBoolean("hasNext", false);
+            java.util.ArrayList<String> fallbacks = new java.util.ArrayList<>();
+            org.json.JSONArray reserves = data.optJSONArray("fallbacks");
+            for (int i = 0; reserves != null && i < reserves.length(); i++) {
+                String reserve = reserves.optString(i, "");
+                if (reserve.startsWith("http")) fallbacks.add(reserve);
+            }
             activity.runOnUiThread(() -> activity.openPlayer(
                     data.optString("url", null),
                     data.optString("title", ""),
-                    data.optString("logo", null),
+                    data.isNull("logo") ? null : data.optString("logo", null),
+                    data.optString("episode", ""),
                     data.optLong("startMs", 0),
                     showSubtitles,
-                    subtitles));
+                    subtitles,
+                    hasNext,
+                    fallbacks));
         } catch (org.json.JSONException error) {
             android.util.Log.e("MyStreamTV", "play: JSON inválido", error);
+        }
+    }
+
+    /**
+     * Início automático: abre já a tela de carregamento do player (fundo preto, logo, loading)
+     * enquanto o app escolhe a fonte. JSON: { title, logo }. A fonte chega depois por play().
+     */
+    @JavascriptInterface
+    public void prepare(String json) {
+        try {
+            org.json.JSONObject data = new org.json.JSONObject(json);
+            String title = data.optString("title", "");
+            String logo = data.isNull("logo") ? null : data.optString("logo", null);
+            String episode = data.optString("episode", "");
+            activity.runOnUiThread(() -> activity.preparePlayer(title, logo, episode));
+        } catch (org.json.JSONException error) {
+            android.util.Log.e("MyStreamTV", "prepare: JSON inválido", error);
+        }
+    }
+
+    /**
+     * Abertura, resumo e créditos do episódio que está tocando. JSON:
+     * { intro: {startMs, endMs}, recap: {...}, outro: {...} } (qualquer um pode faltar).
+     */
+    @JavascriptInterface
+    public void skips(String json) {
+        try {
+            org.json.JSONObject data = new org.json.JSONObject(json);
+            long[] intro = range(data.optJSONObject("intro"));
+            long[] recap = range(data.optJSONObject("recap"));
+            long[] outro = range(data.optJSONObject("outro"));
+            activity.runOnUiThread(() -> PlayerActivity.setSkipsOnCurrent(intro[0], intro[1], recap[0], recap[1], outro[0]));
+        } catch (org.json.JSONException error) {
+            android.util.Log.e("MyStreamTV", "skips: JSON inválido", error);
+        }
+    }
+
+    /**
+     * Abertura/resumo/créditos pela IntroDB (introdb.app). A API só libera CORS para o próprio
+     * site, então a página não consegue ler; aqui (fora do navegador) não há essa restrição.
+     * JSON: { imdbId, season, episode }.
+     */
+    @JavascriptInterface
+    public void introDb(String json) {
+        final String imdbId;
+        final int season;
+        final int episode;
+        try {
+            org.json.JSONObject data = new org.json.JSONObject(json);
+            imdbId = data.optString("imdbId", "");
+            season = data.optInt("season", -1);
+            episode = data.optInt("episode", -1);
+        } catch (org.json.JSONException error) {
+            return;
+        }
+        if (!imdbId.matches("tt\\d+") || season < 1 || episode < 1) return;
+        new Thread(() -> {
+            String url = "https://api.introdb.app/segments?imdb_id=" + imdbId + "&season=" + season + "&episode=" + episode;
+            try {
+                java.net.HttpURLConnection connection = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
+                connection.setConnectTimeout(6000);
+                connection.setReadTimeout(6000);
+                if (connection.getResponseCode() != 200) return;
+                StringBuilder body = new StringBuilder();
+                try (java.io.BufferedReader reader = new java.io.BufferedReader(new java.io.InputStreamReader(connection.getInputStream(), java.nio.charset.StandardCharsets.UTF_8))) {
+                    String line;
+                    while ((line = reader.readLine()) != null && body.length() < 64 * 1024) body.append(line);
+                } finally {
+                    connection.disconnect();
+                }
+                org.json.JSONObject data = new org.json.JSONObject(body.toString());
+                long[] intro = segment(data.optJSONObject("intro"));
+                long[] recap = segment(data.optJSONObject("recap"));
+                long[] outro = segment(data.optJSONObject("outro"));
+                android.util.Log.i("MyStreamTV", "IntroDB " + imdbId + " T" + season + "E" + episode + ": abertura " + intro[0] + "-" + intro[1]);
+                activity.runOnUiThread(() -> PlayerActivity.setSkipsOnCurrent(intro[0], intro[1], recap[0], recap[1], outro[0]));
+            } catch (Exception error) {
+                android.util.Log.w("MyStreamTV", "IntroDB indisponível", error);
+            }
+        }, "introdb").start();
+    }
+
+    // trecho da IntroDB (ms); curto demais ou ausente = sem dado
+    private static long[] segment(org.json.JSONObject value) {
+        if (value == null) return new long[] { -1, -1 };
+        long start = value.optLong("start_ms", -1);
+        long end = value.optLong("end_ms", -1);
+        return start >= 0 && end - start >= 5000 ? new long[] { start, end } : new long[] { -1, -1 };
+    }
+
+    private static long[] range(org.json.JSONObject value) {
+        if (value == null) return new long[] { -1, -1 };
+        return new long[] { value.optLong("startMs", -1), value.optLong("endMs", -1) };
+    }
+
+    /** Fecha o player aberto por prepare() que ainda não recebeu fonte (sem avisar a página). */
+    @JavascriptInterface
+    public void cancel() {
+        activity.runOnUiThread(activity::cancelPreparedPlayer);
+    }
+
+    /**
+     * Legendas que chegaram depois que o player abriu (os addons de legenda respondem depois da
+     * fonte). JSON: [{ url, lang }]. O player tenta uma a uma até alguma funcionar.
+     */
+    @JavascriptInterface
+    public void subtitles(String json) {
+        try {
+            org.json.JSONArray list = new org.json.JSONArray(json);
+            java.util.ArrayList<String> urls = new java.util.ArrayList<>();
+            for (int i = 0; i < list.length(); i++) {
+                org.json.JSONObject item = list.optJSONObject(i);
+                if (item != null && item.optString("url", "").startsWith("http")) urls.add(item.optString("url"));
+            }
+            if (!urls.isEmpty()) activity.runOnUiThread(() -> PlayerActivity.offerSubtitlesToCurrent(urls));
+        } catch (org.json.JSONException error) {
+            android.util.Log.e("MyStreamTV", "subtitles: JSON inválido", error);
         }
     }
 

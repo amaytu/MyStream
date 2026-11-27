@@ -1,61 +1,58 @@
 # MyStream
 
-Media center pessoal baseado no **[Stremio Web](https://github.com/Stremio/stremio-web)** — uma interface React que roda addons de catálogo, biblioteca, "Continuar assistindo", legendas e Chromecast, instalável como PWA.
+App de filmes, séries e animes para **Android TV**, pensado para o controle remoto e para ser simples como a Netflix. Você escolhe o título, aperta **Assistir dublado** ou **Assistir legendado**, e o app encontra sozinho a melhor fonte (qualidade + velocidade) e começa a tocar.
 
-> Este projeto é um fork do Stremio Web (© 2017-2026 Smart Code OOD), distribuído sob a licença **GPL-2.0**. Veja [NOTICE.md](NOTICE.md) para a origem do código e o que foi alterado.
+É um fork do **[Stremio Web](https://github.com/Stremio/stremio-web)** (GPL-2.0), com interface nova, player nativo e um servidor de torrents embutido.
 
-## Como rodar
+![Início](docs/screenshots/inicio.png)
 
-Requisitos: [Node.js](https://nodejs.org) 22+ e [pnpm](https://pnpm.io/installation) 11+.
+## O que ele faz
 
-```bash
-pnpm install
-pnpm start          # dev server em http://localhost:8080
-```
+- **Sem escolher fonte nem addon.** Só "dublado" ou "legendado"; o app pontua as fontes pelo idioma, pela qualidade que a TV mostra (prioriza 1080p numa TV Full HD) e pela velocidade, e toca a melhor.
+- **Selo `dub` / `leg` / `dub/leg`** em cada capa, para saber antes de abrir.
+- **Séries no automático.** Escolheu o áudio uma vez, os episódios já abrem tocando. Botão **Próximo episódio**, que também aparece sozinho nos créditos.
+- **Pular abertura** (dados da [IntroDB](https://introdb.app/) e da AniSkip).
+- **Player nativo minimalista** (ExoPlayer): toca AC3/E-AC3/DTS e HEVC, legendas PT-BR automáticas, segurar ◀▶ acelera a busca.
+- **Troca de fonte sozinho** quando uma falha.
+- **Navegação de controle remoto**: card a card, fileiras infinitas no Início, teclado de busca próprio.
+- **Continuar assistindo** e **Assistir mais tarde**.
 
-| Comando | Descrição |
+## Telas
+
+| | |
 |---|---|
-| `pnpm start` | Servidor de desenvolvimento com hot reload |
-| `pnpm run start-prod` | Servidor de desenvolvimento em modo produção |
-| `pnpm run build` | Build de produção (pasta `build/`) |
-| `pnpm test` | Testes (Jest) |
-| `pnpm run lint` | ESLint |
+| ![Filme](docs/screenshots/filme.png) | ![Série](docs/screenshots/serie.png) |
+| **Filme**: só dublado/legendado e "Assistir mais tarde" | **Série**: abas de temporada e progresso dos episódios |
+| ![Busca](docs/screenshots/busca.png) | ![Player](docs/screenshots/player.png) |
+| **Busca** com teclado próprio para o controle | **Player**: título, episódio, próximo episódio e pular abertura |
+| ![Carregando](docs/screenshots/carregando.png) | ![Ajustes](docs/screenshots/ajustes.png) |
+| **Carregando**: direto do clique para o player | **Ajustes**: áudio padrão e qualidade máxima |
 
-### Docker
+## Como é feito
 
-```bash
-docker build -t mystream .
-docker run -p 8080:8080 mystream
+| Parte | O quê |
+|---|---|
+| `src/` | Interface em React (do Stremio Web, bem modificada). O "cérebro" é o `stremio-core` em WASM. |
+| `src/services/AutoSource` | Escolhe a fonte: idioma, qualidade, codecs que a TV toca, velocidade. |
+| `android/` | App Android TV: WebView com a interface, **player nativo** (ExoPlayer) e o **servidor de torrents** ([Rivulet Engine](https://github.com/rivulet-kodi/rivulet-engine), MIT) rodando na própria TV. |
+
+O app não traz conteúdo nem addons: as fontes vêm dos addons que você configura em `config/default-addons.json` (fora do git, porque as URLs podem ter tokens pessoais; veja o modelo em `config/default-addons.example.json`).
+
+## Instalar na TV
+
+O passo a passo completo (gerar o APK, ativar a depuração na TV e instalar pelo cabo USB ou pela rede) está em **[docs/INSTALAR-NA-TV.md](docs/INSTALAR-NA-TV.md)**. Ele foi escrito para que outra pessoa, ou outra IA, consiga seguir do zero.
+
+Resumo, para quem já tem o ambiente pronto:
+
+```powershell
+corepack pnpm install
+corepack pnpm build
+cd android; .\gradlew assembleDebug
+adb install -r app\build\outputs\apk\debug\app-debug.apk
 ```
 
-## Arquitetura
+Desenvolvimento da interface no navegador: `corepack pnpm start` (http://localhost:8080). Testes: `corepack pnpm test`.
 
-```mermaid
-flowchart LR
-    UI["React UI<br>(este repo)"] <--> Core["stremio-core<br>Rust → WASM, Web Worker"]
-    Core <--> API["API de contas/sync"]
-    Core <--> Addons["Addons"]
-    UI --> Video["stremio-video"]
-```
+## Licença e créditos
 
-- **`src/`** — UI em React (rotas em `src/routes`, componentes em `src/components`, serviços em `src/services`).
-- **`@stremio/stremio-core-web`** — o "cérebro" (estado, protocolo de addons, biblioteca, sync), em Rust compilado para WASM. Vem do npm.
-- **`@stremio/stremio-video`** — abstração de player.
-
-A conta, a sincronização e o catálogo de addons continuam usando a API do Stremio através do `stremio-core-web`.
-
-## Sincronizar com o upstream
-
-O código foi importado a partir do commit registrado em [NOTICE.md](NOTICE.md). Para trazer novidades do Stremio:
-
-```bash
-git remote add upstream https://github.com/Stremio/stremio-web.git
-git fetch upstream development
-git merge upstream/development --allow-unrelated-histories   # só na primeira vez precisa da flag
-```
-
-Resolva os conflitos mantendo o branding do MyStream (`package.json`, `manifest.json`, `src/index.html`, `README.md`).
-
-## Licença
-
-GPL-2.0 — veja [LICENSE.md](LICENSE.md). Qualquer versão distribuída do MyStream precisa manter esta licença, os avisos de copyright nos arquivos e disponibilizar o código-fonte.
+GPL-2.0 — veja [LICENSE.md](LICENSE.md) e [NOTICE.md](NOTICE.md). Baseado no Stremio Web (© Smart Code OOD). Servidor de torrents: Rivulet Engine (MIT). Tempos de abertura: IntroDB e AniSkip. Qualquer versão distribuída precisa manter a licença, os avisos de copyright e o código-fonte disponível.

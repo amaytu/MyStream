@@ -25,8 +25,20 @@ public class StreamingServerService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        if (process == null) start();
+        // processo caiu (ou nunca subiu): liga de novo; o player chama isto quando o servidor não responde
+        if (!alive()) start();
         return START_STICKY;
+    }
+
+    // Process.isAlive() só existe no Android 8+; o app roda no 7
+    private boolean alive() {
+        if (process == null) return false;
+        try {
+            process.exitValue();
+            return false;
+        } catch (IllegalThreadStateException running) {
+            return true;
+        }
     }
 
     private void start() {

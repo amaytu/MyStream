@@ -1,6 +1,7 @@
 // Copyright (C) 2017-2026 Smart code 203358507
 
 import React, { useEffect } from 'react';
+import { MYSTREAM_SYMBOL } from 'stremio/common/brand';
 import { useTranslation } from 'react-i18next';
 import { useMatch } from 'react-router';
 import { UpdateBanner } from 'stremio/components';
@@ -33,7 +34,7 @@ const WebUpdateScreen = () => {
             >
                 <img
                     className={styles['logo']}
-                    src={require('/assets/images/stremio_symbol.png?inline')}
+                    src={MYSTREAM_SYMBOL}
                     alt={''}
                 />
                 <div className={styles['title']}>

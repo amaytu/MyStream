@@ -71,8 +71,27 @@ const useGridNavigation = (containerRef: React.RefObject<HTMLElement | null>, { 
             event.preventDefault();
         };
 
+        // Nada focado (tela aberta direto, foco perdido ao trocar de tela): a 1ª seta foca o
+        // primeiro item visível desta tela, em vez de não fazer nada.
+        const onWindowKeyDown = (event: KeyboardEvent) => {
+            if (DIRECTIONS[event.key] === undefined || event.defaultPrevented) return;
+            const active = document.activeElement as HTMLElement | null;
+            const lost = active === null || active === document.body || active.getClientRects().length === 0;
+            if (!lost || container.getClientRects().length === 0) return;
+            const first = Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE))
+                .find((element) => element.getClientRects().length > 0);
+            if (first === undefined) return;
+            event.preventDefault();
+            first.focus({ preventScroll: true });
+            first.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        };
+
         container.addEventListener('keydown', onKeyDown);
-        return () => container.removeEventListener('keydown', onKeyDown);
+        window.addEventListener('keydown', onWindowKeyDown);
+        return () => {
+            container.removeEventListener('keydown', onKeyDown);
+            window.removeEventListener('keydown', onWindowKeyDown);
+        };
     }, [containerRef, upToTabs]);
 };
 

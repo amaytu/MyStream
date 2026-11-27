@@ -1,6 +1,7 @@
 // Copyright (C) 2017-2023 Smart code 203358507
 
 const React = require('react');
+const { MYSTREAM_SYMBOL } = require('stremio/common/brand');
 const { useTranslation } = require('react-i18next');
 const { useSearchParams, useNavigate } = require('react-router-dom');
 const classnames = require('classnames');
@@ -293,7 +294,7 @@ const Intro = () => {
             <div className={styles['background-container']} />
             <div className={styles['heading-container']}>
                 <div className={styles['logo-container']}>
-                    <Image className={styles['logo']} src={require('/assets/images/logo.png')} alt={' '} />
+                    <Image className={styles['logo']} src={MYSTREAM_SYMBOL} alt={' '} />
                 </div>
                 <div className={styles['title-container']}>
                     {t('WEBSITE_SLOGAN_NEW_NEW')}

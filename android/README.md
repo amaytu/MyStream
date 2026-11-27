@@ -57,6 +57,8 @@ Copie `libstremioserver.so` para `android/app/src/main/jniLibs/armeabi-v7a/`.
 
 ## Pendências
 
-- Ícone e banner são provisórios ("MS" em laranja); trocar pela identidade final.
+Passo a passo completo de instalação (inclusive para outra IA seguir): [docs/INSTALAR-NA-TV.md](../docs/INSTALAR-NA-TV.md).
+
+
 - Assinatura: o release usa a chave de debug. Para distribuir, criar uma keystore própria.
 - Testado numa Xiaomi MiTV (Android 11, armeabi-v7a, painel 1080p).

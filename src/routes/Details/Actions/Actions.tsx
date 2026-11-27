@@ -33,7 +33,7 @@ type Props = GroupsProps & {
     toggles?: boolean,
 };
 
-const Actions = ({ className, primary, trailerHref = null, inLibrary, onToggleLibrary, watched, onToggleWatched, ratingInfo = null, shareUrl = null, toggles = true }: Props) => {
+const Actions = ({ className, primary, trailerHref = null, inLibrary, onToggleLibrary, watched, onToggleWatched, ratingInfo = null, shareUrl = null, toggles = true, audio, onToggleAudio }: Props) => {
     const { t } = useTranslation();
     const [shareOpen, openShare, closeShare] = useBinaryState(false);
     const hasSecondary = typeof trailerHref === 'string' || toggles || typeof shareUrl === 'string';
@@ -77,6 +77,8 @@ const Actions = ({ className, primary, trailerHref = null, inLibrary, onToggleLi
                                     watched={watched}
                                     onToggleWatched={onToggleWatched}
                                     ratingInfo={ratingInfo}
+                                    audio={audio}
+                                    onToggleAudio={onToggleAudio}
                                 />
                                 :
                                 null

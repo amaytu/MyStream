@@ -1,6 +1,7 @@
 // Copyright (C) 2017-2023 Smart code 203358507
 
 const React = require('react');
+const { MYSTREAM_SYMBOL } = require('stremio/common/brand');
 const { useGoBack } = require('stremio-router');
 const PropTypes = require('prop-types');
 const classnames = require('classnames');
@@ -34,7 +35,7 @@ const HorizontalNavBar = React.memo(({ className, route, query, title, backButto
                     <div className={styles['logo-container']}>
                         <Image
                             className={styles['logo']}
-                            src={require('/assets/images/stremio_symbol.png')}
+                            src={MYSTREAM_SYMBOL}
                             alt={' '}
                         />
                     </div>

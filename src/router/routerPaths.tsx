@@ -58,7 +58,8 @@ export default [
     {
         path: '/settings/:page?',
         view: 3,
-        element: <routes.Settings />,
+        // MyStream: Ajustes próprios (os do Stremio tinham conta, Trakt, addons…)
+        element: <routes.MyStreamSettings />,
     },
     {
         path: PLAYER_PATH,

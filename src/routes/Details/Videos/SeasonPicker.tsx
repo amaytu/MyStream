@@ -4,7 +4,7 @@ import React, { useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import SegmentedControl from 'stremio/components/SegmentedControl';
 import useMediaQuery from 'stremio/common/useMediaQuery';
-import SeasonsBar from './SeasonsBar';
+import SeasonTabs from './SeasonTabs';
 
 type Props = {
     className?: string,
@@ -33,7 +33,8 @@ const SeasonPicker = ({ className, options, value, size, onSelect }: Props) => {
             onSelect={handleSelect}
         />
         :
-        <SeasonsBar
+        // MyStream: abas de temporada (◀▶ + OK) no lugar do menu suspenso
+        <SeasonTabs
             className={className}
             options={options}
             value={selected}

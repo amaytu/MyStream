@@ -169,4 +169,14 @@ const requestBadge = (addons, type, id, fetchImpl = globalThis.fetch) => {
     return promise;
 };
 
-module.exports = { requestBadge, supportsStreams, streamUrl, streamIdFor, cached };
+/** Ajustes: apaga os selos guardados (são calculados de novo aos poucos). */
+const clearBadges = () => {
+    memory.clear();
+    try {
+        localStorage.removeItem(STORAGE_KEY);
+    } catch (_) {
+        // storage bloqueado
+    }
+};
+
+module.exports = { requestBadge, supportsStreams, streamUrl, streamIdFor, cached, clearBadges };

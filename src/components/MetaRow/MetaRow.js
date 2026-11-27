@@ -9,9 +9,11 @@ const { Button } = require('stremio/components');
 const CONSTANTS = require('stremio/common/CONSTANTS');
 const useTranslate = require('stremio/common/useTranslate');
 const MetaRowPlaceholder = require('./MetaRowPlaceholder');
+const useInfiniteRow = require('./useInfiniteRow');
 const styles = require('./styles');
 
-const MetaRow = ({ className, title, catalog, message, itemComponent, notifications }) => {
+// MyStream: `infinite` = fileira em roda (10 cartões; depois do último volta o primeiro)
+const MetaRow = ({ className, title, catalog, message, itemComponent, notifications, infinite = false }) => {
     const t = useTranslate();
 
     const catalogTitle = React.useMemo(() => {
@@ -21,6 +23,10 @@ const MetaRow = ({ className, title, catalog, message, itemComponent, notificati
     const items = React.useMemo(() => {
         return catalog?.items ?? catalog?.content?.content;
     }, [catalog]);
+    const previewItems = React.useMemo(() => {
+        return Array.isArray(items) ? items.slice(0, CONSTANTS.CATALOG_PREVIEW_SIZE) : [];
+    }, [items]);
+    const { containerRef, ordered } = useInfiniteRow(previewItems, infinite);
 
     const href = React.useMemo(() => {
         return catalog?.deepLinks?.discover ?? catalog?.deepLinks?.library;
@@ -49,13 +55,14 @@ const MetaRow = ({ className, title, catalog, message, itemComponent, notificati
                 typeof message === 'string' && message.length > 0 ?
                     <div className={styles['message-container']} title={message}>{message}</div>
                     :
-                    <div className={styles['meta-items-container']}>
+                    <div ref={containerRef} className={styles['meta-items-container']}>
                         {
                             ReactIs.isValidElementType(itemComponent) ?
-                                items.slice(0, CONSTANTS.CATALOG_PREVIEW_SIZE).map((item, index) => {
+                                ordered.map((item, index) => {
                                     return React.createElement(itemComponent, {
                                         ...item,
-                                        key: index,
+                                        // fileira em roda: a chave segue o cartão, então girar só move nós no DOM
+                                        key: infinite ? (item.id ?? item._id ?? index) : index,
                                         className: classnames(styles['meta-item'], styles['poster-shape-poster'], styles[`poster-shape-${item.posterShape}`]),
                                         notifications,
                                         'data-board-tile': item.id ?? item._id,
@@ -109,6 +116,7 @@ MetaRow.propTypes = {
     }),
     itemComponent: PropTypes.elementType,
     notifications: PropTypes.object,
+    infinite: PropTypes.bool,
 };
 
 module.exports = MemoMetaRow;

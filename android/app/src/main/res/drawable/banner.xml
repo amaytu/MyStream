@@ -1,11 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Copyright (C) 2026 MyStream contributors — GPL-2.0. Banner provisório do launcher da TV (320×180). -->
+<!-- Copyright (C) 2026 MyStream contributors — GPL-2.0. Banner do launcher da TV (320×180): símbolo + "MS". -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="320dp"
     android:height="180dp"
     android:viewportWidth="320"
     android:viewportHeight="180">
     <path android:fillColor="#0B0B0D" android:pathData="M0,0h320v180h-320z" />
-    <path android:fillColor="#7B61FF" android:pathData="M106,58h14l12,30l12,-30h14v64h-13v-40l-10,26h-6l-10,-26v40h-13z" />
-    <path android:fillColor="#7B61FF" android:pathData="M172,58h40v13h-26v13h26v38h-40v-13h25v-12h-25z" />
+    <!-- símbolo: quadrado violeta arredondado com "play" -->
+    <path android:fillColor="#7B61FF" android:pathData="M78,58h48a16,16 0,0 1,16 16v32a16,16 0,0 1,-16 16h-48a16,16 0,0 1,-16 -16v-32a16,16 0,0 1,16 -16z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M92,74.5v31a2,2 0,0 0,3 1.7l25,-15.5a2,2 0,0 0,0 -3.4l-25,-15.5a2,2 0,0 0,-3 1.7z" />
+    <!-- M -->
+    <path android:fillColor="#F5F5F7" android:pathData="M160,66h11l9,22l9,-22h11v48h-10v-30l-7,18h-6l-7,-18v30h-10z" />
+    <!-- S -->
+    <path android:fillColor="#F5F5F7" android:pathData="M208,66h28v10h-18v9h18v29h-28v-10h18v-9h-18z" />
 </vector>

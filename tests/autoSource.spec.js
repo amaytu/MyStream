@@ -119,6 +119,23 @@ describe('audioPreference', () => {
     });
 });
 
+describe('escolha de áudio por série', () => {
+    const { setAudioPreference, hasAudioChoice } = require('../src/services/AutoSource/audioPreference');
+    const memory = () => {
+        const data = {};
+        return { getItem: (key) => (key in data ? data[key] : null), setItem: (key, value) => { data[key] = value; } };
+    };
+
+    it('só conta como escolhida depois que o usuário escolhe para aquele título', () => {
+        const storage = memory();
+        expect(hasAudioChoice('serie-a', storage)).toBe(false);
+        setAudioPreference('serie-b', 'sub', storage);
+        expect(hasAudioChoice('serie-a', storage)).toBe(false);
+        setAudioPreference('serie-a', 'dub', storage);
+        expect(hasAudioChoice('serie-a', storage)).toBe(true);
+    });
+});
+
 describe('availableAudio / audioBadge', () => {
     const { availableAudio, audioBadge } = require('../src/services/AutoSource/availableAudio');
     const group = (...titles) => [{ addon: { name: 'A' }, streams: titles.map((title, i) => ({ title, url: `https://a/${i}.mp4` })) }];
@@ -169,5 +186,58 @@ describe('idioma e áudio (regras da TV)', () => {
         const native = { ...TV_1080, nativePlayer: true, audio: { ac3: true, eac3: true, dts: true, truehd: false } };
         expect(scoreStream(dts, { audio: 'dub', device: web })).toBe(-Infinity);
         expect(scoreStream(dts, { audio: 'dub', device: native })).toBeGreaterThan(0);
+    });
+});
+
+describe('fontes reserva e qualidade máxima', () => {
+    const { rememberFallbacks, fallbacksFor } = require('../src/services/AutoSource/playSession');
+    const { capResolution, getMaxQuality, setMaxQuality } = require('../src/services/AutoSource/userSettings');
+
+    it('guarda até 3 reservas pela fonte escolhida (torrent ou link)', () => {
+        const chosen = { infoHash: 'ABC', fileIdx: 1 };
+        rememberFallbacks(chosen, [{ url: 'https://a' }, null, { url: 'https://b' }, { url: 'https://c' }, { url: 'https://d' }]);
+        expect(fallbacksFor({ infoHash: 'abc', fileIdx: 1 }).map((stream) => stream.url)).toEqual(['https://a', 'https://b', 'https://c']);
+        expect(fallbacksFor({ infoHash: 'abc', fileIdx: 2 })).toEqual([]);
+    });
+
+    it('limita a resolução ao que foi escolhido em Ajustes', () => {
+        expect(capResolution(1080, 'auto')).toBe(1080);
+        expect(capResolution(1080, '720')).toBe(720);
+        expect(capResolution(720, '1080')).toBe(720);
+        const data = {};
+        const store = { getItem: (key) => data[key] ?? null, setItem: (key, value) => { data[key] = value; } };
+        expect(getMaxQuality(store)).toBe('auto');
+        setMaxQuality('720', store);
+        expect(getMaxQuality(store)).toBe('720');
+        setMaxQuality('4k', store);
+        expect(getMaxQuality(store)).toBe('720');
+    });
+});
+
+describe('pular abertura (IntroDB / AniSkip)', () => {
+    const { parseIntroDb, parseAniSkip, lookupFor } = require('../src/services/SkipTimes/skipTimes');
+
+    it('lê abertura, resumo e créditos da IntroDB', () => {
+        const parsed = parseIntroDb({ intro: { start_ms: 216000, end_ms: 232000 }, recap: null, outro: { start_ms: 2770000, end_ms: 2828000 } });
+        expect(parsed).toEqual({ intro: { startMs: 216000, endMs: 232000 }, recap: null, outro: { startMs: 2770000, endMs: 2828000 } });
+        expect(parseIntroDb({ intro: null, recap: null, outro: null })).toBeNull();
+        expect(parseIntroDb({ intro: { start_ms: 0, end_ms: 1000 } })).toBeNull(); // curto demais
+    });
+
+    it('lê abertura e encerramento da AniSkip', () => {
+        const parsed = parseAniSkip({ found: true, results: [
+            { skipType: 'op', interval: { startTime: 28.783, endTime: 118.783 } },
+            { skipType: 'ed', interval: { startTime: 1387.996, endTime: 1500 } },
+        ] });
+        expect(parsed.intro).toEqual({ startMs: 28783, endMs: 118783 });
+        expect(parsed.outro).toEqual({ startMs: 1387996, endMs: 1500000 });
+        expect(parseAniSkip({ found: false, results: [] })).toBeNull();
+    });
+
+    it('escolhe a base pelo tipo de ID', () => {
+        expect(lookupFor({ type: 'series', id: 'tt0903747', video: { season: 2, episode: 3 } }).source).toBe('introdb');
+        expect(lookupFor({ type: 'series', id: 'kitsu:12', video: { season: 1, episode: 5 } })).toEqual({ source: 'aniskip', kitsuId: '12', episode: 5 });
+        expect(lookupFor({ type: 'movie', id: 'tt1', video: null })).toBeNull();
+        expect(lookupFor({ type: 'series', id: 'tt1', video: { season: 0, episode: 1 } })).toBeNull();
     });
 });

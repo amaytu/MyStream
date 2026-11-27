@@ -1,6 +1,6 @@
 // Copyright (C) 2017-2026 Smart code 203358507
 
-import React, { memo, useMemo, useRef } from 'react';
+import React, { memo, useEffect, useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import useMediaQuery from 'stremio/common/useMediaQuery';
 import screenSizes from 'stremio/common/screen-sizes.less';
@@ -78,6 +78,24 @@ const Videos = ({
     const seasonWatched = useMemo(() => videos.every((video) => video.watched), [videos]);
 
     const ready = metaItem !== null && !error && videos.length > 0;
+
+    // MyStream: a lista abre focada no episódio em andamento (ou no 1º não assistido), para o OK
+    // do controle já fazer sentido. Só se nada estiver focado (não rouba o foco do usuário).
+    const focusVideoId = useMemo(() => {
+        const current = libraryItem?.state.video_id;
+        if (typeof current === 'string' && videos.some((video) => video.id === current)) return current;
+        return (videos.find((video) => !video.watched) ?? videos[0])?.id ?? null;
+    }, [videos, libraryItem]);
+    useEffect(() => {
+        if (!ready || hidden || focusVideoId === null || listRef.current === null) return;
+        const active = document.activeElement as HTMLElement | null;
+        const lost = active === null || active === document.body || active.getClientRects().length === 0;
+        if (!lost) return;
+        const row = Array.from(listRef.current.querySelectorAll<HTMLElement>('[data-video-id]'))
+            .find((element) => element.dataset.videoId === focusVideoId);
+        row?.focus({ preventScroll: true });
+        row?.scrollIntoView({ block: 'center', inline: 'nearest' });
+    }, [ready, hidden, focusVideoId]);
     const onSelectVideo = useScrollMemory(listRef, scrollMemoryRef, `${metaItem?.id}:${selectedSeason}`, ready && !hidden);
 
     if (metaItem === null && !error) {

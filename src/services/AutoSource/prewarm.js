@@ -1,0 +1,41 @@
+// Copyright (C) 2026 MyStream contributors — GPL-2.0
+
+// Aquece o torrent antes do Play: o servidor local (Rivulet) já busca os metadados, conecta nos
+// peers e baixa o começo do arquivo enquanto o usuário ainda está na tela do título. Quando o
+// player abre, a parte lenta (achar peers + metadados) já passou. O servidor mantém o torrent
+// vivo por 5 min sem uso, então só reaquece depois disso.
+
+const WARM_FOR_MS = 4 * 60 * 1000;
+const warmed = new Map();
+
+const torrentFileUrl = (stream, serverUrl) => {
+    const base = serverUrl.endsWith('/') ? serverUrl : `${serverUrl}/`;
+    const fileIdx = Number.isInteger(stream.fileIdx) ? stream.fileIdx : 0;
+    return `${base}${stream.infoHash.toLowerCase()}/${fileIdx}`;
+};
+
+/** @returns {boolean} true se começou a aquecer agora */
+const prewarmTorrent = (stream, serverUrl, fetchImpl = globalThis.fetch, now = Date.now()) => {
+    if (!stream || typeof stream.infoHash !== 'string' || stream.infoHash.length === 0) return false;
+    if (typeof serverUrl !== 'string' || serverUrl.length === 0 || typeof fetchImpl !== 'function') return false;
+    const key = `${stream.infoHash.toLowerCase()}:${stream.fileIdx ?? 0}`;
+    if (warmed.has(key) && now - warmed.get(key) < WARM_FOR_MS) return false;
+    warmed.set(key, now);
+    const base = serverUrl.endsWith('/') ? serverUrl : `${serverUrl}/`;
+    const sources = (Array.isArray(stream.sources) ? stream.sources : []).filter((source) => typeof source === 'string');
+    fetchImpl(`${base}${stream.infoHash.toLowerCase()}/create`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ peerSearch: { sources } }),
+    })
+        // metadados prontos: pede 1 byte do arquivo para o servidor já puxar o começo (cabeçalho)
+        .then((response) => (response && response.ok ? fetchImpl(torrentFileUrl(stream, serverUrl), { headers: { Range: 'bytes=0-0' } }) : null))
+        .catch(() => {
+            warmed.delete(key); // falhou (servidor ainda subindo?): tenta de novo na próxima
+        });
+    return true;
+};
+
+const resetPrewarm = () => warmed.clear();
+
+module.exports = { prewarmTorrent, resetPrewarm };
