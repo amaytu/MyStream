@@ -432,3 +432,19 @@
         }
     }
 }
+
+// MyStream: foco da direção Cinema — o cartão cresce 8% e ganha anel branco.
+// Só transform anima (150 ms); o anel é estático para não repintar a cada quadro.
+.meta-item-container:focus-within {
+    z-index: 1;
+
+    .poster-container {
+        transform: scale(1.08);
+        box-shadow: 0 0 0 0.2rem #FFFFFF;
+        transition: transform 150ms cubic-bezier(0.2, 0, 0, 1);
+
+        .poster-image-layer {
+            transform: none;
+        }
+    }
+}

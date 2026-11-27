@@ -61,7 +61,8 @@
                     width: auto;
                 }
 
-                .board-spotlight + .board-row {
+                .board-spotlight + .board-row,
+                .board-spotlight + .hero-sentinel + .board-row {
                     position: relative;
                     z-index: 1;
                     margin-top: -@row-overlap;
@@ -152,7 +153,8 @@
                     margin-left: -1rem;
                 }
 
-                .board-spotlight + .board-row {
+                .board-spotlight + .board-row,
+                .board-spotlight + .hero-sentinel + .board-row {
                     margin-top: -@row-overlap-mobile;
                 }
             }
@@ -166,4 +168,8 @@
             left: calc(var(--safe-area-inset-left) + var(--vertical-nav-bar-size) + 0.5rem);
         }
     }
+}
+// MyStream: sentinela do hero (marca quando a rolagem passou dele)
+.board-container .hero-sentinel {
+    height: 0;
 }

@@ -9,7 +9,8 @@ const { ContinueWatchingItem, EventModal, LiveTvContinueWatchingItem, MainNavBar
 const useBoard = require('./useBoard');
 const useContinueWatchingPreview = require('./useContinueWatchingPreview');
 const { default: useLiveTvContinueWatching } = require('./useLiveTvContinueWatching');
-const { default: Spotlight, Placeholder: SpotlightPlaceholder } = require('./Spotlight');
+const { Placeholder: SpotlightPlaceholder } = require('./Spotlight');
+const { default: FocusHero, useFocusedItem } = require('./FocusHero');
 const { default: useScrolledPast } = require('./Spotlight/useScrolledPast');
 const styles = require('./styles');
 const { default: StreamingServerWarning } = require('./StreamingServerWarning');
@@ -46,21 +47,27 @@ const Board = () => {
         leadingRows: boardCatalogsOffset,
         preloadRows: THRESHOLD,
     });
+    // MyStream: hero Cinema segue o cartão em foco (sem carrossel automático)
+    const heroItems = React.useMemo(() => {
+        const fromCatalogs = board.catalogs.flatMap((catalog) => catalog.content?.type === 'Ready' ? catalog.content.content : []);
+        return [...spotlightItems, ...fromCatalogs];
+    }, [spotlightItems, board.catalogs]);
+    const focusedItem = useFocusedItem(scrollContainerRef, heroItems);
+    const heroItem = focusedItem ?? heroItems[0] ?? null;
     const spotlightSentinelRef = React.useRef(null);
-    const scrolledPastSpotlight = useScrolledPast(spotlightSentinelRef, scrollContainerRef, spotlightItems.length > 0);
+    const scrolledPastSpotlight = useScrolledPast(spotlightSentinelRef, scrollContainerRef, heroItem !== null);
     return (
         <div className={styles['board-container']}>
             <EventModal />
             <RemoteNotification catalogs={board.catalogs} watching={continueWatchingPreview.items} />
-            <MainNavBars className={classnames(styles['board-content-container'], { [styles['with-spotlight']]: spotlightVisible, [styles['scrolled']]: scrolledPastSpotlight })} route={'board'}>
+            <MainNavBars className={classnames(styles['board-content-container'], { [styles['with-spotlight']]: spotlightVisible || heroItem !== null, [styles['scrolled']]: scrolledPastSpotlight })} route={'board'}>
                 <div ref={scrollContainerRef} className={styles['board-content']} onScroll={onScroll}>
                     {
-                        spotlightItems.length > 0 ?
-                            <Spotlight
-                                key={spotlightItems[0].id}
+                        heroItem !== null ?
+                            <FocusHero
                                 className={styles['board-spotlight']}
-                                items={spotlightItems}
-                                sentinelRef={spotlightSentinelRef}
+                                item={heroItem}
+                                featured={focusedItem === null}
                             />
                             :
                             spotlightVisible ?
@@ -68,6 +75,7 @@ const Board = () => {
                                 :
                                 null
                     }
+                    {heroItem !== null ? <div ref={spotlightSentinelRef} className={styles['hero-sentinel']} /> : null}
                     {
                         continueWatchingPreview.items.length > 0 ?
                             <MetaRow
