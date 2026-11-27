@@ -51,4 +51,39 @@ const portugueseSubtitles = (lists) => {
         .map(({ url, lang }) => ({ url, lang }));
 };
 
-module.exports = { nativeStreamUrl, resumeTime, portugueseSubtitles };
+/**
+ * Próximo episódio na ordem temporada/episódio. Especiais (temporada 0) só seguem especiais.
+ * @returns {object|null} o vídeo seguinte, ou null no último episódio / filme
+ */
+const nextEpisode = (videos, currentId) => {
+    if (!Array.isArray(videos) || typeof currentId !== 'string') return null;
+    const current = videos.find((video) => video && video.id === currentId);
+    if (!current || typeof current.season !== 'number' || typeof current.episode !== 'number') return null;
+    const specials = current.season === 0;
+    const ordered = videos
+        .filter((video) => video && typeof video.season === 'number' && typeof video.episode === 'number' && (video.season === 0) === specials)
+        .sort((a, b) => a.season - b.season || a.episode - b.episode);
+    const index = ordered.findIndex((video) => video.id === currentId);
+    return index >= 0 && index + 1 < ordered.length ? ordered[index + 1] : null;
+};
+
+/** Etiqueta do episódio ao lado do nome: "T2EP4"; especiais: "Especial EP3"; filme: "". */
+const episodeTag = (video) => {
+    if (!video || typeof video.season !== 'number' || typeof video.episode !== 'number') return '';
+    return video.season === 0 ? `Especial EP${video.episode}` : `T${video.season}EP${video.episode}`;
+};
+
+/** Episódio a partir do link da tela dele (…/{id}/{videoId}). */
+const videoFromHref = (videos, href) => {
+    if (!Array.isArray(videos) || typeof href !== 'string') return null;
+    const last = href.split('?')[0].split('/').pop();
+    let id = last;
+    try {
+        id = decodeURIComponent(last);
+    } catch (_) {
+        // link malformado: compara como está
+    }
+    return videos.find((video) => video && video.id === id) ?? null;
+};
+
+module.exports = { nativeStreamUrl, resumeTime, portugueseSubtitles, nextEpisode, episodeTag, videoFromHref };

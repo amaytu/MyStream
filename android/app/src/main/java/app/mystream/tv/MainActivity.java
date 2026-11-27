@@ -38,11 +38,14 @@ public class MainActivity extends Activity {
     private static final int PLAYER_REQUEST = 2;
 
     private WebView webView;
+    // para o player avisar a página sem fechar (próximo episódio)
+    private static java.lang.ref.WeakReference<MainActivity> instance;
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        instance = new java.lang.ref.WeakReference<>(this);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
 
         startService(new Intent(this, StreamingServerService.class));
@@ -143,28 +146,69 @@ public class MainActivity extends Activity {
     }
 
     /** Chamado pela ponte JS (TvBridge.play). */
-    void openPlayer(String url, String title, String logo, long startMs, boolean showSubtitles, java.util.ArrayList<String> subtitles) {
+    void openPlayer(String url, String title, String logo, String episode, long startMs, boolean showSubtitles, java.util.ArrayList<String> subtitles, boolean hasNext, java.util.ArrayList<String> fallbacks) {
         if (url == null || url.isEmpty()) return;
+        // já aberto esperando a fonte (início automático / próximo episódio): toca nele mesmo
+        PlayerActivity open = PlayerActivity.currentActivity();
+        if (open != null) {
+            open.load(url, title, logo, episode, startMs, showSubtitles, subtitles, hasNext, fallbacks);
+            return;
+        }
         Intent intent = new Intent(this, PlayerActivity.class)
                 .putExtra(PlayerActivity.EXTRA_URL, url)
                 .putExtra(PlayerActivity.EXTRA_TITLE, title)
                 .putExtra(PlayerActivity.EXTRA_LOGO, logo)
+                .putExtra(PlayerActivity.EXTRA_EPISODE, episode)
                 .putExtra(PlayerActivity.EXTRA_START_MS, startMs)
                 .putExtra(PlayerActivity.EXTRA_SHOW_SUBTITLES, showSubtitles)
-                .putStringArrayListExtra(PlayerActivity.EXTRA_SUBTITLES, subtitles);
+                .putStringArrayListExtra(PlayerActivity.EXTRA_SUBTITLES, subtitles)
+                .putExtra(PlayerActivity.EXTRA_HAS_NEXT, hasNext)
+                .putStringArrayListExtra(PlayerActivity.EXTRA_FALLBACKS, fallbacks);
         startActivityForResult(intent, PLAYER_REQUEST);
+        overridePendingTransition(0, 0); // tela preta do player na hora, sem animação
+    }
+
+    /** Início automático: abre já a tela de carregamento do player; a fonte chega depois. */
+    void preparePlayer(String title, String logo, String episode) {
+        PlayerActivity open = PlayerActivity.currentActivity();
+        if (open != null) {
+            open.setBrand(title, logo, episode);
+            return;
+        }
+        Intent intent = new Intent(this, PlayerActivity.class)
+                .putExtra(PlayerActivity.EXTRA_TITLE, title)
+                .putExtra(PlayerActivity.EXTRA_LOGO, logo)
+                .putExtra(PlayerActivity.EXTRA_EPISODE, episode);
+        startActivityForResult(intent, PLAYER_REQUEST);
+        overridePendingTransition(0, 0);
+    }
+
+    /** O início automático desistiu (ex.: sem o áudio escolhido): fecha o player que esperava. */
+    void cancelPreparedPlayer() {
+        PlayerActivity open = PlayerActivity.currentActivity();
+        if (open != null && open.isWaiting()) open.closeSilently();
+    }
+
+    /** Evento para a página sem fechar o player (próximo episódio). */
+    static void dispatchPlayerEvent(JSONObject detail) {
+        MainActivity activity = instance != null ? instance.get() : null;
+        if (activity == null || activity.webView == null) return;
+        activity.webView.evaluateJavascript("window.dispatchEvent(new CustomEvent('mystream-native-player', { detail: " + detail + " }));", null);
     }
 
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode == PLAYER_REQUEST) {
+            if (data != null && data.getBooleanExtra(PlayerActivity.RESULT_SILENT, false)) return;
             // devolve o ponto onde parou para o app web salvar o progresso (Continuar assistindo)
             JSONObject detail = new JSONObject();
             try {
                 detail.put("timeMs", data != null ? data.getLongExtra(PlayerActivity.RESULT_TIME_MS, 0) : 0);
                 detail.put("durationMs", data != null ? data.getLongExtra(PlayerActivity.RESULT_DURATION_MS, 0) : 0);
                 detail.put("ended", data != null && data.getBooleanExtra(PlayerActivity.RESULT_ENDED, false));
+                detail.put("next", data != null && data.getBooleanExtra(PlayerActivity.RESULT_NEXT, false));
+                detail.put("cancelled", data != null && data.getBooleanExtra(PlayerActivity.RESULT_CANCELLED, false));
                 String error = data != null ? data.getStringExtra(PlayerActivity.RESULT_ERROR) : null;
                 if (error != null) detail.put("error", error);
             } catch (org.json.JSONException ignored) {

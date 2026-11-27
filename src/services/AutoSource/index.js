@@ -4,7 +4,11 @@ const parseStream = require('./parseStream');
 const scoreStream = require('./scoreStream');
 const selectStreams = require('./selectStreams');
 const deviceCapabilities = require('./deviceCapabilities');
-const { getAudioPreference, setAudioPreference } = require('./audioPreference');
+const { getAudioPreference, setAudioPreference, hasAudioChoice, clearTitleChoices } = require('./audioPreference');
+const { getMaxQuality, setMaxQuality } = require('./userSettings');
 const { availableAudio, audioBadge } = require('./availableAudio');
+const { prewarmTorrent } = require('./prewarm');
+const { rememberFallbacks, fallbacksFor } = require('./playSession');
+const { prewarmNextEpisode } = require('./prewarmNext');
 
-module.exports = { parseStream, scoreStream, selectStreams, deviceCapabilities, getAudioPreference, setAudioPreference, availableAudio, audioBadge };
+module.exports = { parseStream, scoreStream, selectStreams, deviceCapabilities, getAudioPreference, setAudioPreference, hasAudioChoice, clearTitleChoices, getMaxQuality, setMaxQuality, availableAudio, audioBadge, prewarmTorrent, rememberFallbacks, fallbacksFor, prewarmNextEpisode };

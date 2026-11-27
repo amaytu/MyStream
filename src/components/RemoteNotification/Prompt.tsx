@@ -1,6 +1,7 @@
 // Copyright (C) 2017-2026 Smart code 203358507
 
 import React, { useEffect, useId, useRef } from 'react';
+import { MYSTREAM_SYMBOL } from 'stremio/common/brand';
 import { useTranslation } from 'react-i18next';
 import classNames from 'classnames';
 import Icon from '@stremio/stremio-icons/react';
@@ -87,7 +88,7 @@ const Prompt = ({ notification, media, closing, held, onAction, primaryRef, onCl
             <div className={styles['content']}>
                 {
                     plain ?
-                        <img className={styles['mark']} src={require('/assets/images/stremio_symbol.png')} alt={''} draggable={false} />
+                        <img className={styles['mark']} src={MYSTREAM_SYMBOL} alt={''} draggable={false} />
                         :
                         null
                 }

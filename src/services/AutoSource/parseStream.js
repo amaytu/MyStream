@@ -54,7 +54,10 @@ const parseStream = (stream, addon = {}) => {
     const dubHint = /(pt-?br|portugues|🇧🇷|\bptbr\b)/.test(text);
     // "DUAL" sozinho não diz quais idiomas (há DUAL russo/inglês, por exemplo): só conta como
     // dublado com indício de português ou vindo de um addon brasileiro.
-    const brazilianAddon = BRAZILIAN_ADDONS.test(addon.name || '');
+    // o core entrega o addon com o nome em manifest; os selos, com o nome direto
+    const addonName = addon.name || (addon.manifest && addon.manifest.name) || '';
+    const addonId = addon.id || (addon.manifest && addon.manifest.id) || null;
+    const brazilianAddon = BRAZILIAN_ADDONS.test(addonName);
     const dubbed = dubExplicit || (dual && (dubHint || brazilianAddon)) || (dubHint && !subbedPt);
 
     let kind = 'other';
@@ -63,8 +66,8 @@ const parseStream = (stream, addon = {}) => {
 
     return {
         stream,
-        addonName: addon.name || null,
-        addonId: addon.id || null,
+        addonName: addonName || null,
+        addonId,
         kind,
         resolution,
         dubbed,

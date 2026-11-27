@@ -16,15 +16,20 @@ export type GroupsProps = {
     watched?: boolean,
     onToggleWatched?: () => void,
     ratingInfo?: Loadable<RatingInfo> | null,
+    // séries/animes: Dublado/Legendado escolhido; o botão troca entre os dois
+    audio?: 'dub' | 'sub',
+    onToggleAudio?: () => void,
 };
 
 const WATCH_LATER = { add: 'Assistir mais tarde', saved: 'Salvo em Assistir mais tarde' };
+const AUDIO = { dub: 'Dublado', sub: 'Legendado' };
+const AUDIO_HINT = { dub: 'Episódios em dublado. OK troca para legendado.', sub: 'Episódios em legendado. OK troca para dublado.' };
 
 type Props = GroupsProps & {
     className: string,
 };
 
-const Groups = ({ className, inLibrary, onToggleLibrary, watched, onToggleWatched, ratingInfo = null }: Props) => {
+const Groups = ({ className, inLibrary, onToggleLibrary, watched, onToggleWatched, ratingInfo = null, audio, onToggleAudio }: Props) => {
     const { t } = useTranslation();
     const { onLiked, onLoved, liked, loved } = useRating(ratingInfo ?? undefined);
 
@@ -36,6 +41,15 @@ const Groups = ({ className, inLibrary, onToggleLibrary, watched, onToggleWatche
                     <Icon className={styles['watch-later-icon']} name={inLibrary ? 'checkmark' : 'add'} />
                     <span>{inLibrary ? WATCH_LATER.saved : WATCH_LATER.add}</span>
                 </Button>
+                {
+                    audio !== undefined && typeof onToggleAudio === 'function' ?
+                        <Button className={styles['watch-later']} title={AUDIO_HINT[audio]} aria-label={AUDIO_HINT[audio]} onClick={onToggleAudio}>
+                            <Icon className={styles['watch-later-icon']} name={audio === 'dub' ? 'audio-tracks' : 'subtitles'} />
+                            <span>{AUDIO[audio]}</span>
+                        </Button>
+                        :
+                        null
+                }
                 {
                     typeof onToggleWatched === 'function' ?
                         <ToggleButton

@@ -1,6 +1,6 @@
 // Copyright (C) 2017-2026 Smart code 203358507
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { useGoBack, useNavigateWithOrigin } from 'stremio-router';
@@ -26,6 +26,8 @@ import Toolbar from './Actions/Toolbar';
 import Videos from './Videos';
 import type { ScrollMemory } from './Videos';
 import AutoPlay, { useAudioPreference } from './AutoPlay';
+import { episodeTag, videoFromHref } from 'stremio/routes/Player/nativeStream';
+import type { Audio } from './AutoPlay';
 import Live from './Live';
 import Placeholder from './Placeholder';
 import Panel from './Panel';
@@ -33,6 +35,10 @@ import Message from './Message';
 import styles from './Details.less';
 
 const GAMEPAD_HANDLER_ID = 'metadetails';
+
+// Entradas do histórico (tela de episódio) que já tocaram: ao voltar do player para a mesma tela,
+// o episódio não começa de novo sozinho.
+const PLAYED_ENTRIES = new Set<string>();
 
 const useIsMobile = () => useMediaQuery(`(max-width: ${screenSizes.xxsmall})`);
 
@@ -80,16 +86,33 @@ const Details = () => {
     const canMarkWatched = video !== null && details.libraryItem?.state.video_id === video.id && details.libraryItem.state.duration > 0;
     const [season, setSeason] = useSeason();
     // MyStream: Dublado/Legendado lembrado por título, escolhido já na tela da série
-    const [audio, setAudio] = useAudioPreference(id);
+    const [audio, setAudio, audioChosen] = useAudioPreference(id);
+    const isSeries = type !== 'movie';
+    // Série/anime com Dublado/Legendado já escolhido: abrir o episódio já começa a tocar
+    // só com os dados deste episódio carregados: no 1º desenho após trocar de episódio o core
+    // ainda tem o anterior, e o início automático tocaria o episódio errado
+    // a chave do histórico se repete quando uma tela substitui outra: marca também o episódio
+    const playedKey = `${location.key}|${location.pathname}`;
+    const autoStart = isSeries && audioChosen && !PLAYED_ENTRIES.has(playedKey) &&
+        /^\/(detail|metadetails)\//.test(location.pathname) &&
+        typeof videoId === 'string' && details.selected?.streamPath?.id === videoId;
+    const onAudioSelect = useCallback((selected: Audio) => {
+        PLAYED_ENTRIES.add(playedKey);
+        setAudio(selected);
+    }, [playedKey, setAudio]);
+    const onToggleAudio = useCallback(() => {
+        setAudio(audio === 'dub' ? 'sub' : 'dub');
+    }, [audio, setAudio]);
     const actions = useDetailsActions(metaItem, details.libraryItem);
     const originPath = useMemo(() => getStoredOrigin(), [getStoredOrigin]);
     const leave = useGoBack(originPath);
     const { fromVideos, insertVideos, openEpisode } = useEpisodeNavigation();
     const directVideo = video !== null && video.id === videoId && !fromVideos && !metaItem?.behaviorHints.defaultVideoId ? video : null;
-    const [streams, setStreams] = useState(details.streams);
-    if (directVideo === null && streams !== details.streams) {
-        setStreams(details.streams);
-    }
+    // MyStream: as fontes acompanham o episódio aberto (próximo episódio, Continuar assistindo)
+    const episodeId = streamPath?.id ?? null;
+    // (o original congelava a lista ao abrir um episódio direto; com o início automático isso
+    // deixava o episódio sem fontes para sempre)
+    const streams = details.streams;
 
     const videosVisible = streamPath === null && metaPath !== null && !(type === 'movie' && metaLoading);
     const [videosMounted, setVideosMounted] = useState(videosVisible);
@@ -106,11 +129,34 @@ const Details = () => {
 
     const insertedVideosKeyRef = useRef<string | null>(null);
     useEffect(() => {
-        if (directVideo !== null && insertedVideosKeyRef.current !== location.key) {
+        // início automático: o player substitui esta tela no histórico, então Voltar vai direto
+        // para onde o usuário estava (sem inserir a lista de episódios no meio)
+        // e só quando esta tela é a atual: depois que o player a substitui ela ainda fica montada
+        // um instante (com o próprio endereço) e reinseria a lista no histórico
+        const isCurrent = window.location.hash.slice(1).split('?')[0] === location.pathname;
+        if (isCurrent && directVideo !== null && !autoStart && insertedVideosKeyRef.current !== location.key) {
             insertedVideosKeyRef.current = location.key;
             insertVideos(directVideo);
         }
-    }, [directVideo, location.key, insertVideos]);
+    }, [directVideo, autoStart, location.key, location.pathname, insertVideos]);
+
+    // Início automático: a tela de carregamento do player (fundo preto, logo, loading) aparece na
+    // hora; esta tela fica por trás enquanto a fonte é escolhida.
+    const tvPlayer = (window as unknown as { MyStreamTV?: { prepare?: (json: string) => void } }).MyStreamTV;
+    const brandName = metaItem?.name ?? '';
+    const brandLogo = metaItem?.logo ?? null;
+    useLayoutEffect(() => {
+        if (!autoStart || streamPath === null || typeof tvPlayer?.prepare !== 'function') return;
+        tvPlayer.prepare(JSON.stringify({ title: brandName, logo: brandLogo, episode: episodeTag(video) }));
+    }, [autoStart, streamPath, tvPlayer, brandName, brandLogo, video]);
+    // clicar num episódio já abre a tela de carregamento, antes mesmo desta tela montar
+    const openEpisodeFast = useCallback((href: string) => {
+        if (isSeries && audioChosen && typeof tvPlayer?.prepare === 'function') {
+            const episode = episodeTag(videoFromHref(metaItem?.videos ?? [], href));
+            tvPlayer.prepare(JSON.stringify({ title: brandName, logo: brandLogo, episode }));
+        }
+        openEpisode(href);
+    }, [isSeries, audioChosen, tvPlayer, brandName, brandLogo, metaItem, openEpisode]);
 
     const onEpisodeSearch = useCallback((season: number, episode: number) => {
         const nextVideoId = encodeURIComponent(`${id}:${season}:${episode}`);
@@ -210,6 +256,8 @@ const Details = () => {
                                                 primary={null}
                                                 inLibrary={metaItem.inLibrary}
                                                 onToggleLibrary={actions.toggleLibrary}
+                                                audio={isSeries ? audio : undefined}
+                                                onToggleAudio={isSeries ? onToggleAudio : undefined}
                                                 toggles={true}
                                             />
                                         </Hero>
@@ -218,11 +266,13 @@ const Details = () => {
                 {
                     streamPath !== null ?
                         <AutoPlay
+                            key={`${episodeId}:${location.key}`}
                             streams={streams}
                             video={video}
                             canMarkWatched={canMarkWatched}
                             audio={audio}
-                            onAudioSelect={setAudio}
+                            onAudioSelect={onAudioSelect}
+                            autoStart={autoStart}
                         />
                         :
                         metaPath !== null && type === 'movie' && metaLoading ?
@@ -239,7 +289,7 @@ const Details = () => {
                             hidden={!videosVisible}
                             metaItem={metaItem}
                             hideSpoilers={profile.settings.hideSpoilers}
-                            openEpisode={openEpisode}
+                            openEpisode={openEpisodeFast}
                             error={details.metaItem?.content.type === 'Err'}
                             libraryItem={details.libraryItem}
                             season={videosSeason}

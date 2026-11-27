@@ -18,6 +18,7 @@ const { default: UpdaterBanner } = require('./UpdaterBanner');
 const { default: ShortcutsModal } = require('./ShortcutsModal');
 const { default: GamepadModal } = require('./GamepadModal');
 const { default: useInterfaceScale } = require('./useInterfaceScale');
+const { default: OfflineNotice } = require('./OfflineNotice');
 const styles = require('./styles');
 
 const ProtectedRoutes = withCoreSuspender(Routes);
@@ -187,6 +188,7 @@ const App = () => {
                                     <DefaultLanguage />
                                     <ShellOpenHandler />
                                     <UpdaterBanner className={styles['updater-banner-container']} />
+                                    <OfflineNotice />
                                     <ProtectedRoutes />
                                 </DiscordProvider>
                             </FullscreenProvider>

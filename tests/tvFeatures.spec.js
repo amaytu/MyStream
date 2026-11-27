@@ -219,3 +219,89 @@ describe('navegação ◀▶', () => {
         expect(pickHorizontal(row[3], row, 'right')).toBe(-1);
     });
 });
+
+describe('próximo episódio', () => {
+    const { nextEpisode } = require('../src/routes/Player/nativeStream');
+    const videos = [
+        { id: 's:1:2', season: 1, episode: 2 },
+        { id: 's:0:1', season: 0, episode: 1 },
+        { id: 's:2:1', season: 2, episode: 1 },
+        { id: 's:1:1', season: 1, episode: 1 },
+    ];
+
+    it('segue a ordem temporada/episódio e passa para a próxima temporada', () => {
+        expect(nextEpisode(videos, 's:1:1').id).toBe('s:1:2');
+        expect(nextEpisode(videos, 's:1:2').id).toBe('s:2:1');
+    });
+
+    it('não tem próximo no último episódio, em especiais soltos nem em filmes', () => {
+        expect(nextEpisode(videos, 's:2:1')).toBeNull();
+        expect(nextEpisode(videos, 's:0:1')).toBeNull();
+        expect(nextEpisode([{ id: 'tt1' }], 'tt1')).toBeNull();
+    });
+});
+
+describe('aquecer o torrent antes do Play', () => {
+    const { prewarmTorrent, resetPrewarm } = require('../src/services/AutoSource/prewarm');
+    const stream = { infoHash: 'ABC', fileIdx: 2, sources: ['tracker:udp://t/announce', 'dht:abc'] };
+
+    beforeEach(() => resetPrewarm());
+
+    it('cria o torrent no servidor local e pede o começo do arquivo', async () => {
+        const calls = [];
+        const fetchImpl = (url, options) => {
+            calls.push({ url, options });
+            return Promise.resolve({ ok: true });
+        };
+        expect(prewarmTorrent(stream, 'http://127.0.0.1:11470/', fetchImpl, 0)).toBe(true);
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        expect(calls[0].url).toBe('http://127.0.0.1:11470/abc/create');
+        expect(JSON.parse(calls[0].options.body).peerSearch.sources).toEqual(stream.sources);
+        expect(calls[1].url).toBe('http://127.0.0.1:11470/abc/2');
+        expect(calls[1].options.headers.Range).toBe('bytes=0-0');
+    });
+
+    it('não repete o mesmo torrent enquanto ele ainda está aquecido', () => {
+        const fetchImpl = () => Promise.resolve({ ok: true });
+        expect(prewarmTorrent(stream, 'http://s/', fetchImpl, 0)).toBe(true);
+        expect(prewarmTorrent(stream, 'http://s/', fetchImpl, 60 * 1000)).toBe(false);
+        expect(prewarmTorrent(stream, 'http://s/', fetchImpl, 5 * 60 * 1000)).toBe(true);
+        expect(prewarmTorrent({ url: 'https://cdn/x.mp4' }, 'http://s/', fetchImpl, 0)).toBe(false);
+    });
+});
+
+describe('fileira infinita do Início', () => {
+    const { rotate, slideStep } = require('../src/components/MetaRow/infiniteRow');
+    const items = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+
+    it('depois do último cartão volta o primeiro, nos dois sentidos', () => {
+        expect(rotate(items, 1)).toEqual([2, 3, 4, 5, 6, 7, 8, 9, 10, 1]);
+        expect(rotate(items, 9)).toEqual([10, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+        expect(rotate(items, -1)).toEqual([10, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+        expect(rotate(items, 10)).toBe(items);
+        expect(rotate([], 3)).toEqual([]);
+    });
+
+    it('desliza a distância entre dois cartões', () => {
+        expect(slideStep([{ left: 64, width: 150 }, { left: 230, width: 150 }])).toBe(166);
+        expect(slideStep([{ left: 0, width: 150 }])).toBe(150);
+        expect(slideStep([])).toBe(0);
+    });
+});
+
+describe('etiqueta do episódio no player', () => {
+    const { episodeTag, videoFromHref } = require('../src/routes/Player/nativeStream');
+
+    it('mostra temporada e episódio no formato T1EP2', () => {
+        expect(episodeTag({ season: 1, episode: 2 })).toBe('T1EP2');
+        expect(episodeTag({ season: 0, episode: 3 })).toBe('Especial EP3');
+        expect(episodeTag({ id: 'tt1' })).toBe('');
+        expect(episodeTag(null)).toBe('');
+    });
+
+    it('acha o episódio pelo link da tela dele', () => {
+        const videos = [{ id: 'tt1:2:3' }, { id: 'tt1:2:4' }];
+        expect(videoFromHref(videos, '#/detail/series/tt1/tt1%3A2%3A4').id).toBe('tt1:2:4');
+        expect(videoFromHref(videos, '#/detail/series/tt1?season=2')).toBeNull();
+    });
+});

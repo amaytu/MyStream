@@ -35,6 +35,13 @@ const getAudioPreference = (titleId, storage = defaultStorage()) => {
     return isAudio(data.last) ? data.last : 'dub';
 };
 
+// O usuário já escolheu Dublado/Legendado para este título (não só herdou a escolha geral)?
+// Série/anime com escolha feita: abrir um episódio já começa a tocar nesse áudio.
+const hasAudioChoice = (titleId, storage = defaultStorage()) => {
+    if (!storage || typeof titleId !== 'string') return false;
+    return isAudio(read(storage).titles[titleId]);
+};
+
 const setAudioPreference = (titleId, audio, storage = defaultStorage()) => {
     if (!storage || !isAudio(audio)) return;
     const data = read(storage);
@@ -52,4 +59,15 @@ const setAudioPreference = (titleId, audio, storage = defaultStorage()) => {
     }
 };
 
-module.exports = { getAudioPreference, setAudioPreference };
+/** Ajustes: apaga as escolhas por série (o áudio padrão continua). */
+const clearTitleChoices = (storage = defaultStorage()) => {
+    if (!storage) return;
+    const data = read(storage);
+    try {
+        storage.setItem(KEY, JSON.stringify({ last: data.last, titles: {} }));
+    } catch (_) {
+        // storage bloqueado
+    }
+};
+
+module.exports = { getAudioPreference, setAudioPreference, hasAudioChoice, clearTitleChoices };

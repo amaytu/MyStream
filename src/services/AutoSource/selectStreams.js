@@ -6,7 +6,8 @@
 const parseStream = require('./parseStream');
 const scoreStream = require('./scoreStream');
 
-const DEFAULT_PROBE = { candidates: 3, timeoutMs: 2500 };
+// fonte que não responde em 1,5 s já é lenta demais para começar rápido
+const DEFAULT_PROBE = { candidates: 3, timeoutMs: 1500 };
 
 // Mede o tempo até o primeiro byte pedindo só 1 byte do arquivo.
 const probeHttp = async (url, timeoutMs, fetchImpl) => {

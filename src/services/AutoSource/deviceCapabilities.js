@@ -2,6 +2,8 @@
 
 // Detecta, uma vez, o que esta TV consegue tocar. O resultado é estável durante a sessão.
 
+const { getMaxQuality, capResolution } = require('./userSettings');
+
 let cached = null;
 
 const canPlay = (video, type) => {
@@ -39,7 +41,9 @@ const deviceCapabilities = ({ streamingServerReady = false, nativePlayer = false
         { ac3: true, eac3: true, dts: true, truehd: false }
         :
         { ac3: false, eac3: false, dts: false, truehd: false };
-    return { ...cached, torrents: streamingServerReady, nativePlayer: native, audio };
+    // Ajustes > Qualidade máxima (ex.: internet lenta: 720p)
+    const maxResolution = capResolution(cached.maxResolution, getMaxQuality());
+    return { ...cached, maxResolution, torrents: streamingServerReady, nativePlayer: native, audio };
 };
 
 module.exports = deviceCapabilities;

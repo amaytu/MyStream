@@ -99,6 +99,7 @@ const Video = ({ video, releasedLabel, hideSpoilers, openEpisode, selected, seas
             ref={ref}
             className={classNames(className, styles['video'], { [styles['selected']]: selected, [styles['watched']]: watched })}
             title={title}
+            data-video-id={id}
         >
             <div className={styles['thumbnail']}>
                 <Image

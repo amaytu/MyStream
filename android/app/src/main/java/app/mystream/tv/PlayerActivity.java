@@ -38,12 +38,16 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.util.Locale;
 
+import org.json.JSONObject;
+
 /**
  * Player minimalista inspirado na Netflix:
  *  - carregando: fundo preto + logo do título (sem imagem de fundo);
  *  - tocando: só o vídeo; OK mostra a barra de tempo, OK de novo pausa/continua;
  *  - pausado: fica o quadro onde parou, com título (canto superior esquerdo) e barra (embaixo);
- *  - ◀/▶ segurado: anda 10 s, 20 s, 30 s… até 2 min por passo; o vídeo salta ao soltar.
+ *  - ◀/▶ segurado: anda 10 s, 20 s, 30 s… até 2 min por passo; o vídeo salta ao soltar;
+ *  - série: "Próximo episódio" no canto superior direito (▲ seleciona, OK abre). Aparece sozinho
+ *    no último minuto e, quando o episódio acaba, o próximo começa automaticamente.
  * Usa o ExoPlayer (decodificadores de hardware: AC3/E-AC3/DTS que o WebView não toca).
  */
 @OptIn(markerClass = UnstableApi.class)
@@ -54,12 +58,35 @@ public class PlayerActivity extends Activity {
     public static final String EXTRA_START_MS = "startMs";
     public static final String EXTRA_SHOW_SUBTITLES = "showSubtitles";
     public static final String EXTRA_SUBTITLES = "subtitles";
-    // espera as legendas no máximo isso antes de começar (o torrent costuma demorar mais)
-    private static final long SUBTITLE_WAIT_MS = 8000;
+    public static final String EXTRA_HAS_NEXT = "hasNext";
+    // "T2EP4": qual episódio está tocando (ao lado do nome / embaixo da logo)
+    public static final String EXTRA_EPISODE = "episode";
+    // fontes reserva (mesmo áudio), em ordem
+    public static final String EXTRA_FALLBACKS = "fallbacks";
+    // sem imagem neste tempo: a fonte é lenta demais, troca para a reserva
+    private static final long STARTUP_TIMEOUT_MS = 15000;
+    private static final long FALLBACK_TIMEOUT_MS = 20000;
+    // fonte que já está recebendo dados ganha mais tempo (verifica de novo a cada 10 s, até 45 s)
+    private static final long PROGRESS_RECHECK_MS = 10000;
+    private static final long MAX_PATIENCE_MS = 45000;
+    private static final java.util.regex.Pattern LOCAL_TORRENT = java.util.regex.Pattern.compile("^(http://127\\.0\\.0\\.1:\\d+/)([0-9a-f]{40})/");
+    // Legendado: o vídeo já carrega enquanto a legenda baixa; só dá play sem legenda depois disso
+    private static final long SUBTITLE_WAIT_MS = 7000;
+    private static final long SUBTITLE_LOAD_MS = 8000;
+    // últimos 60 s do episódio: o botão "Próximo episódio" aparece sozinho, já selecionado
+    private static final long NEXT_PROMPT_MS = 60000;
     public static final String RESULT_TIME_MS = "timeMs";
     public static final String RESULT_DURATION_MS = "durationMs";
     public static final String RESULT_ENDED = "ended";
     public static final String RESULT_ERROR = "error";
+    public static final String RESULT_NEXT = "next";
+    // Voltar enquanto ainda esperava a fonte (início automático / próximo episódio)
+    public static final String RESULT_CANCELLED = "cancelled";
+    // fechado pelo app (o início automático desistiu): não avisa a página
+    public static final String RESULT_SILENT = "silent";
+
+    // player aberto agora (para receber as legendas que chegam depois pela ponte JS)
+    private static java.lang.ref.WeakReference<PlayerActivity> current;
 
     private static final long OVERLAY_TIMEOUT_MS = 4000;
     // passos ao segurar ◀▶ (segundos); sobe um degrau a cada segundo segurando
@@ -79,6 +106,47 @@ public class PlayerActivity extends Activity {
     private boolean ended;
     private String error;
 
+    // próximo episódio
+    private boolean hasNext;
+    private boolean nextSelected;
+    private boolean nextPrompted;
+    private boolean nextDismissed;
+    private boolean goNext;
+    private TextView nextButton;
+
+    // tela de carregamento (logo/nome) e título da barra; trocam quando chega outro episódio
+    private TextView brandName;
+    private ImageView brandImage;
+    private TextView overlayTitle;
+    private TextView brandEpisode;
+    private String brandLogo;
+    // cada fonte carregada ganha um número: respostas atrasadas da fonte anterior são ignoradas
+    private int generation;
+    private boolean silent;
+
+    // troca automática de fonte
+    private final java.util.ArrayList<String> fallbackUrls = new java.util.ArrayList<>();
+    private boolean sourceReady;
+    private long sourceStartedAt;
+    private boolean serverRetried;
+    private SubtitleLoader.Result currentSubtitle;
+    private TextView loadingHint;
+
+    // pular abertura/resumo e hora dos créditos (ms; -1 = sem dado)
+    private long introStart = -1, introEnd = -1, recapStart = -1, recapEnd = -1, outroStart = -1;
+    private long skippedSegment = -1;
+    private TextView skipButton;
+
+    // legendas (Legendado)
+    private String url;
+    private long startMs;
+    private boolean showSubtitles;
+    private boolean playStarted;
+    private boolean subtitleApplied;
+    private boolean loadingSubtitles;
+    private final java.util.ArrayList<String> subtitleQueue = new java.util.ArrayList<>();
+    private final java.util.HashSet<String> triedSubtitles = new java.util.HashSet<>();
+
     // busca segurando ◀▶
     private int seekDirection;
     private long seekStartedAt;
@@ -94,7 +162,8 @@ public class PlayerActivity extends Activity {
         String title = intent.getStringExtra(EXTRA_TITLE);
         String logo = intent.getStringExtra(EXTRA_LOGO);
         long startMs = intent.getLongExtra(EXTRA_START_MS, 0);
-        android.util.Log.i("MyStreamPlayer", "abrindo " + url + " em " + startMs + " ms");
+        boolean next = intent.getBooleanExtra(EXTRA_HAS_NEXT, false);
+        current = new java.lang.ref.WeakReference<>(this);
 
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Color.BLACK);
@@ -109,70 +178,442 @@ public class PlayerActivity extends Activity {
         buffering = spinner();
         buffering.setVisibility(View.GONE);
         root.addView(buffering, new FrameLayout.LayoutParams(dp(52), dp(52), Gravity.CENTER));
-        loading = buildLoading(title, logo);
+        loading = buildLoading();
         root.addView(loading, match());
-        overlay = buildOverlay(title);
+        overlay = buildOverlay();
         overlay.setVisibility(View.GONE);
         root.addView(overlay, match());
+        nextButton = buildNextButton();
+        nextButton.setVisibility(View.GONE);
+        FrameLayout.LayoutParams nextParams = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.END);
+        nextParams.setMargins(0, dp(30), dp(48), 0);
+        root.addView(nextButton, nextParams);
+        skipButton = buildNextButton();
+        skipButton.setVisibility(View.GONE);
+        FrameLayout.LayoutParams skipParams = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.END);
+        skipParams.setMargins(0, 0, dp(48), dp(96));
+        root.addView(skipButton, skipParams);
         message = text(18, Color.WHITE, false);
         message.setGravity(Gravity.CENTER);
         message.setVisibility(View.GONE);
         root.addView(message, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
         setContentView(root);
 
-        player = new ExoPlayer.Builder(this).build();
+        // Começa a tocar com 1 s de vídeo no buffer (padrão: 2,5 s). Em torrent isso é o que mais
+        // pesa no tempo até a primeira imagem; depois o buffer cresce normalmente até 50 s.
+        player = new ExoPlayer.Builder(this)
+                .setLoadControl(new androidx.media3.exoplayer.DefaultLoadControl.Builder()
+                        .setBufferDurationsMs(15000, 50000, 1000, 2000)
+                        .build())
+                // Torrent novo: o servidor local só responde quando acha peers e o começo do
+                // arquivo; o padrão (8 s) desistia antes disso e mostrava erro.
+                .setMediaSourceFactory(new androidx.media3.exoplayer.source.DefaultMediaSourceFactory(
+                        new androidx.media3.datasource.DefaultDataSource.Factory(this,
+                                new androidx.media3.datasource.DefaultHttpDataSource.Factory()
+                                        .setConnectTimeoutMs(15000)
+                                        .setReadTimeoutMs(45000)
+                                        .setAllowCrossProtocolRedirects(true))))
+                .build();
         video.setPlayer(player);
         player.addListener(new Player.Listener() {
             @Override
             public void onPlaybackStateChanged(int state) {
-                if (state == Player.STATE_READY) loading.setVisibility(View.GONE);
+                if (state == Player.STATE_READY && !sourceReady && url != null) {
+                    sourceReady = true;
+                    handler.removeCallbacks(startupWatchdog);
+                }
+                // legendado esperando a legenda: o vídeo já está pronto, mas o loading continua
+                if (state == Player.STATE_READY && player.getPlayWhenReady()) loading.setVisibility(View.GONE);
                 // travou para carregar no meio do filme: loading no centro, por cima da imagem
                 buffering.setVisibility(state == Player.STATE_BUFFERING && loading.getVisibility() != View.VISIBLE ? View.VISIBLE : View.GONE);
-                if (state == Player.STATE_ENDED) {
+                if (state == Player.STATE_ENDED && url != null) {
                     ended = true;
-                    finish();
+                    // série: o próximo episódio começa sozinho, sem sair desta tela
+                    if (hasNext) startNext();
+                    else finish();
                 }
                 refresh();
             }
 
             @Override
             public void onIsPlayingChanged(boolean isPlaying) {
-                if (!isPlaying && player.getPlaybackState() == Player.STATE_READY) showOverlay(false);
+                if (isPlaying) loading.setVisibility(View.GONE);
+                // só pausa de verdade (OK): recarregar a fonte para pôr a legenda não mostra a barra
+                if (!isPlaying && !player.getPlayWhenReady() && playStarted && player.getPlaybackState() == Player.STATE_READY) showOverlay(false);
                 else if (isPlaying) scheduleHide();
                 refresh();
             }
 
             @Override
             public void onPlayerError(PlaybackException exception) {
-                error = exception.getErrorCodeName();
-                message.setText("Não foi possível tocar esta fonte.");
-                message.setVisibility(View.VISIBLE);
-                handler.postDelayed(PlayerActivity.this::finish, 2500);
+                if (url == null) return;
+                handlePlaybackError(exception);
             }
         });
-        boolean showSubtitles = intent.getBooleanExtra(EXTRA_SHOW_SUBTITLES, false);
-        java.util.ArrayList<String> subtitles = intent.getStringArrayListExtra(EXTRA_SUBTITLES);
+        video.getSubtitleView().setStyle(new androidx.media3.ui.CaptionStyleCompat(
+                Color.WHITE, Color.TRANSPARENT, Color.TRANSPARENT,
+                androidx.media3.ui.CaptionStyleCompat.EDGE_TYPE_DROP_SHADOW, Color.BLACK, Typeface.DEFAULT_BOLD));
+        video.getSubtitleView().setFractionalTextSize(0.055f);
+        setBrand(title, logo, intent.getStringExtra(EXTRA_EPISODE));
+        // Sem URL: abriu só a tela de carregamento (início automático); a fonte chega por load()
+        if (url != null) {
+            load(url, title, logo, intent.getStringExtra(EXTRA_EPISODE), startMs, intent.getBooleanExtra(EXTRA_SHOW_SUBTITLES, false),
+                    intent.getStringArrayListExtra(EXTRA_SUBTITLES), next, intent.getStringArrayListExtra(EXTRA_FALLBACKS));
+        }
+        handler.post(ticker);
+    }
+
+    /** Player aberto agora (ou null). */
+    static PlayerActivity currentActivity() {
+        PlayerActivity activity = current != null ? current.get() : null;
+        return activity != null && !activity.isFinishing() ? activity : null;
+    }
+
+    /** Esperando a fonte (tela de carregamento, sem vídeo)? */
+    boolean isWaiting() {
+        return url == null;
+    }
+
+    /** O app desistiu do início automático (ex.: o episódio não tem o áudio escolhido). */
+    void closeSilently() {
+        silent = true;
+        finish();
+    }
+
+    /** Toca uma fonte. Chamado ao abrir e quando chega o próximo episódio (mesma tela). */
+    void load(String url, String title, String logo, String episode, long startMs, boolean showSubtitles, java.util.List<String> subtitles, boolean hasNext, java.util.List<String> fallbacks) {
+        if (player == null || url == null) return;
+        android.util.Log.i("MyStreamPlayer", "abrindo " + url + " em " + startMs + " ms");
+        generation++;
+        handler.removeCallbacks(subtitleDeadline);
+        setBrand(title, logo, episode);
+        this.url = url;
+        this.startMs = startMs;
+        this.showSubtitles = showSubtitles;
+        this.hasNext = hasNext;
+        ended = false;
+        goNext = false;
+        error = null;
+        playStarted = false;
+        subtitleApplied = false;
+        loadingSubtitles = false;
+        subtitleQueue.clear();
+        triedSubtitles.clear();
+        nextSelected = false;
+        nextPrompted = false;
+        nextDismissed = false;
+        message.setVisibility(View.GONE);
+        loadingHint.setVisibility(View.GONE);
+        fallbackUrls.clear();
+        if (fallbacks != null) fallbackUrls.addAll(fallbacks);
+        sourceReady = false;
+        sourceStartedAt = System.currentTimeMillis();
+        serverRetried = false;
+        currentSubtitle = null;
+        introStart = introEnd = recapStart = recapEnd = outroStart = -1;
+        skippedSegment = -1;
+        skipButton.setVisibility(View.GONE);
+        handler.removeCallbacks(startupWatchdog);
+        if (!fallbackUrls.isEmpty()) handler.postDelayed(startupWatchdog, STARTUP_TIMEOUT_MS);
         // Legendado: português (embutido no vídeo ou baixado). Dublado: sem legenda.
         player.setTrackSelectionParameters(player.getTrackSelectionParameters().buildUpon()
                 .setPreferredTextLanguages("pt-BR", "pt", "pob", "por")
                 .setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_TEXT, !showSubtitles)
                 .build());
-        video.getSubtitleView().setStyle(new androidx.media3.ui.CaptionStyleCompat(
-                Color.WHITE, Color.TRANSPARENT, Color.TRANSPARENT,
-                androidx.media3.ui.CaptionStyleCompat.EDGE_TYPE_DROP_SHADOW, Color.BLACK, Typeface.DEFAULT_BOLD));
-        video.getSubtitleView().setFractionalTextSize(0.055f);
-        if (url != null) {
-            if (showSubtitles && subtitles != null && !subtitles.isEmpty()) {
-                SubtitleLoader.firstValid(this, subtitles, SUBTITLE_WAIT_MS, (subtitle) -> start(url, startMs, subtitle));
-            } else {
-                start(url, startMs, null);
-            }
+        // O vídeo começa a carregar já. Legendado: o play espera a legenda (que baixa em
+        // paralelo) até SUBTITLE_WAIT_MS; o tempo de início é o maior dos dois, não a soma.
+        prepare(null, startMs, !showSubtitles);
+        if (showSubtitles) {
+            handler.postDelayed(subtitleDeadline, SUBTITLE_WAIT_MS);
+            if (subtitles != null) offerSubtitles(subtitles);
         }
-        handler.post(ticker);
+        updateNext();
     }
 
-    private void start(String url, long startMs, SubtitleLoader.Result subtitle) {
+    /**
+     * Próximo episódio sem sair do player: avisa o app (salva o progresso e escolhe a fonte do
+     * próximo) e fica na tela de carregamento até ela chegar por load().
+     */
+    private void startNext() {
         if (player == null) return;
+        JSONObject detail = progress();
+        try {
+            detail.put("next", true);
+        } catch (org.json.JSONException ignored) {
+            // campo simples
+        }
+        MainActivity.dispatchPlayerEvent(detail);
+        url = null;
+        generation++;
+        handler.removeCallbacks(subtitleDeadline);
+        handler.removeCallbacks(hideOverlay);
+        handler.removeCallbacks(startupWatchdog);
+        skipButton.setVisibility(View.GONE);
+        seekDirection = 0;
+        seekTarget = -1;
+        hasNext = false;
+        nextSelected = false;
+        player.stop();
+        player.clearMediaItems();
+        overlay.setVisibility(View.GONE);
+        nextButton.setVisibility(View.GONE);
+        buffering.setVisibility(View.GONE);
+        loading.setVisibility(View.VISIBLE);
+    }
+
+    // ---------- troca automática de fonte / erros ----------
+
+    // a fonte não ficou pronta a tempo: tenta a reserva (sem sair da tela de carregamento)
+    private final Runnable startupWatchdog = () -> {
+        if (url == null || sourceReady || fallbackUrls.isEmpty()) return;
+        final String checking = url;
+        final long elapsed = System.currentTimeMillis() - sourceStartedAt;
+        java.util.regex.Matcher torrent = LOCAL_TORRENT.matcher(checking);
+        if (torrent.find()) {
+            // Torrent: pergunta ao servidor local se ele achou peers / está baixando
+            final String stats = torrent.group(1) + torrent.group(2) + "/stats.json";
+            new Thread(() -> {
+                boolean alive = torrentAlive(stats);
+                handler.post(() -> {
+                    if (url == null || !checking.equals(url) || sourceReady || fallbackUrls.isEmpty()) return;
+                    // vivo (peers/baixando): continua esperando — trocar recomeçaria do zero numa
+                    // fonte quase sempre pior. Só troca torrent morto (sem peers e sem download).
+                    if (alive) handler.postDelayed(this.startupWatchdog, PROGRESS_RECHECK_MS);
+                    else switchSource("Fonte sem conexões. Trocando para outra…");
+                });
+            }, "torrent-stats").start();
+            return;
+        }
+        // Link direto (debrid/HTTP): já chegando dados? espera mais um pouco
+        boolean receiving = player.getTotalBufferedDuration() > 0 || player.getBufferedPosition() > player.getCurrentPosition();
+        if (receiving && elapsed < MAX_PATIENCE_MS) {
+            handler.postDelayed(this.startupWatchdog, PROGRESS_RECHECK_MS);
+            return;
+        }
+        switchSource("Fonte lenta. Trocando para outra…");
+    };
+
+    // peers conectados ou download andando segundo o servidor local
+    private static boolean torrentAlive(String statsUrl) {
+        try {
+            HttpURLConnection connection = (HttpURLConnection) new URL(statsUrl).openConnection();
+            connection.setConnectTimeout(2000);
+            connection.setReadTimeout(3000);
+            try (InputStream input = connection.getInputStream()) {
+                java.io.ByteArrayOutputStream body = new java.io.ByteArrayOutputStream();
+                byte[] buffer = new byte[8192];
+                int read;
+                while ((read = input.read(buffer)) != -1 && body.size() < 256 * 1024) body.write(buffer, 0, read);
+                JSONObject stats = new JSONObject(body.toString("UTF-8"));
+                return stats.optInt("peers", 0) > 0 || stats.optDouble("downloadSpeed", 0) > 0 || stats.optLong("downloaded", 0) > 0;
+            } finally {
+                connection.disconnect();
+            }
+        } catch (Exception error) {
+            return false; // sem resposta: trata como sem conexões
+        }
+    }
+
+    private void switchSource(String hint) {
+        String reserve = fallbackUrls.remove(0);
+        android.util.Log.i("MyStreamPlayer", "trocando para a reserva " + reserve);
+        url = reserve;
+        sourceReady = false;
+        sourceStartedAt = System.currentTimeMillis();
+        long position = playStarted && player.getCurrentPosition() > 0 ? player.getCurrentPosition() : startMs;
+        loadingHint.setText(hint);
+        loadingHint.setVisibility(View.VISIBLE);
+        if (loading.getVisibility() != View.VISIBLE) buffering.setVisibility(View.VISIBLE);
+        message.setVisibility(View.GONE);
+        prepare(currentSubtitle, position, playStarted || !showSubtitles);
+        handler.removeCallbacks(startupWatchdog);
+        if (!fallbackUrls.isEmpty()) handler.postDelayed(startupWatchdog, FALLBACK_TIMEOUT_MS);
+    }
+
+    private void handlePlaybackError(PlaybackException exception) {
+        error = exception.getErrorCodeName();
+        android.util.Log.w("MyStreamPlayer", "erro na fonte: " + error, exception);
+        if (!isOnline()) {
+            showFatal("Sem conexão com a internet. Verifique a rede e tente de novo.");
+            return;
+        }
+        // o servidor de torrents local caiu: liga de novo e tenta a mesma fonte uma vez
+        if (url != null && url.startsWith("http://127.0.0.1") && causedBy(exception, java.net.ConnectException.class) && !serverRetried) {
+            serverRetried = true;
+            loadingHint.setText("Reiniciando o servidor de streaming…");
+            loadingHint.setVisibility(View.VISIBLE);
+            startService(new Intent(this, StreamingServerService.class));
+            final long position = playStarted ? player.getCurrentPosition() : startMs;
+            handler.postDelayed(() -> prepare(currentSubtitle, position, playStarted || !showSubtitles), 3000);
+            return;
+        }
+        if (!fallbackUrls.isEmpty()) {
+            switchSource("Fonte com problema. Trocando para outra…");
+            return;
+        }
+        showFatal("Não foi possível tocar este título agora. Tente de novo em instantes.");
+    }
+
+    private void showFatal(String text) {
+        handler.removeCallbacks(startupWatchdog);
+        message.setText(text);
+        message.setVisibility(View.VISIBLE);
+        handler.postDelayed(PlayerActivity.this::finish, 3500);
+    }
+
+    private boolean isOnline() {
+        android.net.ConnectivityManager connectivity = (android.net.ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
+        if (connectivity == null) return true;
+        android.net.NetworkInfo info = connectivity.getActiveNetworkInfo();
+        return info != null && info.isConnected();
+    }
+
+    private static boolean causedBy(Throwable error, Class<? extends Throwable> type) {
+        for (Throwable cause = error; cause != null; cause = cause.getCause()) {
+            if (type.isInstance(cause)) return true;
+        }
+        return false;
+    }
+
+    // ---------- pular abertura / resumo ----------
+
+    /** Ponte JS: tempos da abertura/resumo/créditos deste episódio (ms; -1 = sem dado). */
+    static void setSkipsOnCurrent(long introStartMs, long introEndMs, long recapStartMs, long recapEndMs, long outroStartMs) {
+        PlayerActivity activity = currentActivity();
+        if (activity == null || activity.url == null) return;
+        activity.introStart = introStartMs;
+        activity.introEnd = introEndMs;
+        activity.recapStart = recapStartMs;
+        activity.recapEnd = recapEndMs;
+        activity.outroStart = outroStartMs;
+    }
+
+    // segmento em que o vídeo está agora: [início, fim] ou null
+    private long[] currentSkip() {
+        if (player == null || url == null || seekDirection != 0) return null;
+        long position = player.getCurrentPosition();
+        // some 2 s antes do fim do trecho (não vale mais a pena pular)
+        if (introStart >= 0 && position >= introStart && position < introEnd - 2000) return new long[] { introStart, introEnd, 0 };
+        if (recapStart >= 0 && position >= recapStart && position < recapEnd - 2000) return new long[] { recapStart, recapEnd, 1 };
+        return null;
+    }
+
+    private void updateSkip() {
+        if (skipButton == null) return;
+        long[] skip = currentSkip();
+        boolean show = skip != null && skip[0] != skippedSegment && loading.getVisibility() != View.VISIBLE;
+        if (show) {
+            skipButton.setText(skip[2] == 0 ? "Pular abertura  ›" : "Pular resumo  ›");
+            // fica sempre selecionado: OK pula
+            GradientDrawable background = (GradientDrawable) skipButton.getBackground();
+            background.setColor(Color.WHITE);
+            skipButton.setTextColor(0xFF0B0B0D);
+        }
+        skipButton.setVisibility(show ? View.VISIBLE : View.GONE);
+    }
+
+    private boolean skipNow() {
+        long[] skip = currentSkip();
+        if (skip == null || skipButton.getVisibility() != View.VISIBLE) return false;
+        skippedSegment = skip[0];
+        player.seekTo(skip[1]);
+        skipButton.setVisibility(View.GONE);
+        return true;
+    }
+
+    private JSONObject progress() {
+        JSONObject detail = new JSONObject();
+        try {
+            detail.put("timeMs", player != null ? player.getCurrentPosition() : 0);
+            detail.put("durationMs", player != null ? Math.max(0, player.getDuration()) : 0);
+            detail.put("ended", ended);
+        } catch (org.json.JSONException ignored) {
+            // campos simples
+        }
+        return detail;
+    }
+
+    /** Nome/logo da tela de carregamento e título da barra. */
+    void setBrand(String title, String logo, String episode) {
+        String name = title != null ? title : "";
+        if (name.length() > 0 || brandName.getText().length() == 0) brandName.setText(name);
+        if (episode != null) {
+            brandEpisode.setText(episode);
+            brandEpisode.setVisibility(episode.isEmpty() ? View.GONE : View.VISIBLE);
+        }
+        String tag = brandEpisode.getVisibility() == View.VISIBLE ? brandEpisode.getText().toString() : "";
+        String shown = name.length() > 0 ? name : overlayTitle.getText().toString().split("   ")[0];
+        // "Breaking Bad   T2EP4": o episódio em cinza, depois do nome
+        android.text.SpannableString text = new android.text.SpannableString(tag.isEmpty() ? shown : shown + "   " + tag);
+        if (!tag.isEmpty()) {
+            text.setSpan(new android.text.style.ForegroundColorSpan(0xFFB4B4BE), shown.length(), text.length(), 0);
+        }
+        overlayTitle.setText(text);
+        if (logo == null || !logo.startsWith("http") || logo.equals(brandLogo)) return;
+        brandLogo = logo;
+        // logo baixada em segundo plano; enquanto isso (ou se falhar) fica o nome em texto
+        new Thread(() -> {
+            Bitmap bitmap = download(logo);
+            if (bitmap != null) handler.post(() -> {
+                if (!logo.equals(brandLogo)) return;
+                brandImage.setImageBitmap(bitmap);
+                brandName.setVisibility(View.GONE);
+            });
+        }, "player-logo").start();
+    }
+
+    // ---------- legendas ----------
+
+    /** Ponte JS: legendas que os addons devolveram depois que o player abriu. */
+    static void offerSubtitlesToCurrent(java.util.List<String> urls) {
+        PlayerActivity activity = current != null ? current.get() : null;
+        if (activity != null && !activity.isFinishing()) activity.offerSubtitles(urls);
+    }
+
+    private void offerSubtitles(java.util.List<String> urls) {
+        if (!showSubtitles || subtitleApplied || player == null) return;
+        for (String candidate : urls) {
+            if (!triedSubtitles.contains(candidate) && !subtitleQueue.contains(candidate)) subtitleQueue.add(candidate);
+        }
+        if (!loadingSubtitles) loadNextSubtitles();
+    }
+
+    // tenta o lote da fila; se nenhuma servir, tenta as que chegaram enquanto isso
+    private void loadNextSubtitles() {
+        if (subtitleQueue.isEmpty()) return;
+        java.util.ArrayList<String> batch = new java.util.ArrayList<>(subtitleQueue);
+        subtitleQueue.clear();
+        triedSubtitles.addAll(batch);
+        loadingSubtitles = true;
+        final int forGeneration = generation;
+        SubtitleLoader.firstValid(this, batch, SUBTITLE_LOAD_MS, (subtitle) -> {
+            if (forGeneration != generation) return; // era do episódio anterior
+            loadingSubtitles = false;
+            if (player == null || subtitleApplied) return;
+            if (subtitle != null) applySubtitle(subtitle);
+            else loadNextSubtitles();
+        });
+    }
+
+    private void applySubtitle(SubtitleLoader.Result subtitle) {
+        subtitleApplied = true;
+        currentSubtitle = subtitle;
+        handler.removeCallbacks(subtitleDeadline);
+        // já tocando (a legenda chegou atrasada): recarrega no mesmo ponto; o servidor já tem os dados
+        long position = playStarted ? player.getCurrentPosition() : startMs;
+        prepare(subtitle, position, true);
+    }
+
+    // a legenda demorou demais: começa sem; se ela chegar depois, entra no mesmo ponto
+    private final Runnable subtitleDeadline = () -> {
+        if (player != null && !playStarted) {
+            playStarted = true;
+            player.setPlayWhenReady(true);
+        }
+    };
+
+    private void prepare(SubtitleLoader.Result subtitle, long positionMs, boolean play) {
+        if (player == null || url == null) return;
         MediaItem.Builder item = new MediaItem.Builder().setUri(Uri.parse(url));
         if (subtitle != null) {
             item.setSubtitleConfigurations(java.util.Collections.singletonList(
@@ -182,20 +623,28 @@ public class PlayerActivity extends Activity {
                             .setSelectionFlags(androidx.media3.common.C.SELECTION_FLAG_DEFAULT)
                             .build()));
         }
-        player.setMediaItem(item.build(), Math.max(0, startMs));
+        player.setMediaItem(item.build(), Math.max(0, positionMs));
         player.prepare();
-        player.setPlayWhenReady(true);
+        if (play) playStarted = true;
+        player.setPlayWhenReady(play);
     }
 
     // ---------- teclas ----------
 
     @Override
     public boolean onKeyDown(int keyCode, KeyEvent event) {
+        // esperando a fonte ou a primeira imagem: só Voltar funciona
+        if ((url == null || loading.getVisibility() == View.VISIBLE) && keyCode != KeyEvent.KEYCODE_BACK) return true;
         switch (keyCode) {
             case KeyEvent.KEYCODE_DPAD_CENTER:
             case KeyEvent.KEYCODE_ENTER:
             case KeyEvent.KEYCODE_NUMPAD_ENTER:
                 if (event.getRepeatCount() > 0) return true;
+                if (!nextSelected && skipNow()) return true;
+                if (nextSelected && hasNext && nextButton.getVisibility() == View.VISIBLE) {
+                    startNext();
+                    return true;
+                }
                 // 1º OK mostra a barra; com a barra visível, OK pausa/continua
                 if (overlay.getVisibility() != View.VISIBLE) showOverlay(true);
                 else togglePause();
@@ -203,16 +652,27 @@ public class PlayerActivity extends Activity {
             case KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE:
                 togglePause();
                 return true;
+            case KeyEvent.KEYCODE_MEDIA_NEXT:
+                if (hasNext) startNext();
+                return true;
             case KeyEvent.KEYCODE_DPAD_RIGHT:
             case KeyEvent.KEYCODE_MEDIA_FAST_FORWARD:
+                selectNext(false);
                 holdSeek(1, event);
                 return true;
             case KeyEvent.KEYCODE_DPAD_LEFT:
             case KeyEvent.KEYCODE_MEDIA_REWIND:
+                selectNext(false);
                 holdSeek(-1, event);
                 return true;
             case KeyEvent.KEYCODE_DPAD_UP:
+                // ▲ leva ao "Próximo episódio" (canto superior direito)
+                showOverlay(true);
+                selectNext(hasNext);
+                return true;
             case KeyEvent.KEYCODE_DPAD_DOWN:
+                if (nextSelected && isNearEnd()) nextDismissed = true; // não quer o próximo agora
+                selectNext(false);
                 showOverlay(true);
                 return true;
             default:
@@ -222,7 +682,7 @@ public class PlayerActivity extends Activity {
 
     @Override
     public boolean onKeyUp(int keyCode, KeyEvent event) {
-        if (seekDirection != 0 && (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT || keyCode == KeyEvent.KEYCODE_DPAD_LEFT
+        if (url != null && seekDirection != 0 && (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT || keyCode == KeyEvent.KEYCODE_DPAD_LEFT
                 || keyCode == KeyEvent.KEYCODE_MEDIA_FAST_FORWARD || keyCode == KeyEvent.KEYCODE_MEDIA_REWIND)) {
             if (seekTarget >= 0) player.seekTo(seekTarget);
             seekDirection = 0;
@@ -280,13 +740,72 @@ public class PlayerActivity extends Activity {
 
     private final Runnable hideOverlay = () -> {
         if (player.isPlaying() && seekDirection == 0) {
-            overlay.animate().alpha(0f).setDuration(200).withEndAction(() -> overlay.setVisibility(View.GONE)).start();
+            overlay.animate().alpha(0f).setDuration(200).withEndAction(() -> {
+                overlay.setVisibility(View.GONE);
+                updateNext();
+            }).start();
         }
     };
+
+    // ---------- próximo episódio ----------
+
+    private boolean isNearEnd() {
+        if (player == null) return false;
+        long duration = player.getDuration();
+        long position = player.getCurrentPosition();
+        if (player.getPlaybackState() != Player.STATE_READY || duration <= 5 * NEXT_PROMPT_MS || position <= duration / 2) return false;
+        // créditos conhecidos (IntroDB/AniSkip): o botão aparece quando eles começam
+        if (outroStart > duration / 2 && outroStart < duration) return position >= outroStart;
+        // só com a duração real conhecida (no começo ela pode vir errada) e já na segunda metade
+        return duration - position <= NEXT_PROMPT_MS;
+    }
+
+    private void selectNext(boolean selected) {
+        if (nextButton == null || !hasNext) return;
+        nextSelected = selected;
+        updateNext();
+    }
+
+    private void updateNext() {
+        if (nextButton == null || player == null) return;
+        if (!hasNext || url == null) {
+            nextButton.setVisibility(View.GONE);
+            nextSelected = false;
+            return;
+        }
+        boolean nearEnd = isNearEnd() && !nextDismissed;
+        // último minuto (créditos): aparece sozinho e já selecionado, OK abre o próximo
+        if (nearEnd && !nextPrompted) {
+            nextPrompted = true;
+            nextSelected = true;
+        }
+        boolean show = overlay.getVisibility() == View.VISIBLE || nearEnd;
+        if (!show) nextSelected = false;
+        nextButton.setVisibility(show ? View.VISIBLE : View.GONE);
+        GradientDrawable background = (GradientDrawable) nextButton.getBackground();
+        background.setColor(nextSelected ? Color.WHITE : 0x33FFFFFF);
+        nextButton.setTextColor(nextSelected ? 0xFF0B0B0D : Color.WHITE);
+        nextButton.setScaleX(nextSelected ? 1.04f : 1f);
+        nextButton.setScaleY(nextSelected ? 1.04f : 1f);
+    }
+
+    private TextView buildNextButton() {
+        // compacto: não compete com o vídeo
+        TextView button = text(14, Color.WHITE, true);
+        button.setText("Próximo episódio  ›");
+        button.setPadding(dp(14), dp(7), dp(14), dp(7));
+        GradientDrawable background = new GradientDrawable();
+        background.setCornerRadius(dp(8));
+        background.setColor(0x33FFFFFF);
+        button.setBackground(background);
+        return button;
+    }
 
     private final Runnable ticker = new Runnable() {
         @Override
         public void run() {
+            updateNext();
+            updateSkip();
             if (overlay.getVisibility() == View.VISIBLE) refresh();
             handler.postDelayed(this, 500);
         }
@@ -309,7 +828,7 @@ public class PlayerActivity extends Activity {
 
     // ---------- views ----------
 
-    private View buildLoading(String title, String logo) {
+    private View buildLoading() {
         // fundo preto; no meio, a logo do título e embaixo dela o loading circular
         FrameLayout box = new FrameLayout(this);
         box.setBackgroundColor(Color.BLACK);
@@ -317,29 +836,30 @@ public class PlayerActivity extends Activity {
         column.setOrientation(LinearLayout.VERTICAL);
         column.setGravity(Gravity.CENTER_HORIZONTAL);
         FrameLayout brand = new FrameLayout(this);
-        ImageView image = new ImageView(this);
-        image.setAdjustViewBounds(true);
-        image.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        TextView name = text(30, Color.WHITE, true);
-        name.setText(title != null ? title : "");
-        name.setGravity(Gravity.CENTER);
-        brand.addView(name, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
-        brand.addView(image, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER));
+        brandImage = new ImageView(this);
+        brandImage.setAdjustViewBounds(true);
+        brandImage.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        brandName = text(30, Color.WHITE, true);
+        brandName.setGravity(Gravity.CENTER);
+        brand.addView(brandName, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
+        brand.addView(brandImage, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER));
         column.addView(brand, new LinearLayout.LayoutParams(dp(380), dp(140)));
+        brandEpisode = text(22, 0xFFB4B4BE, true);
+        brandEpisode.setGravity(Gravity.CENTER);
+        brandEpisode.setVisibility(View.GONE);
+        LinearLayout.LayoutParams episodeParams = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        episodeParams.topMargin = dp(16);
+        column.addView(brandEpisode, episodeParams);
         LinearLayout.LayoutParams spinnerParams = new LinearLayout.LayoutParams(dp(44), dp(44));
         spinnerParams.topMargin = dp(28);
         column.addView(spinner(), spinnerParams);
+        loadingHint = text(16, 0xFFA0A0AA, false);
+        loadingHint.setGravity(Gravity.CENTER);
+        loadingHint.setVisibility(View.GONE);
+        LinearLayout.LayoutParams hintParams = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        hintParams.topMargin = dp(16);
+        column.addView(loadingHint, hintParams);
         box.addView(column, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
-        if (logo != null && logo.startsWith("http")) {
-            // logo baixada em segundo plano; enquanto isso (ou se falhar) fica o nome em texto
-            new Thread(() -> {
-                Bitmap bitmap = download(logo);
-                if (bitmap != null) handler.post(() -> {
-                    image.setImageBitmap(bitmap);
-                    name.setVisibility(View.GONE);
-                });
-            }, "player-logo").start();
-        }
         return box;
     }
 
@@ -351,14 +871,13 @@ public class PlayerActivity extends Activity {
         return bar;
     }
 
-    private View buildOverlay(String title) {
+    private View buildOverlay() {
         FrameLayout box = new FrameLayout(this);
 
-        TextView name = text(24, Color.WHITE, true);
-        name.setText(title != null ? title : "");
-        name.setPadding(dp(48), dp(32), dp(48), dp(48));
-        name.setBackground(gradient(GradientDrawable.Orientation.TOP_BOTTOM));
-        box.addView(name, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP));
+        overlayTitle = text(24, Color.WHITE, true);
+        overlayTitle.setPadding(dp(48), dp(32), dp(48), dp(48));
+        overlayTitle.setBackground(gradient(GradientDrawable.Orientation.TOP_BOTTOM));
+        box.addView(overlayTitle, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP));
 
         LinearLayout bottom = new LinearLayout(this);
         bottom.setOrientation(LinearLayout.HORIZONTAL);
@@ -422,9 +941,13 @@ public class PlayerActivity extends Activity {
             result.putExtra(RESULT_DURATION_MS, Math.max(0, player.getDuration()));
         }
         result.putExtra(RESULT_ENDED, ended);
+        result.putExtra(RESULT_NEXT, goNext);
+        result.putExtra(RESULT_CANCELLED, url == null);
+        result.putExtra(RESULT_SILENT, silent);
         if (error != null) result.putExtra(RESULT_ERROR, error);
         setResult(RESULT_OK, result);
         super.finish();
+        overridePendingTransition(0, 0); // volta sem animação: a tela anterior aparece na hora
     }
 
     @Override
@@ -436,6 +959,7 @@ public class PlayerActivity extends Activity {
     @Override
     protected void onDestroy() {
         handler.removeCallbacksAndMessages(null);
+        if (current != null && current.get() == this) current = null;
         if (player != null) {
             player.release();
             player = null;
