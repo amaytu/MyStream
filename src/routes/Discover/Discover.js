@@ -171,6 +171,9 @@ const Discover = () => {
         });
     }, [selectedMetaItem]);
     const metaItemsOnFocusCapture = React.useCallback((event) => {
+        // MyStream: na TV não há prévia ao lado (o OK abre os Detalhes direto). Guardar o card
+        // focado redesenhava a grade inteira (180+ cartões) a cada tecla: ~100 ms a mais.
+        if (OPEN_DETAILS_DIRECTLY) return;
         if (event.target.dataset.index !== null && !isNaN(event.target.dataset.index)) {
             setSelectedMetaItemIndex(parseInt(event.target.dataset.index, 10));
         }

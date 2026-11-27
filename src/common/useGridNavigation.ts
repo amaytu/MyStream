@@ -1,12 +1,16 @@
 // Copyright (C) 2026 MyStream contributors — GPL-2.0
 
 import { useEffect } from 'react';
-import { pickHorizontal, pickVertical } from './gridNavigation';
+import { pickHorizontal, pickHorizontalLoose, pickVertical } from './gridNavigation';
 import findCurrentTab from './currentTab';
 
 const FOCUSABLE = '[tabindex]:not([tabindex="-1"]), a[href]:not([tabindex="-1"]), button:not([tabindex="-1"])';
 // áreas fora do caminho ▲▼ (ex.: Filtros): só se chega nelas com ◀▶
 const SKIP = '[data-vertical-skip]';
+// colunas lado a lado: ▲▼ ficam dentro da coluna atual (◀▶ trocam de coluna)
+const COLUMN = '[data-nav-column]';
+// último item focado em cada coluna: voltar para ela com ◀▶ retoma de onde estava
+const columnMemory = new WeakMap<Element, HTMLElement>();
 const DIRECTIONS: Record<string, 'up' | 'down' | 'left' | 'right'> = {
     ArrowUp: 'up',
     ArrowDown: 'down',
@@ -36,24 +40,47 @@ const useGridNavigation = (containerRef: React.RefObject<HTMLElement | null>, { 
             if (current.matches('input, textarea, select, [contenteditable="true"]')) return;
 
             const vertical = direction === 'up' || direction === 'down';
+            // áreas em coluna (ex.: teclado | resultados da Busca): ▲▼ não saltam para a outra
+            const column = vertical ? current.closest(COLUMN) : null;
             const candidates = Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE))
                 .filter((element) => element !== current && !element.contains(current) && !current.contains(element))
-                .filter((element) => !vertical || element.closest(SKIP) === null);
+                .filter((element) => !vertical || element.closest(SKIP) === null)
+                .filter((element) => column === null || column.contains(element));
             const rects = candidates.map((element) => element.getBoundingClientRect());
             const from = current.getBoundingClientRect();
-            const best = vertical ?
+            let best = vertical ?
                 pickVertical(from, rects, direction)
                 :
                 pickHorizontal(from, rects, direction);
+            // ◀▶ sem vizinho na mesma altura, saindo de uma coluna: vai para a área ao lado
+            const ownColumn = vertical ? null : current.closest(COLUMN);
+            if (best === -1 && ownColumn !== null) {
+                const outside = rects.map((rect, index) => (ownColumn.contains(candidates[index]) ? { ...rect.toJSON(), width: 0, height: 0 } : rect));
+                best = pickHorizontalLoose(from, outside, direction as 'left' | 'right');
+            }
 
             if (best !== -1) {
                 event.preventDefault(); // o polyfill ignora eventos já tratados
-                candidates[best].focus({ preventScroll: true });
+                let target = candidates[best];
+                // chegando num grupo de opções (abas de temporada, opções dos Ajustes): vai para
+                // a escolhida, não para a que estiver mais perto
+                const group = vertical ? target.closest('[role="tablist"], [role="radiogroup"]') : null;
+                if (group !== null && !group.contains(current)) {
+                    const chosen = group.querySelector<HTMLElement>('[aria-selected="true"], [aria-checked="true"]');
+                    if (chosen !== null && chosen.getClientRects().length > 0) target = chosen;
+                }
+                // entrando de lado numa coluna (ex.: de volta à lista de episódios): onde estava
+                const targetColumn = vertical ? null : target.closest(COLUMN);
+                if (targetColumn !== null && targetColumn !== current.closest(COLUMN)) {
+                    const remembered = columnMemory.get(targetColumn);
+                    if (remembered !== undefined && remembered.isConnected && targetColumn.contains(remembered) && remembered.getClientRects().length > 0) target = remembered;
+                }
+                target.focus({ preventScroll: true });
                 if (vertical) {
                     // centraliza a linha: com 'nearest' o cartão (que cresce 8% no foco) ficava cortado na borda
-                    candidates[best].scrollIntoView({ block: 'center', inline: 'nearest' });
+                    target.scrollIntoView({ block: 'center', inline: 'nearest' });
                 } else {
-                    candidates[best].scrollIntoView({ block: 'nearest', inline: 'nearest' });
+                    target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
                 }
                 return;
             }
@@ -86,11 +113,20 @@ const useGridNavigation = (containerRef: React.RefObject<HTMLElement | null>, { 
             first.scrollIntoView({ block: 'nearest', inline: 'nearest' });
         };
 
+        const onFocusIn = (event: FocusEvent) => {
+            const element = event.target as HTMLElement;
+            const column = element.closest(COLUMN);
+            if (column !== null) columnMemory.set(column, element);
+        };
+
         container.addEventListener('keydown', onKeyDown);
-        window.addEventListener('keydown', onWindowKeyDown);
+        container.addEventListener('focusin', onFocusIn);
+        // captura: roda antes do polyfill antigo, que mandava o foco para a barra de abas
+        window.addEventListener('keydown', onWindowKeyDown, true);
         return () => {
             container.removeEventListener('keydown', onKeyDown);
-            window.removeEventListener('keydown', onWindowKeyDown);
+            container.removeEventListener('focusin', onFocusIn);
+            window.removeEventListener('keydown', onWindowKeyDown, true);
         };
     }, [containerRef, upToTabs]);
 };

@@ -69,13 +69,59 @@ public class StreamingServerService extends Service {
             // TV com ~1 GB livre e arquivos de vários GB: guarda os pedaços só na RAM (200 MB).
             // No disco o download parava com "file already closed"/"short write".
             builder.environment().put("RIVULET_MEMORY_CACHE_SIZE", String.valueOf(200L * 1024 * 1024));
+            // Mais peers por torrent (padrão 50): na rede cabeada a banda sobra; 80 cabe na RAM da TV
+            builder.environment().put("RIVULET_PEERS_PER_TORRENT", "80");
+            // mais trackers públicos (padrão 5): acha peers mais rápido no começo do torrent
+            builder.environment().put("RIVULET_TRACKERS_MAX", "15");
             process = builder.start();
             drainOutput(process);
             Log.i(TAG, "Streaming server iniciado.");
+            removeSpeedLimits();
         } catch (IOException error) {
             Log.e(TAG, "Falha ao iniciar o streaming server", error);
             process = null;
         }
+    }
+
+    /**
+     * Sem limitador de velocidade. O padrão do servidor (perfil "Default" do Stremio) trava em
+     * 3,5 MiB/s e, ao passar de 2,5 MiB/s com 5 peers, para de procurar peers — numa TV no cabo
+     * isso deixava o torrent com ~10 conexões. Aplicado a cada início (a API grava no arquivo de
+     * configurações do servidor).
+     */
+    private static void removeSpeedLimits() {
+        Thread worker = new Thread(() -> {
+            String body = "{\"btDownloadSpeedHardLimit\":0,\"btDownloadSpeedSoftLimit\":0,\"btMinPeersForStable\":0}";
+            for (int attempt = 0; attempt < 40; attempt++) {
+                try {
+                    java.net.HttpURLConnection connection = (java.net.HttpURLConnection) new java.net.URL("http://127.0.0.1:11470/settings").openConnection();
+                    connection.setConnectTimeout(1000);
+                    connection.setReadTimeout(3000);
+                    connection.setRequestMethod("POST");
+                    connection.setRequestProperty("Content-Type", "application/json");
+                    connection.setDoOutput(true);
+                    try (java.io.OutputStream output = connection.getOutputStream()) {
+                        output.write(body.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                    }
+                    int code = connection.getResponseCode();
+                    connection.disconnect();
+                    if (code >= 200 && code < 300) {
+                        Log.i(TAG, "Limites de velocidade removidos.");
+                        return;
+                    }
+                } catch (IOException starting) {
+                    // servidor ainda subindo
+                }
+                try {
+                    Thread.sleep(500);
+                } catch (InterruptedException stop) {
+                    return;
+                }
+            }
+            Log.w(TAG, "Não foi possível remover os limites de velocidade.");
+        }, "server-settings");
+        worker.setDaemon(true);
+        worker.start();
     }
 
     // o processo trava se ninguém ler a saída dele

@@ -134,6 +134,7 @@ const Videos = ({
             }
             resetKey={`${metaItem.id}:${selectedSeason}`}
             hidden={hidden}
+            navColumn={'episodes'}
         >
             {/* MyStream: sem busca de episódio (abria o teclado do sistema) e sem o botão de
                 notificações; na série só ficam a temporada e os episódios. */}

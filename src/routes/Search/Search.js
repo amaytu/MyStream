@@ -43,7 +43,7 @@ const Search = () => {
         <MainNavBars className={styles['search-container']} route={'search'} query={query}>
             <div className={styles['search-layout']}>
                 <TvKeyboard className={styles['tv-keyboard']} query={query} onSearch={onKeyboardSearch} />
-                <div ref={scrollContainerRef} className={styles['search-content']} onScroll={onScroll}>
+                <div ref={scrollContainerRef} className={styles['search-content']} onScroll={onScroll} data-nav-column={'results'}>
                     {
                         query === null ?
                             <div className={classnames(styles['search-hints-wrapper'], 'animation-fade-in')}>

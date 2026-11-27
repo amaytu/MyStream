@@ -7,6 +7,8 @@ import Button from 'stremio/components/Button';
 import { ANIME_HREF, catalogHref } from 'stremio/common/catalogLinks';
 import { useContentGamepadNavigation } from 'stremio/services/GamepadNavigation';
 import useGridNavigation from 'stremio/common/useGridNavigation';
+import useFocusMemory from 'stremio/common/useFocusMemory';
+import { useRouteActive } from 'stremio/common/useRouteFocused';
 import { pickVertical } from 'stremio/common/gridNavigation';
 import styles from './MainNavBars.less';
 
@@ -38,6 +40,13 @@ const getSelectedTab = (route: string | undefined, pathname: string, search: str
     return route;
 };
 
+// quando uma aba foi escolhida com OK (a tela nova mantém o foco na aba)
+let lastTabActivation = 0;
+const TAB_FOCUS_WINDOW_MS = 3000;
+const markTabActivation = () => {
+    lastTabActivation = Date.now();
+};
+
 type Props = {
     className: string,
     route?: string,
@@ -48,6 +57,17 @@ type Props = {
 const MainNavBars = memo(({ className, route, children }: Props) => {
     const { pathname, search } = useLocation();
     const contentRef = React.useRef(null);
+    const rootRef = React.useRef<HTMLDivElement>(null);
+    // Voltar para esta tela (ou abri-la por uma aba): o foco volta para onde estava; na
+    // primeira vez, fica na aba atual (▼ desce para o conteúdo)
+    const routeActive = useRouteActive();
+    // No Início o foco próprio ("Assistir" do destaque) vale, salvo se a tela veio de uma aba.
+    // Nas outras telas (inclusive recriadas ao Voltar), a aba atual: ▼ desce para o conteúdo.
+    const isHome = route === 'board';
+    const currentTab = React.useCallback(() => (
+        !isHome || Date.now() - lastTabActivation < TAB_FOCUS_WINDOW_MS ? rootRef.current?.querySelector<HTMLElement>('nav [aria-current="page"]') ?? null : null
+    ), [isHome]);
+    useFocusMemory(rootRef, routeActive, currentTab);
     const selected = getSelectedTab(route, pathname, search);
 
     // Subindo do conteúdo para a barra, o foco cai na aba atual (não na que estiver mais perto
@@ -101,13 +121,14 @@ const MainNavBars = memo(({ className, route, children }: Props) => {
             className={classnames(styles['tab'], { [styles['selected']]: tab.id === selected })}
             href={`#${tab.href}`}
             aria-current={tab.id === selected ? 'page' : undefined}
+            onClick={markTabActivation}
         >
             {tab.label}
         </Button>
     );
 
     return (
-        <div className={classnames(className, styles['main-nav-bars-container'])}>
+        <div ref={rootRef} className={classnames(className, styles['main-nav-bars-container'])}>
             <nav className={styles['top-nav']} aria-label={NAV_LABEL} onFocus={onNavFocus} onKeyDown={onNavKeyDown}>
                 <div className={styles['brand']}>{BRAND}</div>
                 <div className={styles['tabs']}>{TABS.map(renderTab)}</div>

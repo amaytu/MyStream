@@ -1,6 +1,6 @@
 // Copyright (C) 2026 MyStream contributors — GPL-2.0
 
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useGoBack } from 'stremio-router';
 import Icon from '@stremio/stremio-icons/react';
@@ -8,12 +8,13 @@ import Button from 'stremio/components/Button';
 import { useProfile } from 'stremio/common';
 import useStreamingServer from 'stremio/common/useStreamingServer';
 import { prewarmTorrent, rememberFallbacks } from 'stremio/services/AutoSource';
+import { raceTorrents } from 'stremio/services/AutoSource/raceSources';
 import { getEpisodeLabel } from '../format';
 import Panel from '../Panel';
 import useEpisodeNavigation from '../useEpisodeNavigation';
 import useStreamPlay from '../Streams/useStreamPlay';
 import useAutoSource from './useAutoSource';
-import type { Audio, AutoSourceState } from './useAutoSource';
+import type { Audio, AutoSourceState, RankedStream } from './useAutoSource';
 import Spinner from 'stremio/components/Spinner';
 import strings from './strings';
 import styles from './AutoPlay.less';
@@ -44,30 +45,67 @@ type ChoiceProps = {
     onChoose: (audio: Audio) => void,
 };
 
-// Fonte escolhida pelo AutoSource para um áudio + a ação de tocar (guarda a escolha e abre o player)
-const useChoice = (audio: Audio, source: AutoSourceState, video: Video | null, canMarkWatched: boolean, onChoose: (audio: Audio) => void) => {
+const sameStream = (a: Stream, b: Stream) => (typeof a.infoHash === 'string' ?
+    a.infoHash.toLowerCase() === String(b.infoHash).toLowerCase() && (a.fileIdx ?? 0) === (b.fileIdx ?? 0)
+    :
+    a.url === b.url);
+
+type Race = { done: boolean, winner: RankedStream | null };
+
+// Corrida de fontes: as melhores torrents (mesma resolução) abrem juntas no servidor local e
+// fica a primeira que conecta. Sem corrida possível (1 fonte, link direto), termina na hora.
+const useRace = (source: AutoSourceState, enabled: boolean): Race => {
+    const streamingServer = useStreamingServer();
+    const serverUrl = streamingServer.selected?.transportUrl ?? null;
+    const ranked = useMemo(() => (source.best !== null ? [source.best, ...source.fallbacks] : []), [source.best, source.fallbacks]);
+    const key = ranked.slice(0, 3).map(({ stream }) => stream.infoHash ?? stream.url ?? '').join('|');
+    const rankedRef = useRef(ranked);
+    rankedRef.current = ranked;
+    const [result, setResult] = useState<{ key: string, winner: Stream | null } | null>(null);
+    useEffect(() => {
+        if (!enabled || serverUrl === null || key === '') return;
+        let cancelled = false;
+        raceTorrents(rankedRef.current, serverUrl).then((winner: { stream: object } | null) => {
+            if (!cancelled) setResult({ key, winner: winner !== null ? winner.stream as Stream : null });
+        });
+        return () => {
+            cancelled = true;
+        };
+    }, [enabled, serverUrl, key]);
+    const done = result !== null && result.key === key;
+    const winnerStream = done ? result.winner : null;
+    const winner = winnerStream !== null ? ranked.find(({ stream }) => sameStream(stream, winnerStream)) ?? null : null;
+    return { done, winner };
+};
+
+// Fonte escolhida (a vencedora da corrida, ou a melhor do AutoSource) + a ação de tocar
+// (guarda a escolha, as reservas e abre o player)
+const useChoice = (audio: Audio, source: AutoSourceState, race: Race, video: Video | null, canMarkWatched: boolean, onChoose: (audio: Audio) => void) => {
     const profile = useProfile();
-    const { best } = source;
-    const { href, target, download, play } = useStreamPlay(best?.stream ?? null, profile.settings.playerType, {
+    const chosen = race.winner ?? source.best;
+    const { href, target, download, play } = useStreamPlay(chosen?.stream ?? null, profile.settings.playerType, {
         videoId: video?.id,
         videoReleased: video?.released,
         canMarkWatched,
     });
-    const canPlay = best !== null && typeof href === 'string';
+    const canPlay = chosen !== null && typeof href === 'string';
     const choose = useCallback(() => {
         onChoose(audio);
-        // fontes reserva: o player troca sozinho se esta falhar ou demorar para começar
-        if (best !== null) rememberFallbacks(best.stream, source.fallbacks.map((item) => item.stream));
+        // fontes reserva: o player troca sozinho se esta falhar
+        if (chosen !== null) {
+            const others = [source.best, ...source.fallbacks].filter((item): item is RankedStream => item !== null && item !== chosen);
+            rememberFallbacks(chosen.stream, others.map((item) => item.stream));
+        }
         play();
-    }, [audio, onChoose, play, best, source.fallbacks]);
-    return { href, target, download, canPlay, choose };
+    }, [audio, onChoose, play, chosen, source.best, source.fallbacks]);
+    return { href, target, download, canPlay, choose, chosen };
 };
 
-// Aquece o torrent mais provável: metadados + peers + começo do arquivo já prontos no Play.
-const usePrewarm = (source: AutoSourceState, enabled: boolean) => {
+// Aquece a fonte escolhida: metadados + peers + começo do arquivo já prontos no Play.
+const usePrewarm = (chosen: RankedStream | null, enabled: boolean) => {
     const streamingServer = useStreamingServer();
     const serverUrl = streamingServer.selected?.transportUrl ?? null;
-    const stream = enabled && source.best !== null ? source.best.stream : null;
+    const stream = enabled && chosen !== null ? chosen.stream : null;
     useEffect(() => {
         if (stream !== null && serverUrl !== null) prewarmTorrent(stream, serverUrl);
     }, [stream, serverUrl]);
@@ -86,7 +124,11 @@ type StarterProps = {
 const AutoStarter = ({ audio, source, video, canMarkWatched, onChoose }: StarterProps) => {
     const navigate = useNavigate();
     const goBack = useGoBack();
-    const { href, canPlay, choose } = useChoice(audio, source, video, canMarkWatched, onChoose);
+    // a corrida começa quando há lista (final ou provisória depois de PROVISIONAL_WAIT_MS)
+    const [graceOver, setGraceOver] = useState(false);
+    const listReady = source.best !== null && (source.status === 'ready' || graceOver);
+    const race = useRace(source, listReady);
+    const { href, canPlay, choose, chosen } = useChoice(audio, source, race, video, canMarkWatched, onChoose);
 
     // Voltar na tela de carregamento do player (antes de a fonte chegar): volta para onde estava
     useEffect(() => {
@@ -97,24 +139,25 @@ const AutoStarter = ({ audio, source, video, canMarkWatched, onChoose }: Starter
         window.addEventListener('mystream-native-player', onClosed);
         return () => window.removeEventListener('mystream-native-player', onClosed);
     }, [goBack]);
-    // aquece já a melhor fonte provisória: o player abre em seguida
-    usePrewarm(source, true);
+    // aquece já a fonte escolhida: o player abre em seguida
+    usePrewarm(chosen, true);
 
-    const [graceOver, setGraceOver] = useState(false);
+    const hasBest = source.best !== null;
     useEffect(() => {
-        if (!canPlay) return;
+        if (!hasBest) return;
         const timer = setTimeout(() => setGraceOver(true), PROVISIONAL_WAIT_MS);
         return () => clearTimeout(timer);
-    }, [canPlay]);
+    }, [hasBest]);
     const startedRef = useRef(false);
     useEffect(() => {
         if (!canPlay || startedRef.current || typeof href !== 'string') return;
-        if (source.status !== 'ready' && !graceOver) return;
+        // espera a lista e o fim da corrida (no máximo 6 s; sem corrida termina na hora)
+        if (!listReady || !race.done) return;
         startedRef.current = true;
         choose();
         // o player substitui esta tela no histórico: Voltar no player volta para onde o usuário estava
         navigate(href.startsWith('#') ? href.slice(1) : href, { replace: true });
-    }, [canPlay, href, source.status, graceOver, choose, navigate]);
+    }, [canPlay, href, listReady, race.done, choose, navigate]);
 
     return (
         <div className={styles['starting']} role={'status'}>
@@ -128,10 +171,13 @@ const AutoStarter = ({ audio, source, video, canMarkWatched, onChoose }: Starter
 // Um botão "Assistir dublado" / "Assistir legendado". A fonte é escolhida pelo AutoSource
 // (qualidade que a TV aproveita + velocidade medida na hora); o usuário nunca vê addons.
 const PlayChoice = ({ audio, source, video, canMarkWatched, autoFocus, preferred, onChoose }: ChoiceProps) => {
-    const { href, target, download, canPlay, choose } = useChoice(audio, source, video, canMarkWatched, onChoose);
+    // corrida enquanto o usuário decide (só a lista final do áudio preferido); se ele apertar
+    // antes de terminar, toca a melhor sem esperar
+    const racing = preferred && source.status === 'ready';
+    const race = useRace(source, racing);
+    const { href, target, download, canPlay, choose, chosen } = useChoice(audio, source, race, video, canMarkWatched, onChoose);
     const ref = useRef<HTMLElement>(null);
-    // aquece enquanto o usuário decide (só a lista final do áudio preferido)
-    usePrewarm(source, preferred && source.status === 'ready');
+    usePrewarm(chosen, racing);
 
     // Foco inicial previsível: quando a fonte aparece, o OK do controle já toca.
     const focusedRef = useRef(false);

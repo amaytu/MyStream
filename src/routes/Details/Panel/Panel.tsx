@@ -10,6 +10,8 @@ import styles from './Panel.less';
 type Props = {
     className?: string,
     ariaLabel: string,
+    // MyStream: coluna de navegação (▲▼ ficam no painel; ◀▶ saem para a área ao lado)
+    navColumn?: string,
     header?: React.ReactNode,
     resetKey?: string | number | null,
     hidden?: boolean,
@@ -33,7 +35,7 @@ const getStickyOffset = (header: HTMLElement | null): number | null => {
         null;
 };
 
-const Panel = ({ className, ariaLabel, header, resetKey, hidden = false, children }: Props) => {
+const Panel = ({ className, ariaLabel, header, resetKey, hidden = false, navColumn, children }: Props) => {
     const panelRef = useRef<HTMLDivElement>(null);
     const headerRef = useRef<HTMLDivElement>(null);
     const bodyRef = useRef<HTMLDivElement>(null);
@@ -83,7 +85,7 @@ const Panel = ({ className, ariaLabel, header, resetKey, hidden = false, childre
     }, [resetKey, hidden]);
 
     return (
-        <section ref={panelRef} className={classNames(className, styles['panel'], { [styles['hidden']]: hidden })} aria-label={ariaLabel}>
+        <section ref={panelRef} className={classNames(className, styles['panel'], { [styles['hidden']]: hidden })} aria-label={ariaLabel} data-nav-column={navColumn}>
             <div ref={sentinelRef} className={styles['sentinel']} aria-hidden={'true'} />
             {
                 hasHeader ?

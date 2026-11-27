@@ -28,8 +28,15 @@ const prewarmTorrent = (stream, serverUrl, fetchImpl = globalThis.fetch, now = D
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ peerSearch: { sources } }),
     })
-        // metadados prontos: pede 1 byte do arquivo para o servidor já puxar o começo (cabeçalho)
-        .then((response) => (response && response.ok ? fetchImpl(torrentFileUrl(stream, serverUrl), { headers: { Range: 'bytes=0-0' } }) : null))
+        // metadados prontos: pede o 1º e o último byte do arquivo, para o servidor já puxar o
+        // cabeçalho e o índice do fim (MKV/MP4: o player lê os dois antes da 1ª imagem)
+        .then((response) => (response && response.ok ?
+            Promise.all([
+                fetchImpl(torrentFileUrl(stream, serverUrl), { headers: { Range: 'bytes=0-0' } }),
+                fetchImpl(torrentFileUrl(stream, serverUrl), { headers: { Range: 'bytes=-1' } }),
+            ])
+            :
+            null))
         .catch(() => {
             warmed.delete(key); // falhou (servidor ainda subindo?): tenta de novo na próxima
         });
