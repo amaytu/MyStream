@@ -76,11 +76,24 @@ const raceTorrents = (ranked, serverUrl, { fetchImpl = globalThis.fetch, timeout
         });
     });
     races.set(key, race);
+    race.then((winner) => {
+        if (winner !== null) closeLosers(runners, winner, serverUrl, fetchImpl);
+    });
     // corrida que não deu em nada pode ser tentada de novo depois
     race.then((winner) => {
         if (winner === null) races.delete(key);
     });
     return race;
+};
+
+// Quem perdeu a corrida sai do servidor: cada torrent aberto mantém dezenas de conexões e memória
+// (numa TV de 1,4 GB isso deixava tudo lento). Se precisar dela como reserva, o servidor reabre.
+const closeLosers = (runners, winner, serverUrl, fetchImpl) => {
+    const base = serverUrl.endsWith('/') ? serverUrl : `${serverUrl}/`;
+    runners.forEach((item, index) => {
+        if (index === winner.index) return;
+        Promise.resolve(fetchImpl(`${base}${item.stream.infoHash.toLowerCase()}/remove`)).catch(() => null);
+    });
 };
 
 const resetRaces = () => races.clear();

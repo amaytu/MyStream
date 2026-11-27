@@ -63,6 +63,8 @@ public class PlayerActivity extends Activity {
     public static final String EXTRA_EPISODE = "episode";
     // fontes reserva (mesmo áudio), em ordem
     public static final String EXTRA_FALLBACKS = "fallbacks";
+    // idiomas de áudio preferidos: dublado = português; legendado = o original (anime: japonês)
+    public static final String EXTRA_AUDIO_LANGUAGES = "audioLanguages";
     // sem imagem neste tempo: a fonte é lenta demais, troca para a reserva
     private static final long STARTUP_TIMEOUT_MS = 15000;
     private static final long FALLBACK_TIMEOUT_MS = 20000;
@@ -203,7 +205,12 @@ public class PlayerActivity extends Activity {
         // pesa no tempo até a primeira imagem; depois o buffer cresce normalmente até 50 s.
         player = new ExoPlayer.Builder(this)
                 .setLoadControl(new androidx.media3.exoplayer.DefaultLoadControl.Builder()
-                        .setBufferDurationsMs(15000, 50000, 1000, 2000)
+                        .setBufferDurationsMs(15000, 30000, 1000, 2000)
+                        // O buffer fica na memória do app (teto de 160–256 MB nesta TV). O padrão
+                        // (~128 MB de vídeo) enchia com 1080p HEVC de Blu-ray: o Android passava a
+                        // limpar memória sem parar e o controle deixava de responder (até o Voltar).
+                        .setTargetBufferBytes(48 * 1024 * 1024)
+                        .setPrioritizeTimeOverSizeThresholds(false)
                         .build())
                 // Torrent novo: o servidor local só responde quando acha peers e o começo do
                 // arquivo; o padrão (8 s) desistia antes disso e mostrava erro.
@@ -245,6 +252,17 @@ public class PlayerActivity extends Activity {
             }
 
             @Override
+            public void onTracksChanged(androidx.media3.common.Tracks tracks) {
+                // diagnóstico: qual áudio tocou (ex.: "áudio: ja" no legendado de anime)
+                for (androidx.media3.common.Tracks.Group group : tracks.getGroups()) {
+                    if (group.getType() != androidx.media3.common.C.TRACK_TYPE_AUDIO) continue;
+                    for (int i = 0; i < group.length; i++) {
+                        if (group.isTrackSelected(i)) android.util.Log.i("MyStreamPlayer", "áudio: " + group.getTrackFormat(i).language + " (de " + audioTrackList(tracks) + ")");
+                    }
+                }
+            }
+
+            @Override
             public void onPlayerError(PlaybackException exception) {
                 if (url == null) return;
                 handlePlaybackError(exception);
@@ -258,7 +276,8 @@ public class PlayerActivity extends Activity {
         // Sem URL: abriu só a tela de carregamento (início automático); a fonte chega por load()
         if (url != null) {
             load(url, title, logo, intent.getStringExtra(EXTRA_EPISODE), startMs, intent.getBooleanExtra(EXTRA_SHOW_SUBTITLES, false),
-                    intent.getStringArrayListExtra(EXTRA_SUBTITLES), next, intent.getStringArrayListExtra(EXTRA_FALLBACKS));
+                    intent.getStringArrayListExtra(EXTRA_SUBTITLES), next, intent.getStringArrayListExtra(EXTRA_FALLBACKS),
+                    intent.getStringArrayListExtra(EXTRA_AUDIO_LANGUAGES));
         }
         handler.post(ticker);
     }
@@ -281,7 +300,7 @@ public class PlayerActivity extends Activity {
     }
 
     /** Toca uma fonte. Chamado ao abrir e quando chega o próximo episódio (mesma tela). */
-    void load(String url, String title, String logo, String episode, long startMs, boolean showSubtitles, java.util.List<String> subtitles, boolean hasNext, java.util.List<String> fallbacks) {
+    void load(String url, String title, String logo, String episode, long startMs, boolean showSubtitles, java.util.List<String> subtitles, boolean hasNext, java.util.List<String> fallbacks, java.util.List<String> audioLanguages) {
         if (player == null || url == null) return;
         android.util.Log.i("MyStreamPlayer", "abrindo " + url + " em " + startMs + " ms");
         generation++;
@@ -316,8 +335,11 @@ public class PlayerActivity extends Activity {
         handler.removeCallbacks(startupWatchdog);
         if (!fallbackUrls.isEmpty()) handler.postDelayed(startupWatchdog, STARTUP_TIMEOUT_MS);
         // Legendado: português (embutido no vídeo ou baixado). Dublado: sem legenda.
+        // Áudio: dublado = português; legendado = o original. Sem isso, arquivo "Dual Audio" tocava
+        // a faixa marcada como padrão (ex.: anime em inglês).
         player.setTrackSelectionParameters(player.getTrackSelectionParameters().buildUpon()
                 .setPreferredTextLanguages("pt-BR", "pt", "pob", "por")
+                .setPreferredAudioLanguages(audioPreference(audioLanguages, showSubtitles))
                 .setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_TEXT, !showSubtitles)
                 .build());
         // O vídeo começa a carregar já. Legendado: o play espera a legenda (que baixa em
@@ -560,6 +582,31 @@ public class PlayerActivity extends Activity {
                 brandName.setVisibility(View.GONE);
             });
         }, "player-logo").start();
+    }
+
+    // ---------- faixa de áudio ----------
+
+    private static String audioTrackList(androidx.media3.common.Tracks tracks) {
+        StringBuilder list = new StringBuilder();
+        for (androidx.media3.common.Tracks.Group group : tracks.getGroups()) {
+            if (group.getType() != androidx.media3.common.C.TRACK_TYPE_AUDIO) continue;
+            for (int i = 0; i < group.length; i++) list.append(list.length() > 0 ? "," : "").append(group.getTrackFormat(i).language);
+        }
+        return list.toString();
+    }
+
+    private static String[] audioPreference(java.util.List<String> languages, boolean subtitled) {
+        if (languages != null && !languages.isEmpty()) return languages.toArray(new String[0]);
+        return subtitled ? new String[] { "en" } : new String[] { "pt-BR", "pt" };
+    }
+
+    /** Ponte JS: idioma original descoberto depois de o vídeo abrir (troca a faixa na hora). */
+    static void setAudioLanguagesOnCurrent(java.util.List<String> languages) {
+        PlayerActivity activity = currentActivity();
+        if (activity == null || activity.player == null || languages == null || languages.isEmpty()) return;
+        activity.player.setTrackSelectionParameters(activity.player.getTrackSelectionParameters().buildUpon()
+                .setPreferredAudioLanguages(languages.toArray(new String[0]))
+                .build());
     }
 
     // ---------- legendas ----------
@@ -922,13 +969,29 @@ public class PlayerActivity extends Activity {
             connection.setConnectTimeout(5000);
             connection.setReadTimeout(5000);
             try (InputStream input = connection.getInputStream()) {
-                return BitmapFactory.decodeStream(input);
+                // logo reduzida ao tamanho de tela (as de 2000+ px ocupavam ~16 MB de memória)
+                byte[] data = readAll(input, 8 * 1024 * 1024);
+                BitmapFactory.Options bounds = new BitmapFactory.Options();
+                bounds.inJustDecodeBounds = true;
+                BitmapFactory.decodeByteArray(data, 0, data.length, bounds);
+                BitmapFactory.Options options = new BitmapFactory.Options();
+                options.inSampleSize = 1;
+                while (bounds.outWidth / (options.inSampleSize * 2) >= 760) options.inSampleSize *= 2;
+                return BitmapFactory.decodeByteArray(data, 0, data.length, options);
             } finally {
                 connection.disconnect();
             }
         } catch (Exception error) {
             return null;
         }
+    }
+
+    private static byte[] readAll(InputStream input, int max) throws java.io.IOException {
+        java.io.ByteArrayOutputStream output = new java.io.ByteArrayOutputStream();
+        byte[] buffer = new byte[16 * 1024];
+        int read;
+        while ((read = input.read(buffer)) != -1 && output.size() < max) output.write(buffer, 0, read);
+        return output.toByteArray();
     }
 
     // ---------- resultado para o app web (progresso / continuar assistindo) ----------

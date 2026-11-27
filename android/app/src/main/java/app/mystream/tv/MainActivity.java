@@ -146,12 +146,12 @@ public class MainActivity extends Activity {
     }
 
     /** Chamado pela ponte JS (TvBridge.play). */
-    void openPlayer(String url, String title, String logo, String episode, long startMs, boolean showSubtitles, java.util.ArrayList<String> subtitles, boolean hasNext, java.util.ArrayList<String> fallbacks) {
+    void openPlayer(String url, String title, String logo, String episode, long startMs, boolean showSubtitles, java.util.ArrayList<String> subtitles, boolean hasNext, java.util.ArrayList<String> fallbacks, java.util.ArrayList<String> audioLanguages) {
         if (url == null || url.isEmpty()) return;
         // já aberto esperando a fonte (início automático / próximo episódio): toca nele mesmo
         PlayerActivity open = PlayerActivity.currentActivity();
         if (open != null) {
-            open.load(url, title, logo, episode, startMs, showSubtitles, subtitles, hasNext, fallbacks);
+            open.load(url, title, logo, episode, startMs, showSubtitles, subtitles, hasNext, fallbacks, audioLanguages);
             return;
         }
         Intent intent = new Intent(this, PlayerActivity.class)
@@ -163,7 +163,8 @@ public class MainActivity extends Activity {
                 .putExtra(PlayerActivity.EXTRA_SHOW_SUBTITLES, showSubtitles)
                 .putStringArrayListExtra(PlayerActivity.EXTRA_SUBTITLES, subtitles)
                 .putExtra(PlayerActivity.EXTRA_HAS_NEXT, hasNext)
-                .putStringArrayListExtra(PlayerActivity.EXTRA_FALLBACKS, fallbacks);
+                .putStringArrayListExtra(PlayerActivity.EXTRA_FALLBACKS, fallbacks)
+                .putStringArrayListExtra(PlayerActivity.EXTRA_AUDIO_LANGUAGES, audioLanguages);
         startActivityForResult(intent, PLAYER_REQUEST);
         overridePendingTransition(0, 0); // tela preta do player na hora, sem animação
     }

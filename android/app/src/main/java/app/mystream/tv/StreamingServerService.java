@@ -68,9 +68,13 @@ public class StreamingServerService extends Service {
             builder.environment().put("RIVULET_LOG_LEVEL", "info");
             // TV com ~1 GB livre e arquivos de vários GB: guarda os pedaços só na RAM (200 MB).
             // No disco o download parava com "file already closed"/"short write".
-            builder.environment().put("RIVULET_MEMORY_CACHE_SIZE", String.valueOf(200L * 1024 * 1024));
-            // Mais peers por torrent (padrão 50): na rede cabeada a banda sobra; 80 cabe na RAM da TV
-            builder.environment().put("RIVULET_PEERS_PER_TORRENT", "80");
+            // 128 MB: o processo pode usar ~2× isso; com 200 MB a TV (1,4 GB, ~300 MB livres)
+            // ficava sem memória e o sistema chegava a dizer que o aparelho não respondia
+            builder.environment().put("RIVULET_MEMORY_CACHE_SIZE", String.valueOf(128L * 1024 * 1024));
+            // teto suave de memória do servidor: o coletor do Go trabalha antes de estourar
+            builder.environment().put("RIVULET_MEM_LIMIT", String.valueOf(200L * 1024 * 1024));
+            // Mais peers por torrent (padrão 50): na rede cabeada a banda sobra; 60 sem pesar na RAM
+            builder.environment().put("RIVULET_PEERS_PER_TORRENT", "60");
             // mais trackers públicos (padrão 5): acha peers mais rápido no começo do torrent
             builder.environment().put("RIVULET_TRACKERS_MAX", "15");
             process = builder.start();

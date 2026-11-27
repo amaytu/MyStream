@@ -36,7 +36,7 @@ O MyStream aparece no launcher da TV (categoria `LEANBACK_LAUNCHER`).
 
 ## Streaming server (Rivulet Engine)
 
-O servidor de torrents é o [Rivulet Engine](https://github.com/rivulet-kodi/rivulet-engine) (MIT), compatível com o `server.js` do Stremio. O binário fica em `app/src/main/jniLibs/armeabi-v7a/libstremioserver.so` (fora do git) e roda em `127.0.0.1:11470` com cache só em RAM (200 MB), porque a TV tem pouco espaço livre.
+O servidor de torrents é o [Rivulet Engine](https://github.com/rivulet-kodi/rivulet-engine) (MIT), compatível com o `server.js` do Stremio. O binário fica em `app/src/main/jniLibs/armeabi-v7a/libstremioserver.so` (fora do git) e roda em `127.0.0.1:11470` com cache só em RAM (128 MB), porque a TV tem pouco espaço livre.
 
 Para compilar (precisa de Go 1.27+ e do Android NDK r27c):
 

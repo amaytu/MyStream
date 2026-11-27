@@ -257,9 +257,17 @@ describe('corrida de fontes', () => {
     it('fica com a primeira que conecta', async () => {
         const delays = { a: 300, b: 50, d: 100 };
         const fetchImpl = (url) => new Promise((resolve) => setTimeout(() => resolve({ ok: true }), delays[url.split('/')[3]]));
-        const winner = await raceTorrents([torrent('A'), torrent('B'), torrent('D')], 'http://127.0.0.1:11470/', { fetchImpl });
+        const calls = [];
+        const tracking = (url, options) => {
+            calls.push(url);
+            return url.endsWith('/remove') ? Promise.resolve({ ok: true }) : fetchImpl(url, options);
+        };
+        const winner = await raceTorrents([torrent('A'), torrent('B'), torrent('D')], 'http://127.0.0.1:11470/', { fetchImpl: tracking });
         expect(winner.stream.infoHash).toBe('B');
         expect(winner.index).toBe(1);
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        // as que perderam saem do servidor
+        expect(calls.filter((url) => url.endsWith('/remove')).sort()).toEqual(['http://127.0.0.1:11470/a/remove', 'http://127.0.0.1:11470/d/remove']);
     });
 
     it('todas falham ou sem corrida possível: null', async () => {
