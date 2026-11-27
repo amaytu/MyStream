@@ -89,6 +89,10 @@ public class PlayerActivity extends Activity {
 
     // player aberto agora (para receber as legendas que chegam depois pela ponte JS)
     private static java.lang.ref.WeakReference<PlayerActivity> current;
+    // startActivity já pedido e a tela ainda não foi criada: o que chegar nesse meio-tempo espera aqui
+    private static long launchingSince;
+    private static PlayRequest pendingRequest;
+    private static final long LAUNCH_GRACE_MS = 8000;
 
     private static final long OVERLAY_TIMEOUT_MS = 4000;
     // passos ao segurar ◀▶ (segundos); sobe um degrau a cada segundo segurando
@@ -110,6 +114,15 @@ public class PlayerActivity extends Activity {
 
     // próximo episódio
     private boolean hasNext;
+    // próximo episódio já escolhido pela página (toca direto) e se já foi aquecido
+    private PlayRequest queuedNext;
+    private boolean nextWarmed;
+    // tocando o próximo que estava pronto (a página ainda vai mandar o mesmo episódio)
+    private String playingQueued;
+    private String currentEpisode = "";
+    private static final long WARM_NEXT_BEFORE_END_MS = 120000;
+    private static final int WARM_HEAD_BYTES = 8 * 1024 * 1024;
+    private static final int WARM_TAIL_BYTES = 2 * 1024 * 1024;
     private boolean nextSelected;
     private boolean nextPrompted;
     private boolean nextDismissed;
@@ -160,12 +173,12 @@ public class PlayerActivity extends Activity {
         super.onCreate(savedInstanceState);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         Intent intent = getIntent();
-        String url = intent.getStringExtra(EXTRA_URL);
         String title = intent.getStringExtra(EXTRA_TITLE);
         String logo = intent.getStringExtra(EXTRA_LOGO);
-        long startMs = intent.getLongExtra(EXTRA_START_MS, 0);
-        boolean next = intent.getBooleanExtra(EXTRA_HAS_NEXT, false);
         current = new java.lang.ref.WeakReference<>(this);
+        launchingSince = 0;
+        PlayRequest request = pendingRequest;
+        pendingRequest = null;
 
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Color.BLACK);
@@ -273,13 +286,62 @@ public class PlayerActivity extends Activity {
                 androidx.media3.ui.CaptionStyleCompat.EDGE_TYPE_DROP_SHADOW, Color.BLACK, Typeface.DEFAULT_BOLD));
         video.getSubtitleView().setFractionalTextSize(0.055f);
         setBrand(title, logo, intent.getStringExtra(EXTRA_EPISODE));
-        // Sem URL: abriu só a tela de carregamento (início automático); a fonte chega por load()
-        if (url != null) {
-            load(url, title, logo, intent.getStringExtra(EXTRA_EPISODE), startMs, intent.getBooleanExtra(EXTRA_SHOW_SUBTITLES, false),
-                    intent.getStringArrayListExtra(EXTRA_SUBTITLES), next, intent.getStringArrayListExtra(EXTRA_FALLBACKS),
-                    intent.getStringArrayListExtra(EXTRA_AUDIO_LANGUAGES));
-        }
+        // Sem fonte: abriu só a tela de carregamento (início automático); a fonte chega por load()
+        if (request != null) load(request);
         handler.post(ticker);
+    }
+
+    /** O app pediu para abrir o player (a tela ainda vai ser criada). */
+    static void launching(PlayRequest request) {
+        launchingSince = System.currentTimeMillis();
+        pendingRequest = request;
+    }
+
+    static boolean isLaunching() {
+        return launchingSince > 0 && System.currentTimeMillis() - launchingSince < LAUNCH_GRACE_MS;
+    }
+
+    /** Entrega a fonte ao player aberto ou abrindo. false = não há player: o app abre um. */
+    static boolean deliver(PlayRequest request) {
+        PlayerActivity open = currentActivity();
+        if (open != null) {
+            open.load(request);
+            return true;
+        }
+        if (isLaunching()) {
+            pendingRequest = request;
+            return true;
+        }
+        return false;
+    }
+
+    /** Ponte JS: o próximo episódio já escolhido (toca direto no "Próximo" / no fim deste). */
+    static void queueNextOnCurrent(PlayRequest request) {
+        PlayerActivity activity = currentActivity();
+        if (activity == null || activity.url == null || !activity.hasNext) return;
+        if (request.url.equals(activity.url)) return;
+        activity.queuedNext = request;
+        activity.nextWarmed = false;
+        android.util.Log.i("MyStreamPlayer", "próximo pronto: " + request.episode + " " + request.url);
+    }
+
+    private void load(PlayRequest request) {
+        // A página chegou ao episódio que já está tocando (veio do "Próximo" pronto): não reinicia
+        // o vídeo; só aproveita o que ela trouxe a mais (reservas, legendas, próximo do próximo).
+        if (playingQueued != null && playingQueued.equals(url) && request.episode.equals(currentEpisode)) {
+            playingQueued = null;
+            hasNext = request.hasNext;
+            for (String reserve : request.fallbacks) {
+                if (!reserve.equals(url) && !fallbackUrls.contains(reserve)) fallbackUrls.add(reserve);
+            }
+            if (!request.audioLanguages.isEmpty()) setAudioLanguagesOnCurrent(request.audioLanguages);
+            if (!request.subtitles.isEmpty()) offerSubtitles(request.subtitles);
+            updateNext();
+            return;
+        }
+        playingQueued = null;
+        load(request.url, request.title, request.logo, request.episode, request.startMs, request.showSubtitles,
+                request.subtitles, request.hasNext, request.fallbacks, request.audioLanguages);
     }
 
     /** Player aberto agora (ou null). */
@@ -307,6 +369,9 @@ public class PlayerActivity extends Activity {
         handler.removeCallbacks(subtitleDeadline);
         setBrand(title, logo, episode);
         this.url = url;
+        currentEpisode = episode != null ? episode : "";
+        queuedNext = null;
+        nextWarmed = false;
         this.startMs = startMs;
         this.showSubtitles = showSubtitles;
         this.hasNext = hasNext;
@@ -365,6 +430,20 @@ public class PlayerActivity extends Activity {
             // campo simples
         }
         MainActivity.dispatchPlayerEvent(detail);
+        PlayRequest ready = queuedNext;
+        if (ready != null) {
+            // já escolhido e aquecido: toca agora; a página alcança depois (load acima não reinicia)
+            overlay.setVisibility(View.GONE);
+            nextButton.setVisibility(View.GONE);
+            buffering.setVisibility(View.GONE);
+            loading.setVisibility(View.VISIBLE);
+            player.stop();
+            player.clearMediaItems();
+            load(ready.url, ready.title, ready.logo, ready.episode, 0, ready.showSubtitles,
+                    ready.subtitles, ready.hasNext, ready.fallbacks, ready.audioLanguages);
+            playingQueued = ready.url;
+            return;
+        }
         url = null;
         generation++;
         handler.removeCallbacks(subtitleDeadline);
@@ -807,6 +886,46 @@ public class PlayerActivity extends Activity {
         return duration - position <= NEXT_PROMPT_MS;
     }
 
+    /**
+     * Nos 2 últimos minutos, pede ao servidor o começo e o fim do arquivo do próximo episódio.
+     * Mais cedo não adianta: torrent parado é descartado pelo servidor em 5 min, e o cache em
+     * memória (128 MB) é dividido com o episódio que está tocando.
+     */
+    private void warmNextIfNearEnd() {
+        if (queuedNext == null || nextWarmed || player == null || url == null) return;
+        long duration = player.getDuration();
+        if (duration <= 0 || player.getPlaybackState() != Player.STATE_READY) return;
+        if (duration - player.getCurrentPosition() > WARM_NEXT_BEFORE_END_MS && !isNearEnd()) return;
+        nextWarmed = true;
+        final String target = queuedNext.url;
+        android.util.Log.i("MyStreamPlayer", "aquecendo o próximo: " + target);
+        new Thread(() -> {
+            warmRange(target, "bytes=0-" + (WARM_HEAD_BYTES - 1));
+            warmRange(target, "bytes=-" + WARM_TAIL_BYTES);
+        }, "warm-next").start();
+    }
+
+    // lê (e descarta) um trecho: o servidor baixa essas peças e o arquivo abre na hora
+    private static void warmRange(String target, String range) {
+        java.net.HttpURLConnection connection = null;
+        try {
+            connection = (java.net.HttpURLConnection) new java.net.URL(target).openConnection();
+            connection.setConnectTimeout(15000);
+            connection.setReadTimeout(60000);
+            connection.setRequestProperty("Range", range);
+            byte[] buffer = new byte[64 * 1024];
+            try (java.io.InputStream input = connection.getInputStream()) {
+                while (input.read(buffer) >= 0) {
+                    // só puxa os bytes
+                }
+            }
+        } catch (Exception error) {
+            android.util.Log.w("MyStreamPlayer", "aquecer " + range + " falhou: " + error.getMessage());
+        } finally {
+            if (connection != null) connection.disconnect();
+        }
+    }
+
     private void selectNext(boolean selected) {
         if (nextButton == null || !hasNext) return;
         nextSelected = selected;
@@ -853,6 +972,7 @@ public class PlayerActivity extends Activity {
         public void run() {
             updateNext();
             updateSkip();
+            warmNextIfNearEnd();
             if (overlay.getVisibility() == View.VISIBLE) refresh();
             handler.postDelayed(this, 500);
         }

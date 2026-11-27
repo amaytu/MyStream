@@ -24,10 +24,11 @@ const fetchJson = async (url, fetchImpl) => {
 };
 
 /**
- * @returns {Promise<object|null>} a fonte aquecida (ou null)
+ * Fontes do próximo episódio no mesmo áudio, da melhor para a pior (sem aquecer nada).
+ * @returns {Promise<object[]>}
  */
-const prewarmNextEpisode = async ({ addons, type, videoId, audio, device, serverUrl, fetchImpl = globalThis.fetch }) => {
-    if (!Array.isArray(addons) || typeof videoId !== 'string' || typeof fetchImpl !== 'function') return null;
+const pickNextEpisode = async ({ addons, type, videoId, audio, device, fetchImpl = globalThis.fetch }) => {
+    if (!Array.isArray(addons) || typeof videoId !== 'string' || typeof fetchImpl !== 'function') return [];
     const usable = addons.filter((addon) => addon && addon.manifest && supportsStreams(addon.manifest, type, videoId));
     const groups = await Promise.all(usable.map(async (addon) => {
         const json = await fetchJson(streamUrl(addon.transportUrl, type, videoId), fetchImpl);
@@ -35,9 +36,17 @@ const prewarmNextEpisode = async ({ addons, type, videoId, audio, device, server
         return { addon: { name: addon.manifest.name, id: addon.manifest.id }, streams };
     }));
     const ranked = await selectStreams(groups, { audio, device, probe: false, fetchImpl });
-    const best = ranked.length > 0 ? ranked[0].stream : null;
+    return ranked.map((entry) => entry.stream);
+};
+
+/**
+ * @returns {Promise<object|null>} a fonte aquecida (ou null)
+ */
+const prewarmNextEpisode = async ({ serverUrl, fetchImpl = globalThis.fetch, ...options }) => {
+    const ranked = await pickNextEpisode({ ...options, fetchImpl });
+    const best = ranked.length > 0 ? ranked[0] : null;
     if (best !== null && typeof best.infoHash === 'string') prewarmTorrent(best, serverUrl, fetchImpl);
     return best;
 };
 
-module.exports = { prewarmNextEpisode };
+module.exports = { pickNextEpisode, prewarmNextEpisode };

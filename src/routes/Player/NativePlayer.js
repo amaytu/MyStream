@@ -10,7 +10,7 @@ const { useParams, useNavigate } = require('react-router');
 const { useGoBack } = require('stremio-router');
 const { useStreamingServer, withCoreSuspender } = require('stremio/common');
 const useProfile = require('stremio/common/useProfile');
-const { getAudioPreference, fallbacksFor, prewarmTorrent, prewarmNextEpisode, deviceCapabilities } = require('stremio/services/AutoSource');
+const { getAudioPreference, fallbacksFor, rememberFallbacks, prewarmTorrent, pickNextEpisode, deviceCapabilities } = require('stremio/services/AutoSource');
 const { fetchSkipTimes, lookupFor } = require('stremio/services/SkipTimes/skipTimes');
 const { audioLanguagesFor, fetchCountry } = require('./audioLanguage');
 const usePlayer = require('./usePlayer');
@@ -18,8 +18,10 @@ const { nativeStreamUrl, resumeTime, portugueseSubtitles, nextEpisode, episodeTa
 
 const DEVICE = 'MyStream TV';
 const BLACK = { width: '100%', height: '100%', backgroundColor: '#000000' };
-// o próximo episódio é preparado depois deste tempo tocando (não disputa banda com o início)
+// o próximo episódio é escolhido depois deste tempo tocando (não disputa banda com o início)
 const PREWARM_NEXT_AFTER_MS = 30000;
+// reservas mandadas junto com o próximo (se a 1ª falhar, o player troca sozinho)
+const NEXT_FALLBACKS = 3;
 
 const NativePlayer = () => {
     const { stream, streamTransportUrl, metaTransportUrl, type, id, videoId } = useParams();
@@ -121,21 +123,46 @@ const NativePlayer = () => {
         };
     }, [url, currentVideo, type, id]);
 
-    // depois de 30 s tocando, aquece a fonte do próximo episódio no mesmo áudio
+    // Depois de 30 s tocando, escolhe a fonte do próximo episódio (mesmo áudio) e entrega ao
+    // player nativo: ele aquece o torrent nos 2 últimos minutos e, no "Próximo episódio" ou no
+    // fim deste, toca direto. Não depende desta página, que fica em segundo plano (e com os
+    // timers freados pelo navegador) enquanto o vídeo está na tela.
     React.useEffect(() => {
-        if (url === null || next === null) return;
+        if (url === null || next === null || metaItem === null || typeof window.MyStreamTV.prepareNext !== 'function') return;
+        let cancelled = false;
         const timer = setTimeout(() => {
-            prewarmNextEpisode({
+            pickNextEpisode({
                 addons: profile.addons,
                 type,
                 videoId: next.id,
                 audio: getAudioPreference(id),
                 device: deviceCapabilities({ streamingServerReady: true, nativePlayer: true }),
-                serverUrl,
+            }).then((ranked) => {
+                if (cancelled || ranked.length === 0) return;
+                const [best, ...rest] = ranked;
+                const nextUrl = nativeStreamUrl(best, serverUrl);
+                if (typeof nextUrl !== 'string') return;
+                // a tela do próximo episódio, quando abrir, encontra as mesmas reservas
+                rememberFallbacks(best, rest.slice(0, NEXT_FALLBACKS));
+                window.MyStreamTV.prepareNext(JSON.stringify({
+                    url: nextUrl,
+                    title: metaItem.name ?? '',
+                    logo: metaItem.logo ?? null,
+                    episode: episodeTag(next),
+                    startMs: 0,
+                    showSubtitles: wantsSubtitles,
+                    subtitles: wantsSubtitles ? portugueseSubtitles([Array.isArray(best.subtitles) ? best.subtitles : []]) : [],
+                    hasNext: nextEpisode(metaItem.videos, next.id) !== null,
+                    fallbacks: rest.slice(0, NEXT_FALLBACKS).map((stream) => nativeStreamUrl(stream, serverUrl)).filter((value) => typeof value === 'string' && value !== nextUrl),
+                    audioLanguages,
+                }));
             }).catch(() => null);
         }, PREWARM_NEXT_AFTER_MS);
-        return () => clearTimeout(timer);
-    }, [url, next, profile.addons, type, id, serverUrl]);
+        return () => {
+            cancelled = true;
+            clearTimeout(timer);
+        };
+    }, [url, next, metaItem, profile.addons, type, id, serverUrl, wantsSubtitles, audioLanguages]);
 
     // Legendas que os addons devolveram depois que o player abriu: manda para o player nativo
     React.useEffect(() => {

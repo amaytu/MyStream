@@ -276,3 +276,28 @@ describe('corrida de fontes', () => {
         expect(await raceTorrents([torrent('A')], 'http://s/', { fetchImpl: failing })).toBeNull();
     });
 });
+
+describe('pickNextEpisode', () => {
+    const { pickNextEpisode } = require('../src/services/AutoSource/prewarmNext');
+    const addon = { transportUrl: 'https://addon.test/manifest.json', manifest: { name: 'Teste', id: 'teste', types: ['series'], resources: ['stream'] } };
+
+    test('entrada inválida: nenhuma fonte', async () => {
+        expect(await pickNextEpisode({ addons: null, type: 'series', videoId: 'tt1:1:2' })).toEqual([]);
+    });
+
+    test('devolve as fontes do próximo episódio no áudio escolhido, melhor primeiro', async () => {
+        const fetchImpl = jest.fn(async (url) => ({
+            ok: true,
+            json: async () => (url.includes('/stream/series/tt1%3A1%3A2.json') ? {
+                streams: [
+                    { title: 'Serie.S01E02.720p.DUAL PT-BR\n👤 50', infoHash: 'h720' },
+                    { title: 'Serie.S01E02.1080p.DUAL PT-BR\n👤 50', infoHash: 'h1080' },
+                ],
+            } : { streams: [] }),
+        }));
+        const ranked = await pickNextEpisode({ addons: [addon], type: 'series', videoId: 'tt1:1:2', audio: 'dub', device: TV_1080, fetchImpl });
+        expect(ranked.map((stream) => stream.infoHash)).toEqual(['h1080', 'h720']);
+        // só escolhe: não cria torrent no servidor (quem aquece é o player, perto do fim)
+        expect(fetchImpl.mock.calls.every(([url]) => url.startsWith('https://addon.test/'))).toBe(true);
+    });
+});

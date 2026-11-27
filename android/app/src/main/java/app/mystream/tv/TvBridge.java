@@ -28,35 +28,26 @@ public class TvBridge {
     @JavascriptInterface
     public void play(String json) {
         try {
-            org.json.JSONObject data = new org.json.JSONObject(json);
-            java.util.ArrayList<String> subtitles = new java.util.ArrayList<>();
-            org.json.JSONArray list = data.optJSONArray("subtitles");
-            for (int i = 0; list != null && i < list.length(); i++) {
-                org.json.JSONObject item = list.optJSONObject(i);
-                if (item != null && item.optString("url", "").startsWith("http")) subtitles.add(item.optString("url"));
-            }
-            boolean showSubtitles = data.optBoolean("showSubtitles", false);
-            boolean hasNext = data.optBoolean("hasNext", false);
-            java.util.ArrayList<String> audioLanguages = languages(data.optJSONArray("audioLanguages"));
-            java.util.ArrayList<String> fallbacks = new java.util.ArrayList<>();
-            org.json.JSONArray reserves = data.optJSONArray("fallbacks");
-            for (int i = 0; reserves != null && i < reserves.length(); i++) {
-                String reserve = reserves.optString(i, "");
-                if (reserve.startsWith("http")) fallbacks.add(reserve);
-            }
-            activity.runOnUiThread(() -> activity.openPlayer(
-                    data.optString("url", null),
-                    data.optString("title", ""),
-                    data.isNull("logo") ? null : data.optString("logo", null),
-                    data.optString("episode", ""),
-                    data.optLong("startMs", 0),
-                    showSubtitles,
-                    subtitles,
-                    hasNext,
-                    fallbacks,
-                    audioLanguages));
+            PlayRequest request = new PlayRequest(new org.json.JSONObject(json));
+            activity.runOnUiThread(() -> activity.openPlayer(request));
         } catch (org.json.JSONException error) {
             android.util.Log.e("MyStreamTV", "play: JSON inválido", error);
+        }
+    }
+
+    /**
+     * Próximo episódio já escolhido (mesmo JSON do play), mandado enquanto o atual toca. O player
+     * aquece a fonte perto do fim e, no "Próximo episódio" ou quando este acaba, toca direto —
+     * sem esperar a página, que fica em segundo plano (e lenta) enquanto o vídeo está na tela.
+     */
+    @JavascriptInterface
+    public void prepareNext(String json) {
+        try {
+            PlayRequest request = new PlayRequest(new org.json.JSONObject(json));
+            if (!request.playable()) return;
+            activity.runOnUiThread(() -> PlayerActivity.queueNextOnCurrent(request));
+        } catch (org.json.JSONException error) {
+            android.util.Log.e("MyStreamTV", "prepareNext: JSON inválido", error);
         }
     }
 
