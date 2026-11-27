@@ -69,3 +69,34 @@ describe('terminou de assistir (créditos)', () => {
         expect(keepInContinueWatching(episode(44))).toBe(true);
     });
 });
+
+describe('teclado da busca', () => {
+    const { KEYS, applyKey, filterSuggestions, MAX_LENGTH } = require('../src/routes/Search/TvKeyboard/keyboardText');
+
+    test('grade 6×6 com a–z e 0–9', () => {
+        expect(KEYS).toHaveLength(36);
+    });
+
+    test('digita, apaga e limpa', () => {
+        expect(['f', 'a', 'r'].reduce(applyKey, '')).toBe('far');
+        expect(applyKey('far', 'backspace')).toBe('fa');
+        expect(applyKey('far', 'clear')).toBe('');
+    });
+
+    test('espaço não duplica nem começa o texto', () => {
+        expect(applyKey('', 'space')).toBe('');
+        expect(applyKey('farol', 'space')).toBe('farol ');
+        expect(applyKey('farol ', 'space')).toBe('farol ');
+    });
+
+    test('limita o tamanho', () => {
+        expect(applyKey('a'.repeat(MAX_LENGTH), 'b')).toHaveLength(MAX_LENGTH);
+    });
+
+    test('sugestões pelo começo, sem acento e sem repetir', () => {
+        const history = ['Faroeste', 'farol', 'Farol', 'Matrix', 'Faraó'];
+        expect(filterSuggestions(history, 'far')).toEqual(['Faroeste', 'farol', 'Faraó']);
+        expect(filterSuggestions(history, 'farao')).toEqual([]);
+        expect(filterSuggestions(history, '')).toEqual([]);
+    });
+});
