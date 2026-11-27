@@ -1,0 +1,60 @@
+// Copyright (C) 2026 MyStream contributors — GPL-2.0
+
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'app.mystream.tv'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'app.mystream.tv'
+        minSdk 24
+        targetSdk 34
+        versionCode 1
+        versionName '0.1.0'
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            // sem keystore própria ainda: assina com a chave de debug para instalar via ADB
+            signingConfig signingConfigs.debug
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    packagingOptions {
+        jniLibs {
+            // o streaming server é um executável empacotado como .so: precisa ser extraído
+            useLegacyPackaging true
+        }
+    }
+}
+
+dependencies {
+    implementation 'androidx.webkit:webkit:1.9.0'
+}
+
+// Copia o build web (pnpm build, pasta ../../build) para os assets do APK.
+def webBuildDir = file("${rootDir}/../build")
+def webAssetsDir = file("src/main/assets/web")
+
+tasks.register('copyWebBuild', Sync) {
+    from webBuildDir
+    into webAssetsDir
+    doFirst {
+        if (!new File(webBuildDir, 'index.html').exists()) {
+            throw new GradleException("Build web não encontrado em ${webBuildDir}. Rode 'pnpm build' na raiz do projeto antes.")
+        }
+    }
+}
+
+tasks.named('preBuild') {
+    dependsOn 'copyWebBuild'
+}

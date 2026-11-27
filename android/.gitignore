@@ -1,0 +1,9 @@
+.gradle/
+build/
+local.properties
+app/build/
+# gerado a partir do build web (pnpm build)
+app/src/main/assets/web/
+# binário do streaming server (compilado à parte, ver README)
+app/src/main/jniLibs/
+*.apk
