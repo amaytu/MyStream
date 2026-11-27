@@ -51,6 +51,8 @@ def webAssetsDir = file("src/main/assets/web")
 tasks.register('copyWebBuild', Sync) {
     from webBuildDir
     into webAssetsDir
+    // mapas de código (~17 MB) só servem para depurar no PC; fora do APK
+    exclude '**/*.map'
     doFirst {
         if (!new File(webBuildDir, 'index.html').exists()) {
             throw new GradleException("Build web não encontrado em ${webBuildDir}. Rode 'pnpm build' na raiz do projeto antes.")

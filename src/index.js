@@ -16,7 +16,6 @@ const ReactDOM = require('react-dom/client');
 const { HashRouter } = require('react-router-dom');
 const i18n = require('i18next');
 const { initReactI18next } = require('react-i18next');
-const stremioTranslations = require('stremio-translations');
 const App = require('./App');
 const { default: WebUpdateScreen } = require('./App/WebUpdateScreen');
 const { CoreProvider } = require('./core');
@@ -24,15 +23,18 @@ const { FileDropProvider, PlatformProvider } = require('./common');
 const { WindowFocusedProvider } = require('./common/useRouteFocused');
 const { name: os } = require('./common/Platform/device');
 
-const translations = Object.fromEntries(Object.entries(stremioTranslations()).map(([key, value]) => [key, {
-    translation: value
-}]));
+// MyStream: só PT-BR (e inglês para chaves que faltarem). Carregar os 52 idiomas do Stremio
+// eram ~4,5 MB de texto para a TV interpretar a cada abertura.
+const translations = {
+    'pt-BR': { translation: require('stremio-translations/pt-BR.json') },
+    'en-US': { translation: require('stremio-translations/en-US.json') },
+};
 
 i18n
     .use(initReactI18next)
     .init({
         resources: translations,
-        lng: 'en-US',
+        lng: 'pt-BR',
         fallbackLng: 'en-US',
         interpolation: {
             escapeValue: false

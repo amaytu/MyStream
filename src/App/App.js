@@ -21,6 +21,9 @@ const { default: useInterfaceScale } = require('./useInterfaceScale');
 const { default: OfflineNotice } = require('./OfflineNotice');
 const styles = require('./styles');
 
+// app da TV (Android): o WebView expõe a ponte MyStreamTV
+const TV_APP = typeof window !== 'undefined' && window.MyStreamTV !== undefined;
+
 const ProtectedRoutes = withCoreSuspender(Routes);
 const NAVIGATE_TABS_ROUTES = ['/', '/discover', '/library', '/calendar', '/settings'];
 
@@ -77,7 +80,8 @@ const App = () => {
     React.useEffect(() => {
         const prevPath = previousPathRef.current;
         previousPathRef.current = locationPath;
-        if (prevPath !== locationPath) {
+        // MyStream: sem estatísticas de navegação para o Stremio (rede e CPU à toa na TV)
+        if (prevPath !== locationPath && !TV_APP) {
             core.transport.analytics({
                 event: 'LocationPathChanged',
                 args: { prevPath }
@@ -98,7 +102,8 @@ const App = () => {
             }
         };
         services.chromecast.on('stateChanged', onChromecastStateChange);
-        services.chromecast.start();
+        // MyStream: a TV não transmite para Chromecast (o script do Google nem é carregado)
+        if (!TV_APP) services.chromecast.start();
 
         window.services = services;
         return () => {
@@ -160,7 +165,10 @@ const App = () => {
         };
 
         onWindowFocus();
-        window.addEventListener('focus', onWindowFocus);
+        // MyStream: na TV a janela "ganha foco" toda vez que o player nativo fecha; repetir
+        // conta/addons/biblioteca/notificações/configuração remota a cada episódio era tráfego
+        // e trabalho do core à toa. Uma vez por abertura do app basta.
+        if (!TV_APP) window.addEventListener('focus', onWindowFocus);
 
         return () => {
             window.removeEventListener('focus', onWindowFocus);
