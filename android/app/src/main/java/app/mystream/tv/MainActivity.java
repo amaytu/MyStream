@@ -146,25 +146,15 @@ public class MainActivity extends Activity {
     }
 
     /** Chamado pela ponte JS (TvBridge.play). */
-    void openPlayer(String url, String title, String logo, String episode, long startMs, boolean showSubtitles, java.util.ArrayList<String> subtitles, boolean hasNext, java.util.ArrayList<String> fallbacks, java.util.ArrayList<String> audioLanguages) {
-        if (url == null || url.isEmpty()) return;
-        // já aberto esperando a fonte (início automático / próximo episódio): toca nele mesmo
-        PlayerActivity open = PlayerActivity.currentActivity();
-        if (open != null) {
-            open.load(url, title, logo, episode, startMs, showSubtitles, subtitles, hasNext, fallbacks, audioLanguages);
-            return;
-        }
+    void openPlayer(PlayRequest request) {
+        if (!request.playable()) return;
+        // já aberto (ou abrindo) esperando a fonte (início automático / próximo episódio): toca nele
+        if (PlayerActivity.deliver(request)) return;
         Intent intent = new Intent(this, PlayerActivity.class)
-                .putExtra(PlayerActivity.EXTRA_URL, url)
-                .putExtra(PlayerActivity.EXTRA_TITLE, title)
-                .putExtra(PlayerActivity.EXTRA_LOGO, logo)
-                .putExtra(PlayerActivity.EXTRA_EPISODE, episode)
-                .putExtra(PlayerActivity.EXTRA_START_MS, startMs)
-                .putExtra(PlayerActivity.EXTRA_SHOW_SUBTITLES, showSubtitles)
-                .putStringArrayListExtra(PlayerActivity.EXTRA_SUBTITLES, subtitles)
-                .putExtra(PlayerActivity.EXTRA_HAS_NEXT, hasNext)
-                .putStringArrayListExtra(PlayerActivity.EXTRA_FALLBACKS, fallbacks)
-                .putStringArrayListExtra(PlayerActivity.EXTRA_AUDIO_LANGUAGES, audioLanguages);
+                .putExtra(PlayerActivity.EXTRA_TITLE, request.title)
+                .putExtra(PlayerActivity.EXTRA_LOGO, request.logo)
+                .putExtra(PlayerActivity.EXTRA_EPISODE, request.episode);
+        PlayerActivity.launching(request);
         startActivityForResult(intent, PLAYER_REQUEST);
         overridePendingTransition(0, 0); // tela preta do player na hora, sem animação
     }
@@ -176,10 +166,14 @@ public class MainActivity extends Activity {
             open.setBrand(title, logo, episode);
             return;
         }
+        // Já mandou abrir e ele ainda não apareceu: um segundo startActivity empilhava outro
+        // player (o de baixo ficava "carregando" para sempre e pegava o Voltar e o Próximo).
+        if (PlayerActivity.isLaunching()) return;
         Intent intent = new Intent(this, PlayerActivity.class)
                 .putExtra(PlayerActivity.EXTRA_TITLE, title)
                 .putExtra(PlayerActivity.EXTRA_LOGO, logo)
                 .putExtra(PlayerActivity.EXTRA_EPISODE, episode);
+        PlayerActivity.launching(null);
         startActivityForResult(intent, PLAYER_REQUEST);
         overridePendingTransition(0, 0);
     }
