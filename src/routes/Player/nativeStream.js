@@ -28,10 +28,9 @@ const resumeTime = (player) => {
     return Math.max(0, item.state.timeOffset || 0);
 };
 
-// Legendas em português: português do Brasil primeiro, depois português. O player nativo tenta
-// uma por uma e fica com a primeira que baixar e for válida.
-const BRAZILIAN = /^(pob|pb|pt-?br|ptbr|brazilian)/i;
-const PORTUGUESE = /^(por|pt|portugu)/i;
+// Só legendas do Brasil. "por"/"pt" é português de Portugal (no OpenSubtitles o do Brasil é
+// "pob"). O player nativo tenta uma por uma e fica com a primeira que baixar e for válida.
+const BRAZILIAN = /^(pob|pb|pt[-_]?br|ptbr|brazil)/i;
 const MAX_SUBTITLES = 8;
 
 const portugueseSubtitles = (lists) => {
@@ -40,15 +39,11 @@ const portugueseSubtitles = (lists) => {
     for (const subtitle of lists.flat()) {
         if (!subtitle || typeof subtitle.url !== 'string' || subtitle.url.length === 0 || seen.has(subtitle.url)) continue;
         const lang = String(subtitle.lang || '');
-        const rank = BRAZILIAN.test(lang) ? 0 : PORTUGUESE.test(lang) ? 1 : -1;
-        if (rank === -1) continue;
+        if (!BRAZILIAN.test(lang)) continue;
         seen.add(subtitle.url);
-        ranked.push({ rank, url: subtitle.url, lang });
+        ranked.push({ url: subtitle.url, lang });
     }
-    return ranked
-        .sort((a, b) => a.rank - b.rank)
-        .slice(0, MAX_SUBTITLES)
-        .map(({ url, lang }) => ({ url, lang }));
+    return ranked.slice(0, MAX_SUBTITLES);
 };
 
 /**

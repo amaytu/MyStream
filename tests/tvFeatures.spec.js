@@ -342,3 +342,19 @@ describe('faixa de áudio: dublado em português, legendado no original', () => 
         expect(languageForCountry('Atlantis')).toBeNull();
     });
 });
+
+describe('legendas do player nativo', () => {
+    const { portugueseSubtitles } = require('../src/routes/Player/nativeStream');
+
+    it('fica só com as do Brasil (sem as de Portugal)', () => {
+        const list = portugueseSubtitles([[
+            { url: 'u1', lang: 'por' },
+            { url: 'u2', lang: 'pob' },
+            { url: 'u3', lang: 'pt' },
+            { url: 'u4', lang: 'pt-BR' },
+            { url: 'u5', lang: 'eng' },
+            { url: 'u2', lang: 'pob' },
+        ]]);
+        expect(list.map((subtitle) => subtitle.url)).toEqual(['u2', 'u4']);
+    });
+});
