@@ -273,6 +273,7 @@ public class PlayerActivity extends Activity {
                         if (group.isTrackSelected(i)) android.util.Log.i("MyStreamPlayer", "áudio: " + group.getTrackFormat(i).language + " (de " + audioTrackList(tracks) + ")");
                     }
                 }
+                avoidPortugalSubtitle(tracks);
             }
 
             @Override
@@ -403,9 +404,10 @@ public class PlayerActivity extends Activity {
         // Áudio: dublado = português; legendado = o original. Sem isso, arquivo "Dual Audio" tocava
         // a faixa marcada como padrão (ex.: anime em inglês).
         player.setTrackSelectionParameters(player.getTrackSelectionParameters().buildUpon()
-                .setPreferredTextLanguages("pt-BR", "pt", "pob", "por")
+                .setPreferredTextLanguages("pt-BR", "pob", "pt", "por")
                 .setPreferredAudioLanguages(audioPreference(audioLanguages, showSubtitles))
                 .setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_TEXT, !showSubtitles)
+                .clearOverridesOfType(androidx.media3.common.C.TRACK_TYPE_TEXT)
                 .build());
         // O vídeo começa a carregar já. Legendado: o play espera a legenda (que baixa em
         // paralelo) até SUBTITLE_WAIT_MS; o tempo de início é o maior dos dois, não a soma.
@@ -690,6 +692,51 @@ public class PlayerActivity extends Activity {
 
     // ---------- legendas ----------
 
+    // Português de Portugal: "pt-PT", ou "pt"/"por" com Portugal/Europeu no nome da faixa
+    private static boolean isPortugalSubtitle(androidx.media3.common.Format format) {
+        String language = format.language != null ? format.language.toLowerCase(java.util.Locale.ROOT) : "";
+        String label = format.label != null ? format.label.toLowerCase(java.util.Locale.ROOT) : "";
+        if (language.startsWith("pt-pt") || language.startsWith("pt_pt")) return true;
+        boolean portuguese = language.startsWith("pt") || language.startsWith("por") || label.contains("portugu");
+        return portuguese && (label.contains("portugal") || label.contains("europe") || label.contains("pt-pt")
+                || label.contains("(pt)") || label.contains("[pt]"));
+    }
+
+    private static boolean isBrazilSubtitle(androidx.media3.common.Format format) {
+        String language = format.language != null ? format.language.toLowerCase(java.util.Locale.ROOT) : "";
+        String label = format.label != null ? format.label.toLowerCase(java.util.Locale.ROOT) : "";
+        return language.startsWith("pt-br") || language.startsWith("pt_br") || language.equals("pob")
+                || label.contains("brasil") || label.contains("brazil") || label.contains("pt-br");
+    }
+
+    /** Legenda embutida de Portugal selecionada: troca por uma do Brasil ou desliga. */
+    private void avoidPortugalSubtitle(androidx.media3.common.Tracks tracks) {
+        if (player == null || !showSubtitles) return;
+        androidx.media3.common.Tracks.Group brazil = null;
+        int brazilIndex = -1;
+        boolean portugalSelected = false;
+        for (androidx.media3.common.Tracks.Group group : tracks.getGroups()) {
+            if (group.getType() != androidx.media3.common.C.TRACK_TYPE_TEXT) continue;
+            for (int i = 0; i < group.length; i++) {
+                androidx.media3.common.Format format = group.getTrackFormat(i);
+                if (group.isTrackSelected(i) && isPortugalSubtitle(format)) portugalSelected = true;
+                if (brazil == null && group.isTrackSupported(i) && isBrazilSubtitle(format)) {
+                    brazil = group;
+                    brazilIndex = i;
+                }
+            }
+        }
+        if (!portugalSelected) return;
+        android.util.Log.i("MyStreamPlayer", "legenda de Portugal evitada" + (brazil != null ? "; usando a do Brasil" : ""));
+        androidx.media3.common.TrackSelectionParameters.Builder params = player.getTrackSelectionParameters().buildUpon();
+        if (brazil != null) {
+            params.setOverrideForType(new androidx.media3.common.TrackSelectionOverride(brazil.getMediaTrackGroup(), brazilIndex));
+        } else {
+            params.setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_TEXT, true);
+        }
+        player.setTrackSelectionParameters(params.build());
+    }
+
     /** Ponte JS: legendas que os addons devolveram depois que o player abriu. */
     static void offerSubtitlesToCurrent(java.util.List<String> urls) {
         PlayerActivity activity = current != null ? current.get() : null;
@@ -727,6 +774,11 @@ public class PlayerActivity extends Activity {
         handler.removeCallbacks(subtitleDeadline);
         // já tocando (a legenda chegou atrasada): recarrega no mesmo ponto; o servidor já tem os dados
         long position = playStarted ? player.getCurrentPosition() : startMs;
+        // a embutida de Portugal pode ter desligado as legendas: a baixada (do Brasil) entra
+        player.setTrackSelectionParameters(player.getTrackSelectionParameters().buildUpon()
+                .setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_TEXT, false)
+                .clearOverridesOfType(androidx.media3.common.C.TRACK_TYPE_TEXT)
+                .build());
         prepare(subtitle, position, true);
     }
 
