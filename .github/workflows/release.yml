@@ -1,0 +1,135 @@
+name: Release
+
+# Publica uma versão para download:
+#   - MyStream.apk                      (app da TV, com o motor de torrent embutido)
+#   - MyStream-Boost-windows-x64.zip    (servidor do PC, com Node portátil — não precisa instalar nada)
+#
+# Dispare criando uma tag "v1.1.0" (git tag v1.1.0 && git push origin v1.1.0) ou pelo botão
+# "Run workflow" na aba Actions.
+#
+# Segredos opcionais (Settings > Secrets and variables > Actions):
+#   MYSTREAM_DEFAULT_ADDONS_JSON  conteúdo do seu config/default-addons.json (URLs com token)
+#   ANDROID_KEYSTORE_BASE64       keystore de release em base64 (sem ela o APK sai com chave de
+#   ANDROID_KEYSTORE_PASSWORD     debug e NÃO atualiza por cima de um app já assinado com a sua)
+#   ANDROID_KEY_ALIAS
+#   ANDROID_KEY_PASSWORD
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  boost-windows:
+    name: PC Boost (Windows x64)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Instalar dependências (binários nativos do Windows)
+        working-directory: boost-server
+        run: npm ci --omit=dev
+      - name: Montar pacote portátil
+        shell: pwsh
+        run: |
+          $out = "dist/MyStream-Boost"
+          New-Item -ItemType Directory -Force "$out/app" | Out-Null
+          Copy-Item -Recurse boost-server/src, boost-server/node_modules, boost-server/examples "$out/app/"
+          Copy-Item boost-server/package.json, boost-server/config.example.json, boost-server/README.md "$out/app/"
+          Copy-Item boost-server/scripts/MyStream-Boost.cmd, boost-server/scripts/instalar-windows.ps1 "$out/"
+          Copy-Item (Get-Command node).Source "$out/node.exe"
+          Copy-Item LICENSE.md "$out/"
+          Compress-Archive -Path "$out/*" -DestinationPath dist/MyStream-Boost-windows-x64.zip
+      - uses: actions/upload-artifact@v5
+        with:
+          name: boost-windows
+          path: dist/MyStream-Boost-windows-x64.zip
+
+  tv-apk:
+    name: App da TV (APK)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6.1.1
+        with:
+          version: 11.8.0
+          run_install: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: "pnpm"
+      - name: Add-ons padrão (segredo opcional)
+        env:
+          ADDONS: ${{ secrets.MYSTREAM_DEFAULT_ADDONS_JSON }}
+        run: |
+          if [ -n "$ADDONS" ]; then printf '%s' "$ADDONS" > config/default-addons.json; fi
+      - run: pnpm install
+      - run: pnpm build
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: android-actions/setup-android@v3
+      - name: Android SDK + NDK r27c
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018"
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+      - name: Compilar o motor de torrent (Rivulet Engine, MIT) para armeabi-v7a
+        run: |
+          git clone --depth 1 https://github.com/rivulet-kodi/rivulet-engine.git /tmp/rivulet
+          NDK_BIN="$ANDROID_SDK_ROOT/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          cd /tmp/rivulet
+          CGO_ENABLED=1 GOOS=android GOARCH=arm GOARM=7 \
+          CC="$NDK_BIN/armv7a-linux-androideabi24-clang" CXX="$NDK_BIN/armv7a-linux-androideabi24-clang++" \
+            go build -trimpath -ldflags '-s -w -checklinkname=0 -linkmode=external -extldflags "-pie -lm -static-libstdc++"' \
+            -o libstremioserver.so ./cmd/rivulet-engine
+          mkdir -p "$GITHUB_WORKSPACE/android/app/src/main/jniLibs/armeabi-v7a"
+          cp libstremioserver.so "$GITHUB_WORKSPACE/android/app/src/main/jniLibs/armeabi-v7a/"
+      - name: Chave de assinatura (segredo opcional)
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE" ]; then
+            echo "$KEYSTORE" | base64 -d > android/release.keystore
+            printf 'storeFile=%s\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' \
+              "$GITHUB_WORKSPACE/android/release.keystore" "$STORE_PASSWORD" "$KEY_ALIAS" "$KEY_PASSWORD" > android/keystore.properties
+          else
+            echo "::warning::Sem ANDROID_KEYSTORE_BASE64: APK assinado com chave de debug (não atualiza instalações assinadas com a sua chave)."
+          fi
+      - name: Gerar APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon
+          cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/MyStream.apk"
+      - uses: actions/upload-artifact@v5
+        with:
+          name: tv-apk
+          path: MyStream.apk
+
+  release:
+    name: Publicar Release
+    needs: [boost-windows, tv-apk]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          path: out
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            out/MyStream.apk
+            out/MyStream-Boost-windows-x64.zip
+          generate_release_notes: true

@@ -1,0 +1,50 @@
+{
+    "$comment": "Copie para config.json (o servidor cria sozinho na 1ª execução). Caminhos com ~ usam a sua pasta de usuário.",
+
+    "port": 7000,
+    "name": "MyStream PC",
+    "allowPublicNetwork": false,
+
+    "library": {
+        "$comment": "Pastas com filmes/séries. audio: 'dub' (dublado), 'sub' (áudio original), 'dual' ou 'auto' (lê do nome do arquivo).",
+        "folders": [
+            { "path": "~/Videos", "audio": "auto" },
+            { "path": "~/Downloads", "audio": "auto" }
+        ],
+        "rescanMinutes": 10,
+        "resolveImdb": true
+    },
+
+    "torrent": {
+        "$comment": "Motor que baixa e semeia no PC os torrents que a TV pede (boost).",
+        "enabled": true,
+        "downloadDir": "~/MyStream-Boost/torrents",
+        "maxCacheGB": 200,
+        "maxConnections": 120,
+        "port": 6881,
+        "downloadLimitMBps": 0,
+        "uploadLimitMBps": 0,
+        "headPercent": 3,
+        "tailPercent": 1,
+        "metadataTimeoutSec": 45
+    },
+
+    "boost": {
+        "$comment": "Pergunta aos add-ons públicos de torrent e devolve as melhores fontes já passando pelo PC.",
+        "enabled": true,
+        "maxStreams": 6,
+        "upstreamTimeoutMs": 5000,
+        "upstreamAddons": [
+            "https://torrentio.strem.fun/manifest.json",
+            "https://94c8cb9f702d-brazuca-torrents.baby-beamup.club/manifest.json"
+        ]
+    },
+
+    "qbittorrent": {
+        "$comment": "Opcional: indexa os torrents COMPLETOS do qBittorrent (Ferramentas > Opções > Web UI).",
+        "enabled": false,
+        "url": "http://127.0.0.1:8080",
+        "username": "admin",
+        "password": ""
+    }
+}

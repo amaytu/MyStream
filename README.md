@@ -16,6 +16,7 @@ App de filmes, séries e animes para **Android TV**, pensado para o controle rem
 - **Troca de fonte sozinho** quando uma falha.
 - **Navegação de controle remoto**: card a card, fileiras infinitas no Início, teclado de busca próprio.
 - **Continuar assistindo** e **Assistir mais tarde**.
+- **PC Boost (opcional)**: com o servidor do MyStream rodando no computador da mesma rede, a TV toca seus arquivos do PC e recebe os torrents já baixados pelo PC, por HTTP — começa mais rápido e não trava. PC desligado? A TV segue sozinha, sem esperar. Veja [docs/PC-BOOST.md](docs/PC-BOOST.md).
 
 ## Telas
 
@@ -34,6 +35,7 @@ App de filmes, séries e animes para **Android TV**, pensado para o controle rem
 |---|---|
 | `src/` | Interface em React (do Stremio Web, bem modificada). O "cérebro" é o `stremio-core` em WASM. |
 | `src/services/AutoSource` | Escolhe a fonte: idioma, qualidade, codecs que a TV toca, velocidade. |
+| `boost-server/` | **MyStream PC Boost**: add-on Stremio + motor WebTorrent para rodar no computador (Node.js). Entrega arquivos e torrents pela LAN com HTTP Range. |
 | `android/` | App Android TV: WebView com a interface, **player nativo** (ExoPlayer) e o **servidor de torrents** ([Rivulet Engine](https://github.com/rivulet-kodi/rivulet-engine), MIT) rodando na própria TV. |
 
 O app não traz conteúdo nem addons: as fontes vêm dos addons que você configura em `config/default-addons.json` (fora do git, porque as URLs podem ter tokens pessoais; veja o modelo em `config/default-addons.example.json`).
@@ -49,6 +51,8 @@ powershell -ExecutionPolicy Bypass -File scripts\install-tv.ps1   # Windows
 ```bash
 bash scripts/install-tv.sh                                          # macOS / Linux
 ```
+
+**PC Boost (opcional):** baixe `MyStream-Boost-windows-x64.zip` da mesma Release, extraia e rode `instalar-windows.ps1` (botão direito → Executar com o PowerShell). A TV acha o PC sozinha. Linux/macOS: `cd boost-server && npm install && npm start`. Detalhes em [boost-server/README.md](boost-server/README.md).
 
 O passo a passo completo (ligar a depuração na TV, instalar pelo cabo ou pela rede, compilar do código) está em **[docs/INSTALAR-NA-TV.md](docs/INSTALAR-NA-TV.md)**. Ele foi escrito para que outra pessoa, ou outra IA, consiga seguir do zero.
 

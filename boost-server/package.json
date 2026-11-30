@@ -1,0 +1,23 @@
+{
+    "name": "mystream-boost",
+    "displayName": "MyStream PC Boost",
+    "version": "1.0.0",
+    "description": "Servidor pessoal do MyStream: add-on Stremio na rede local que entrega seus arquivos e torrents baixados pelo PC via HTTP (Range 206) para o app da TV.",
+    "license": "GPL-2.0",
+    "private": true,
+    "type": "module",
+    "main": "src/server.js",
+    "bin": { "mystream-boost": "src/server.js" },
+    "engines": { "node": ">=22" },
+    "scripts": {
+        "start": "node src/server.js",
+        "test": "node --test test/*.test.mjs"
+    },
+    "dependencies": {
+        "bonjour-service": "1.4.4",
+        "express": "5.3.0",
+        "parse-torrent-title": "3.0.1",
+        "stremio-addon-sdk": "1.6.10",
+        "webtorrent": "2.8.5"
+    }
+}
