@@ -7,6 +7,7 @@ const memory = (data = {}) => {
     return {
         getItem: (key) => (map.has(key) ? map.get(key) : null),
         setItem: (key, value) => map.set(key, String(value)),
+        removeItem: (key) => map.delete(key),
         dump: () => Object.fromEntries(map),
     };
 };
@@ -32,12 +33,13 @@ describe('GoogleSync: junção de bibliotecas', () => {
 
     test('nuvem vazia: tudo sobe, nada desce', () => {
         const local = buildSnapshot(memory({ library_recent: bucket([item('tt1', '2026-01-01T00:00:00Z')]) }));
-        const { toLocal, toRemote } = mergeSnapshots(local, null);
-        expect(toLocal).toEqual([]);
+        const { toLocal, localChanged, toRemote } = mergeSnapshots(local, null);
+        expect(toLocal).toEqual({});
+        expect(localChanged).toBe(false);
         expect(toRemote).toBe(true);
     });
 
-    test('item a item vence o alterado por último, nos dois sentidos', () => {
+    test('item a item vence o alterado por último, nos dois sentidos (arquivo antigo v1)', () => {
         const local = buildSnapshot(memory({
             library_recent: bucket([
                 item('tt1', '2026-03-01T00:00:00Z', { timeOffset: 900 }), // TV mais nova
@@ -52,27 +54,30 @@ describe('GoogleSync: junção de bibliotecas', () => {
                 tt3: item('tt3', '2026-04-01T00:00:00Z'), // só na nuvem
             },
         }));
-        const { snapshot, toLocal, toRemote } = mergeSnapshots(local, remote);
-        expect(snapshot.library.tt1.state.timeOffset).toBe(900);
-        expect(snapshot.library.tt2.state.timeOffset).toBe(2000);
-        expect(toLocal.sort()).toEqual(['tt2', 'tt3']);
+        const { snapshot, toLocal, localChanged, toRemote } = mergeSnapshots(local, remote);
+        const main = snapshot.data.main;
+        expect(main.library.tt1.state.timeOffset).toBe(900);
+        expect(main.library.tt2.state.timeOffset).toBe(2000);
+        expect(toLocal.main.sort()).toEqual(['tt2', 'tt3']);
+        expect(localChanged).toBe(true);
         expect(toRemote).toBe(true);
-        expect(snapshot.audio.titles.tt9).toBe('sub');
+        expect(main.audio.titles.tt9).toBe('sub');
     });
 
     test('remoção também sincroniza (removed + _mtime novo)', () => {
         const local = buildSnapshot(memory({ library_recent: bucket([item('tt1', '2026-01-01T00:00:00Z')]) }));
         const removed = { ...item('tt1', '2026-05-01T00:00:00Z'), removed: true };
-        const { snapshot, toLocal } = mergeSnapshots(local, { format: 'mystream-sync', library: { tt1: removed }, audio: { last: null, titles: {} } });
-        expect(snapshot.library.tt1.removed).toBe(true);
-        expect(toLocal).toEqual(['tt1']);
+        const { snapshot, toLocal } = mergeSnapshots(local, { format: 'mystream-sync', profiles: { list: [{ id: 'main', name: 'Principal' }], deleted: [] }, data: { main: { library: { tt1: removed }, audio: { last: null, titles: {} } } } });
+        expect(snapshot.data.main.library.tt1.removed).toBe(true);
+        expect(toLocal.main).toEqual(['tt1']);
     });
 
     test('nada mudou: não envia de novo', () => {
         const storage = memory({ library_recent: bucket([item('tt1', '2026-01-01T00:00:00Z')]) });
         const local = buildSnapshot(storage);
-        const { toLocal, toRemote } = mergeSnapshots(local, parseSnapshot(JSON.stringify(local)));
-        expect(toLocal).toEqual([]);
+        const { toLocal, localChanged, toRemote } = mergeSnapshots(local, parseSnapshot(JSON.stringify(local)));
+        expect(toLocal.main).toEqual([]);
+        expect(localChanged).toBe(false);
         expect(toRemote).toBe(false);
         expect(fingerprint(local)).toBe(fingerprint(buildSnapshot(storage)));
     });
@@ -80,10 +85,10 @@ describe('GoogleSync: junção de bibliotecas', () => {
     test('grava no balde certo e mantém o dono (uid)', () => {
         const storage = memory({ library_recent: bucket([item('tt1', '2026-01-01T00:00:00Z')], 'u1') });
         const snapshot = {
-            library: { tt1: item('tt1', '2026-06-01T00:00:00Z', { timeOffset: 42 }), tt5: item('tt5', '2026-06-01T00:00:00Z') },
-            audio: { last: 'dub', titles: { tt5: 'dub' } },
+            profiles: { list: [{ id: 'main', name: 'Principal' }], deleted: [] },
+            data: { main: { library: { tt1: item('tt1', '2026-06-01T00:00:00Z', { timeOffset: 42 }), tt5: item('tt5', '2026-06-01T00:00:00Z') }, audio: { last: 'dub', titles: { tt5: 'dub' } } } },
         };
-        expect(applyToStorage(storage, snapshot, ['tt1', 'tt5'])).toBe(2);
+        expect(applyToStorage(storage, snapshot, { main: ['tt1', 'tt5'] })).toBe(2);
         const recent = JSON.parse(storage.getItem('library_recent'));
         const library = JSON.parse(storage.getItem('library'));
         expect(recent.items.tt1.state.timeOffset).toBe(42);

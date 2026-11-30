@@ -121,6 +121,27 @@ public class TvBridge {
     }
 
     /**
+     * Atualização automática. JSON: { state: idle|checking|upToDate|available|downloading|ready|error,
+     *   current, latest, notes, progress (0–100), lastCheckAt, error? }
+     */
+    @JavascriptInterface
+    public String updateStatus() {
+        return AppUpdater.get(context).statusJson();
+    }
+
+    /** Procura versão nova. force=false respeita o intervalo de 6 h. */
+    @JavascriptInterface
+    public void updateCheck(boolean force) {
+        AppUpdater.get(context).check(force);
+    }
+
+    /** Baixa o APK novo e abre o instalador do Android. */
+    @JavascriptInterface
+    public void updateInstall() {
+        AppUpdater.get(context).install();
+    }
+
+    /**
      * Abre o player nativo. JSON: { url, title, logo, startMs }.
      * Ao fechar, o app web recebe o evento "mystream-native-player" com { timeMs, durationMs, ended, error }.
      */

@@ -8,6 +8,8 @@
     <!-- PC Boost: descoberta do servidor do PC na rede local (mDNS) -->
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
+    <!-- atualização automática: abrir o instalador com o APK novo baixado do GitHub -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <!-- App de TV: sem tela de toque, controle remoto obrigatório -->
     <uses-feature android:name="android.software.leanback" android:required="false" />
@@ -49,5 +51,15 @@
         <service
             android:name=".StreamingServerService"
             android:exported="false" />
+
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.updates"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/update_paths" />
+        </provider>
     </application>
 </manifest>

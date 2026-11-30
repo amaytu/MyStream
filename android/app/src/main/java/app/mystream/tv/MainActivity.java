@@ -249,6 +249,8 @@ public class MainActivity extends Activity {
         super.onResume();
         webView.onResume();
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT) enterFullscreen();
+        // atualização automática: no máximo uma consulta ao GitHub a cada 6 h
+        AppUpdater.get(this).check(false);
     }
 
     @Override

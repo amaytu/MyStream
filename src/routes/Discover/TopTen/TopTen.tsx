@@ -41,17 +41,12 @@ const TopTen = ({ items, transportUrl, type, catalogId, genre }: Props) => {
     // os candidatos só mudam quando o catálogo muda (paginação não refaz a conta)
     const candidates = useMemo(() => items.slice(0, 30), [key, items.length > 0]); // eslint-disable-line react-hooks/exhaustive-deps
 
+    // Só mostra o que já estava calculado ao abrir a tela. Sem cache, calcula em segundo plano e
+    // guarda para a PRÓXIMA visita: a fileira nunca aparece no meio da navegação.
     useEffect(() => {
-        if (!supported || candidates.length === 0) return;
-        let cancelled = false;
         setIds(cachedTopTen(key));
-        computeTopTen({ key, items: candidates, addons: profile.addons, metaBase })
-            .then((result: string[]) => {
-                if (!cancelled) setIds(result);
-            });
-        return () => {
-            cancelled = true;
-        };
+        if (!supported || candidates.length === 0 || cachedTopTen(key) !== null) return;
+        computeTopTen({ key, items: candidates, addons: profile.addons, metaBase });
     }, [key, supported, candidates, metaBase]); // eslint-disable-line react-hooks/exhaustive-deps
 
     const top = useMemo(() => (ids ?? [])
