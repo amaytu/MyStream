@@ -68,7 +68,8 @@ const parseStream = (stream, addon = {}) => {
     const addonId = addon.id || (addon.manifest && addon.manifest.id) || null;
     const local = pcSource(addonId, text);
     // fonte do PC: o nome do addon de origem vem no texto ("⚙️ Brazuca Torrents")
-    const brazilianAddon = BRAZILIAN_ADDONS.test(addonName) || (local === 'boost' && /⚙️\s*brazuca/.test(text));
+    const upstream = local === 'boost' ? (/⚙️\s*([^\n🖥]+)/u.exec(text) || [])[1] || '' : '';
+    const brazilianAddon = BRAZILIAN_ADDONS.test(addonName) || BRAZILIAN_ADDONS.test(upstream);
     const dubbed = dubExplicit || (dual && (dubHint || brazilianAddon)) || (dubHint && !subbedPt);
 
     let kind = 'other';

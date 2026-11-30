@@ -11,6 +11,8 @@ export const VIDEO_EXTENSIONS = new Set(['.mp4', '.m4v', '.mkv', '.webm', '.avi'
 export const isVideo = (name) => VIDEO_EXTENSIONS.has(path.extname(name).toLowerCase()) && !/\bsample\b/i.test(name);
 
 const IMDB = /\b(tt\d{7,9})\b/;
+// anime do catálogo Anime Kitsu: "[kitsu-12345]" ou "kitsu:12345" no nome do arquivo/pasta
+const KITSU = /\bkitsu[-: ]?(\d+)\b/i;
 
 /** Lê título, ano, temporada/episódio, resolução e idioma do nome (e da pasta, para séries). */
 export const parseName = (filePath) => {
@@ -19,20 +21,25 @@ export const parseName = (filePath) => {
     const parsed = ptt.parse(base);
     const parentParsed = ptt.parse(parent);
     const imdbMatch = IMDB.exec(base) || IMDB.exec(parent);
+    const kitsuMatch = KITSU.exec(base) || KITSU.exec(parent);
     // "Série/Season 2/S02E05.mkv": o título vem da pasta de cima
     let title = parsed.title;
     if (!title || /^(s\d+e\d+|ep?\s*\d+|\d+)$/i.test(title)) title = parentParsed.title || path.basename(path.dirname(path.dirname(filePath)));
     const season = parsed.season ?? parentParsed.season ?? null;
-    const episode = parsed.episode ?? null;
+    // anime com numeração absoluta: "[Grupo] Título - 05 (1080p)", "Título EP 12"
+    const absolute = /\s-\s(\d{1,4})(?:v\d)?(?=\s|\[|\(|\.|$)/.exec(base) || /\b(?:ep|episodio|episode)\.?\s*(\d{1,4})\b/i.exec(base);
+    const episode = parsed.episode ?? (absolute ? Number(absolute[1]) : null);
+    if (absolute && title) title = title.replace(/\s-\s\d{1,4}.*$/, '').replace(/\s*\b(ep|episodio|episode)\.?\s*\d+.*$/i, '');
     return {
         // "Breaking Bad Dublado" → "Breaking Bad" (a busca no Cinemeta não acharia com o idioma)
-        title: title ? title.replace(/\b(dublado|legendado|dual( audio)?|nacional|pt-?br)\b/gi, '').replace(/\s+/g, ' ').trim() : base,
+        title: title ? title.replace(/\b(dublado|legendado|dual( audio)?|nacional|pt-?br)\b/gi, '').replace(/^\[[^\]]*\]\s*/, '').replace(/\s+/g, ' ').trim() : base,
         year: parsed.year ?? parentParsed.year ?? null,
         season: Array.isArray(season) ? season[0] : season,
         episode: Array.isArray(episode) ? episode[0] : episode,
         resolution: parsed.resolution ?? parentParsed.resolution ?? null,
         language: languageOf(`${parent} ${base}`),
         imdbId: imdbMatch ? imdbMatch[1] : null,
+        kitsuId: kitsuMatch ? `kitsu:${kitsuMatch[1]}` : null,
         type: episode !== null && episode !== undefined ? 'series' : 'movie',
     };
 };
@@ -49,11 +56,25 @@ export const languageOf = (text) => {
 /** Tag de idioma escrita no título do stream (o parseStream da TV lê estas palavras). */
 export const languageTag = (language) => ({ dub: 'DUBLADO PT-BR', dual: 'DUAL PT-BR', sub: 'LEGENDADO' }[language] || '');
 
-/** "tt123:1:2" → { imdbId, season, episode } */
+/**
+ * IDs do Stremio:
+ *   "tt123"         filme (IMDb)        "tt123:1:2"   série, temporada 1, episódio 2
+ *   "kitsu:456"     anime filme/OVA     "kitsu:456:7" anime, episódio 7 (numeração do Kitsu)
+ */
 export const parseStremioId = (id) => {
-    const [imdbId, season, episode] = String(id).split(':');
+    const parts = String(id).split(':');
+    if (parts[0] === 'kitsu') {
+        return {
+            imdbId: null,
+            kitsuId: `kitsu:${parts[1]}`,
+            season: null,
+            episode: parts[2] !== undefined ? Number(parts[2]) : null,
+        };
+    }
+    const [imdbId, season, episode] = parts;
     return {
         imdbId,
+        kitsuId: null,
         season: season !== undefined ? Number(season) : null,
         episode: episode !== undefined ? Number(episode) : null,
     };

@@ -20,18 +20,34 @@ export const manifestFor = (config, version) => ({
     name: config.name,
     description: 'Seus arquivos e torrents do PC, entregues pela rede local.',
     resources: ['stream'],
-    types: ['movie', 'series'],
-    idPrefixes: ['tt'],
+    types: ['movie', 'series', 'anime'],
+    // tt = IMDb (filmes/séries); kitsu = anime do catálogo Anime Kitsu
+    idPrefixes: ['tt', 'kitsu'],
     catalogs: [],
     behaviorHints: { configurable: false, configurationRequired: false },
 });
 
 const resolutionLabel = (value) => (value ? String(value).toLowerCase() : '');
 
+const subtitleExt = (file) => (file.toLowerCase().endsWith('.vtt') ? 'vtt' : 'srt');
+
 export const libraryStream = (entry) => ({
     url: `/library/${entry.id}/${encodeURIComponent(entry.name)}`,
     name: `${'MyStream PC'}\n${resolutionLabel(entry.resolution)}`.trim(),
-    title: [entry.name, languageTag(entry.language), `💾 ${humanSize(entry.size)} 🖥️ Local [pc-file]`].filter(Boolean).join('\n'),
+    // baixando no qBittorrent: entra como "boost" (rápido, mas não tão garantido quanto arquivo pronto)
+    title: [
+        entry.name,
+        languageTag(entry.language),
+        entry.source === 'qbit' ?
+            `💾 ${humanSize(entry.size)} ⏬ ${Math.round((entry.progress || 0) * 100)}% no qBittorrent 🖥️ PC [pc-boost]` :
+            `💾 ${humanSize(entry.size)} 🖥️ Local [pc-file]`,
+    ].filter(Boolean).join('\n'),
+    // legendas .srt/.vtt ao lado do vídeo (a TV escolhe a PT-BR sozinha)
+    subtitles: (entry.subtitles || []).map((subtitle, index) => ({
+        id: `mystream-pc-${entry.id}-${index}`,
+        url: `/subtitle/${entry.id}/${index}.${subtitleExt(subtitle.path)}`,
+        lang: subtitle.lang,
+    })),
     behaviorHints: {
         bingeGroup: `mystream-pc-${entry.resolution || 'x'}`,
         filename: entry.name,
@@ -62,8 +78,8 @@ export const boostStream = ({ stream, text }, id) => {
 export const createAddon = ({ config, version, library, engine }) => {
     const builder = new sdk.addonBuilder(manifestFor(config, version));
     builder.defineStreamHandler(async ({ type, id }) => {
-        const { imdbId, season, episode } = parseStremioId(id);
-        const streams = library.find({ type, imdbId, season, episode }).map(libraryStream);
+        const { imdbId, kitsuId, season, episode } = parseStremioId(id);
+        const streams = library.find({ type, imdbId, kitsuId, season, episode }).map(libraryStream);
 
         if (engine && config.boost.enabled) {
             const picked = await upstreamTorrents(config, type, id);

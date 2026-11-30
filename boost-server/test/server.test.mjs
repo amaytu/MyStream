@@ -37,7 +37,7 @@ test('parseName: filme, série em pasta e idioma', () => {
 });
 
 test('parseStremioId e bestMetaMatch', () => {
-    assert.deepEqual(parseStremioId('tt1:2:3'), { imdbId: 'tt1', season: 2, episode: 3 });
+    assert.deepEqual(parseStremioId('tt1:2:3'), { imdbId: 'tt1', kitsuId: null, season: 2, episode: 3 });
     const metas = [{ id: 'tt2', name: 'The Matrix Reloaded', releaseInfo: '2003' }, { id: 'tt1', name: 'The Matrix', releaseInfo: '1999' }];
     assert.equal(bestMetaMatch(metas, { title: 'The Matrix', year: 1999 }), 'tt1');
     assert.equal(bestMetaMatch(metas, { title: 'Outro Filme', year: null }), null);
