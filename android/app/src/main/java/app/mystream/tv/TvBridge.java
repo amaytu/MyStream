@@ -75,6 +75,52 @@ public class TvBridge {
     }
 
     /**
+     * Conta Google (Ajustes). JSON: { state: signedOut|pending|signedIn|error|unconfigured,
+     *   email, name, picture, lastSyncAt, userCode?, verificationUrl?, expiresAt?, qr?: ["0101…"], error? }
+     */
+    @JavascriptInterface
+    public String googleStatus() {
+        return GoogleAccount.get(context).statusJson();
+    }
+
+    /** Gera o código + QR code para entrar pelo celular. */
+    @JavascriptInterface
+    public void googleLogin() {
+        GoogleAccount.get(context).startLogin();
+    }
+
+    @JavascriptInterface
+    public void googleCancel() {
+        GoogleAccount.get(context).cancelLogin();
+    }
+
+    /** Sai da conta (revoga o acesso no Google). Os dados desta TV continuam aqui. */
+    @JavascriptInterface
+    public void googleLogout() {
+        GoogleAccount.get(context).logout();
+    }
+
+    /**
+     * Baixa o arquivo de sincronização do Drive (pasta oculta do app). Resposta pelo evento
+     * "mystream-google": { id, ok, data | error }.
+     */
+    @JavascriptInterface
+    public void googlePull(String requestId) {
+        GoogleAccount account = GoogleAccount.get(context);
+        account.runAsync(requestId, account::download);
+    }
+
+    /** Envia o arquivo de sincronização. Resposta pelo evento "mystream-google": { id, ok }. */
+    @JavascriptInterface
+    public void googlePush(String requestId, String json) {
+        GoogleAccount account = GoogleAccount.get(context);
+        account.runAsync(requestId, () -> {
+            account.upload(json);
+            return "";
+        });
+    }
+
+    /**
      * Abre o player nativo. JSON: { url, title, logo, startMs }.
      * Ao fechar, o app web recebe o evento "mystream-native-player" com { timeMs, durationMs, ended, error }.
      */

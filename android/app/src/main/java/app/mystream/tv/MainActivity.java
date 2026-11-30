@@ -193,6 +193,16 @@ public class MainActivity extends Activity {
         activity.webView.evaluateJavascript("window.dispatchEvent(new CustomEvent('mystream-native-player', { detail: " + detail + " }));", null);
     }
 
+    /** Evento para a página vindo de outra thread (ex.: conta Google). detailJson já é JSON válido. */
+    static void dispatchEvent(String name, String detailJson) {
+        MainActivity activity = instance != null ? instance.get() : null;
+        if (activity == null || activity.webView == null) return;
+        String script = "window.dispatchEvent(new CustomEvent(" + JSONObject.quote(name) + ", { detail: " + detailJson + " }));";
+        activity.runOnUiThread(() -> {
+            if (activity.webView != null) activity.webView.evaluateJavascript(script, null);
+        });
+    }
+
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
