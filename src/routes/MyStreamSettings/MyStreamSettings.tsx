@@ -6,6 +6,10 @@ import Button from 'stremio/components/Button';
 import MainNavBars from 'stremio/components/MainNavBars';
 import { getAudioPreference, setAudioPreference, clearTitleChoices, getMaxQuality, setMaxQuality } from 'stremio/services/AutoSource';
 import { clearBadges } from 'stremio/services/AudioBadges/audioBadges';
+import PcBoost from './PcBoost';
+import { bridge as updateBridge, readStatus as readUpdate, describe as describeUpdate } from 'stremio/services/AppUpdate';
+import GoogleAccount from './GoogleAccount';
+import { listProfiles, initialOf } from 'stremio/services/Profiles';
 import styles from './MyStreamSettings.less';
 
 type Option<T> = { value: T, label: string };
@@ -23,7 +27,12 @@ const TEXT = {
     recalcBadges: 'Recalcular selos dub/leg',
     forgotAudio: 'Escolhas de áudio por série apagadas.',
     recalculated: 'Selos dub/leg apagados. Eles voltam aos poucos.',
+    profilesTitle: 'Perfil',
+    profilesHint: (name: string, count: number) => `Assistindo como ${name}. ${count > 1 ? `${count} perfis nesta conta.` : 'Crie perfis para cada pessoa da casa ter o próprio histórico.'}`,
+    switchProfile: 'Trocar perfil',
     aboutTitle: 'Sobre',
+    checkUpdate: 'Procurar atualização',
+    installUpdate: (version: string) => `Atualizar para ${version}`,
     about: (version: string, commit: string) => `MyStream ${version} (${commit}). Software livre (GPL-2.0), baseado no Stremio Web.`,
 };
 
@@ -70,8 +79,30 @@ const ChoiceRow = <T extends string>({ title, hint, options, value, onSelect, fi
 );
 
 // Ajustes do MyStream: só o que faz sentido na TV (sem conta, Trakt, addons ou atalhos).
+type UpdateStatus = { state: string, current: string, latest: string | null, progress: number, error?: string } | null;
+
+// Sobre: versão instalada, situação da atualização e o botão para procurar/instalar
+const useUpdate = () => {
+    const target = updateBridge();
+    const [status, setStatus] = useState<UpdateStatus>(() => readUpdate());
+    useEffect(() => {
+        if (target === null) return;
+        const timer = setInterval(() => setStatus(readUpdate()), 1000);
+        return () => clearInterval(timer);
+    }, [target]);
+    const check = useCallback(() => target?.updateCheck?.(true), [target]);
+    const install = useCallback(() => target?.updateInstall?.(), [target]);
+    return { available: target !== null, status, check, install };
+};
+
 const MyStreamSettings = () => {
     const firstRef = useRef<HTMLElement>(null);
+    const update = useUpdate();
+    // perfis só no app da TV (a troca depende da abertura do app)
+    const tvApp = typeof (window as unknown as { MyStreamTV?: object }).MyStreamTV === 'object';
+    const profiles = listProfiles();
+    const currentProfile = profiles.list.find((profile: { id: string }) => profile.id === profiles.active) ?? profiles.list[0];
+    const onSwitchProfile = useCallback(() => window.dispatchEvent(new Event('mystream-profiles')), []);
     const [audio, setAudio] = useState(() => getAudioPreference(null) as 'dub' | 'sub');
     const [quality, setQuality] = useState(() => getMaxQuality() as string);
     const [done, setDone] = useState<string | null>(null);
@@ -121,6 +152,23 @@ const MyStreamSettings = () => {
                     value={quality}
                     onSelect={onQuality}
                 />
+                {
+                    tvApp &&
+                    <section className={styles['row']}>
+                        <div className={classNames(styles['text'], styles['account'])}>
+                            <span className={styles['profile-avatar']} style={{ backgroundColor: currentProfile.color }}>{initialOf(currentProfile.name)}</span>
+                            <div className={styles['account-text']}>
+                                <h2 className={styles['row-title']}>{TEXT.profilesTitle}</h2>
+                                <p className={styles['hint']}>{TEXT.profilesHint(currentProfile.name, profiles.list.length)}</p>
+                            </div>
+                        </div>
+                        <div className={styles['choices']}>
+                            <Button className={styles['choice']} onClick={onSwitchProfile}>{TEXT.switchProfile}</Button>
+                        </div>
+                    </section>
+                }
+                <GoogleAccount />
+                <PcBoost />
                 <section className={styles['row']}>
                     <div className={styles['text']}>
                         <h2 className={styles['row-title']}>{TEXT.dataTitle}</h2>
@@ -135,7 +183,19 @@ const MyStreamSettings = () => {
                     <div className={styles['text']}>
                         <h2 className={styles['row-title']}>{TEXT.aboutTitle}</h2>
                         <p className={styles['hint']}>{TEXT.about(String(process.env.VERSION), String(process.env.COMMIT_HASH).slice(0, 7))}</p>
+                        {update.status !== null && describeUpdate(update.status) ? <p className={styles['hint']}>{describeUpdate(update.status)}</p> : null}
                     </div>
+                    {
+                        update.available &&
+                        <div className={styles['choices']}>
+                            {
+                                update.status !== null && update.status.latest && update.status.latest !== update.status.current && ['available', 'ready', 'error'].includes(update.status.state) ?
+                                    <Button className={classNames(styles['choice'], styles['on'])} onClick={update.install}>{TEXT.installUpdate(update.status.latest)}</Button>
+                                    :
+                                    <Button className={styles['choice']} disabled={update.status?.state === 'checking' || update.status?.state === 'downloading'} onClick={update.check}>{TEXT.checkUpdate}</Button>
+                            }
+                        </div>
+                    }
                 </section>
             </div>
         </MainNavBars>

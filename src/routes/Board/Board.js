@@ -16,6 +16,13 @@ const { default: useRowNavigation } = require('stremio/common/useRowNavigation')
 const styles = require('./styles');
 const { default: StreamingServerWarning } = require('./StreamingServerWarning');
 const { default: RemoteNotification } = require('stremio/components/RemoteNotification');
+const { useNewEpisodes, useBecauseYouWatched } = require('./useHomeRows');
+
+// MyStream: fileiras próprias do Início
+const HOME_TEXT = {
+    newEpisodes: 'Novos episódios',
+    becauseYouWatched: (name) => `Porque você assistiu ${name}`,
+};
 
 const THRESHOLD = 5;
 const SHOW_SERVER_WARNING = false;
@@ -28,6 +35,8 @@ const Board = () => {
     const [board, loadBoardRows] = useBoard();
     const notifications = useNotifications();
     const profile = useProfile();
+    const newEpisodes = useNewEpisodes(notifications);
+    const becauseYouWatched = useBecauseYouWatched(continueWatchingPreview.items);
     const liveTvCatalog = React.useMemo(() => ({
         items: (Array.isArray(liveTvContinueWatching.items) ? liveTvContinueWatching.items : [])
             .map((item) => ({ ...item, posterShape: 'landscape' })),
@@ -37,6 +46,8 @@ const Board = () => {
     const boardCatalogsOffset =
         (spotlightVisible ? 1 : 0) +
         (continueWatchingPreview.items.length > 0 ? 1 : 0) +
+        (newEpisodes.items.length > 0 ? 1 : 0) +
+        becauseYouWatched.length +
         (liveTvCatalog.items.length > 0 ? 1 : 0);
     const showStreamingServerWarning = React.useMemo(() => {
         // MyStream: o servidor vem embutido no app da TV; sem ele o AutoSource usa HTTP/debrid.
@@ -108,6 +119,26 @@ const Board = () => {
                             :
                             null
                     }
+                    {
+                        newEpisodes.items.length > 0 ?
+                            <MetaRow
+                                className={classnames(styles['board-row'], styles['board-row-poster'], 'animation-fade-in')}
+                                title={HOME_TEXT.newEpisodes}
+                                catalog={newEpisodes}
+                                itemComponent={MetaItem}
+                            />
+                            :
+                            null
+                    }
+                    {becauseYouWatched.map(({ seed, items }) => (
+                        <MetaRow
+                            key={seed.id}
+                            className={classnames(styles['board-row'], styles['board-row-poster'], 'animation-fade-in')}
+                            title={HOME_TEXT.becauseYouWatched(seed.name)}
+                            catalog={{ items }}
+                            itemComponent={MetaItem}
+                        />
+                    ))}
                     {
                         liveTvCatalog.items.length > 0 ?
                             <MetaRow

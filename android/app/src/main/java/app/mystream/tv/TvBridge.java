@@ -22,6 +22,126 @@ public class TvBridge {
     }
 
     /**
+     * PC Boost (Ajustes): estado atual. JSON:
+     * { mode: auto|linked|manual, server, name, linkedName, online, checking, library, version,
+     *   found: [{ name, url, online }] }
+     */
+    @JavascriptInterface
+    public String boostStatus() {
+        return LocalBoost.get(context).statusJson();
+    }
+
+    /** Vincula um PC da lista. JSON: { name, url }. */
+    @JavascriptInterface
+    public void boostLink(String json) {
+        try {
+            org.json.JSONObject data = new org.json.JSONObject(json);
+            String name = data.optString("name", "");
+            String url = data.optString("url", "");
+            if (!name.isEmpty() && url.startsWith("http")) LocalBoost.get(context).link(name, url);
+        } catch (org.json.JSONException error) {
+            android.util.Log.e("MyStreamTV", "boostLink: JSON inválido", error);
+        }
+    }
+
+    /** Endereço digitado (rede sem mDNS), ex.: "192.168.0.10" ou "192.168.0.10:7000". */
+    @JavascriptInterface
+    public void setBoostServer(String url) {
+        LocalBoost.get(context).setManualServer(url);
+    }
+
+    /** Desvincula: volta a usar qualquer PC da rede automaticamente. */
+    @JavascriptInterface
+    public void boostUnlink() {
+        LocalBoost.get(context).unlink();
+    }
+
+    /** Procura PCs na rede de novo. */
+    @JavascriptInterface
+    public void boostRescan() {
+        LocalBoost.get(context).rescan();
+    }
+
+    /** Tela de Ajustes aberta: verifica a conexão com mais frequência. */
+    @JavascriptInterface
+    public void boostWatch() {
+        LocalBoost.get(context).watchClosely();
+    }
+
+    /** Add-ons instalados (JSON array de URLs de manifest): o PC também passa as fontes deles. */
+    @JavascriptInterface
+    public void boostUpstreams(String json) {
+        LocalBoost.get(context).setUpstreams(json);
+    }
+
+    /**
+     * Conta Google (Ajustes). JSON: { state: signedOut|pending|signedIn|error|unconfigured,
+     *   email, name, picture, lastSyncAt, userCode?, verificationUrl?, expiresAt?, qr?: ["0101…"], error? }
+     */
+    @JavascriptInterface
+    public String googleStatus() {
+        return GoogleAccount.get(context).statusJson();
+    }
+
+    /** Gera o código + QR code para entrar pelo celular. */
+    @JavascriptInterface
+    public void googleLogin() {
+        GoogleAccount.get(context).startLogin();
+    }
+
+    @JavascriptInterface
+    public void googleCancel() {
+        GoogleAccount.get(context).cancelLogin();
+    }
+
+    /** Sai da conta (revoga o acesso no Google). Os dados desta TV continuam aqui. */
+    @JavascriptInterface
+    public void googleLogout() {
+        GoogleAccount.get(context).logout();
+    }
+
+    /**
+     * Baixa o arquivo de sincronização do Drive (pasta oculta do app). Resposta pelo evento
+     * "mystream-google": { id, ok, data | error }.
+     */
+    @JavascriptInterface
+    public void googlePull(String requestId) {
+        GoogleAccount account = GoogleAccount.get(context);
+        account.runAsync(requestId, account::download);
+    }
+
+    /** Envia o arquivo de sincronização. Resposta pelo evento "mystream-google": { id, ok }. */
+    @JavascriptInterface
+    public void googlePush(String requestId, String json) {
+        GoogleAccount account = GoogleAccount.get(context);
+        account.runAsync(requestId, () -> {
+            account.upload(json);
+            return "";
+        });
+    }
+
+    /**
+     * Atualização automática. JSON: { state: idle|checking|upToDate|available|downloading|ready|error,
+     *   current, latest, notes, progress (0–100), lastCheckAt, error? }
+     */
+    @JavascriptInterface
+    public String updateStatus() {
+        return AppUpdater.get(context).statusJson();
+    }
+
+    /** Procura versão nova. force=false respeita o intervalo de 6 h. */
+    @JavascriptInterface
+    public void updateCheck(boolean force) {
+        AppUpdater.get(context).check(force);
+    }
+
+    /** Baixa o APK novo e abre o instalador do Android. */
+    @JavascriptInterface
+    public void updateInstall() {
+        AppUpdater.get(context).install();
+    }
+
+    /**
      * Abre o player nativo. JSON: { url, title, logo, startMs }.
      * Ao fechar, o app web recebe o evento "mystream-native-player" com { timeMs, durationMs, ended, error }.
      */

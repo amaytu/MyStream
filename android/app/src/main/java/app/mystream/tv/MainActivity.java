@@ -49,6 +49,8 @@ public class MainActivity extends Activity {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
 
         startService(new Intent(this, StreamingServerService.class));
+        // PC Boost: acha o servidor do PC na rede e expõe o add-on dele em 127.0.0.1:11471
+        LocalBoost.get(this).start();
 
         final WebViewAssetLoader assetLoader = new WebViewAssetLoader.Builder()
                 .addPathHandler("/assets/", new WebViewAssetLoader.AssetsPathHandler(this))
@@ -191,6 +193,16 @@ public class MainActivity extends Activity {
         activity.webView.evaluateJavascript("window.dispatchEvent(new CustomEvent('mystream-native-player', { detail: " + detail + " }));", null);
     }
 
+    /** Evento para a página vindo de outra thread (ex.: conta Google). detailJson já é JSON válido. */
+    static void dispatchEvent(String name, String detailJson) {
+        MainActivity activity = instance != null ? instance.get() : null;
+        if (activity == null || activity.webView == null) return;
+        String script = "window.dispatchEvent(new CustomEvent(" + JSONObject.quote(name) + ", { detail: " + detailJson + " }));";
+        activity.runOnUiThread(() -> {
+            if (activity.webView != null) activity.webView.evaluateJavascript(script, null);
+        });
+    }
+
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
@@ -237,12 +249,15 @@ public class MainActivity extends Activity {
         super.onResume();
         webView.onResume();
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT) enterFullscreen();
+        // atualização automática: no máximo uma consulta ao GitHub a cada 6 h
+        AppUpdater.get(this).check(false);
     }
 
     @Override
     protected void onDestroy() {
         webView.destroy();
         stopService(new Intent(this, StreamingServerService.class));
+        LocalBoost.get(this).stop();
         super.onDestroy();
     }
 }

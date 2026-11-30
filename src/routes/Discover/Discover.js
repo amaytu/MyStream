@@ -25,6 +25,7 @@ const { default: Guide } = require('./Guide');
 const { default: DaySelector } = require('./Guide/DaySelector');
 const { default: ProgramPreview } = require('./Guide/ProgramPreview');
 const { default: useLiveTvGuide } = require('./useLiveTvGuide');
+const { default: TopTen } = require('./TopTen');
 const styles = require('./styles');
 
 const SCROLL_TO_BOTTOM_THRESHOLD = 400;
@@ -277,6 +278,14 @@ const Discover = () => {
 
         return (
             <div ref={metasContainerRef} className={classnames(styles['meta-items-container'], 'animation-fade-in')} onScroll={onScroll} onFocusCapture={metaItemsOnFocusCapture}>
+                {/* MyStream: Top 10 da categoria/tema (mais gente semeando agora) antes da grade */}
+                <TopTen
+                    items={discover.catalog.content.content}
+                    transportUrl={transportUrl}
+                    type={type}
+                    catalogId={catalogId}
+                    genre={catalogQueryParams.get('genre')}
+                />
                 {discover.catalog.content.content.map((metaItem, index) => (
                     <MetaItem
                         key={index}

@@ -1,0 +1,58 @@
+{
+    "$comment": "Copie para config.json (o servidor cria sozinho na 1ª execução). Caminhos com ~ usam a sua pasta de usuário.",
+    "port": 7000,
+    "name": "MyStream PC",
+    "allowPublicNetwork": false,
+    "library": {
+        "$comment": "Pastas com filmes/séries. audio: 'dub' (dublado), 'sub' (áudio original), 'dual' ou 'auto' (lê do nome do arquivo). anime: true identifica pelo catálogo Anime Kitsu. Legendas .srt/.vtt com o mesmo nome do vídeo (ou numa subpasta Subs/Legendas) vão junto; sem idioma no nome, vale defaultSubtitleLang.",
+        "folders": [
+            {
+                "path": "~/Videos",
+                "audio": "auto"
+            },
+            {
+                "path": "~/Downloads",
+                "audio": "auto"
+            },
+            {
+                "path": "~/Videos/Animes",
+                "audio": "auto",
+                "anime": true
+            }
+        ],
+        "rescanMinutes": 10,
+        "resolveImdb": true,
+        "defaultSubtitleLang": "pob"
+    },
+    "torrent": {
+        "$comment": "Motor que baixa e semeia no PC os torrents que a TV pede (boost). maxActive: quantos ficam conectados/semeando ao mesmo tempo; os outros ficam pausados no disco.",
+        "enabled": true,
+        "downloadDir": "~/MyStream-Boost/torrents",
+        "maxCacheGB": 200,
+        "maxActive": 8,
+        "maxConnections": 120,
+        "port": 6881,
+        "downloadLimitMBps": 0,
+        "uploadLimitMBps": 0,
+        "headPercent": 3,
+        "tailPercent": 1,
+        "metadataTimeoutSec": 45
+    },
+    "boost": {
+        "$comment": "Pergunta aos add-ons de torrent e devolve as melhores fontes já passando pelo PC. Além desta lista, o PC usa os add-ons instalados na TV (a TV manda sozinha).",
+        "enabled": true,
+        "maxStreams": 6,
+        "upstreamTimeoutMs": 5000,
+        "upstreamAddons": [
+            "https://torrentio.strem.fun/manifest.json",
+            "https://94c8cb9f702d-brazuca-torrents.baby-beamup.club/manifest.json"
+        ]
+    },
+    "qbittorrent": {
+        "$comment": "Opcional (Ferramentas > Opções > Web UI). Completos entram como arquivo; em andamento também aparecem e tocam enquanto baixam (o PC liga o download sequencial).",
+        "enabled": false,
+        "url": "http://127.0.0.1:8080",
+        "username": "admin",
+        "password": ""
+    }
+}

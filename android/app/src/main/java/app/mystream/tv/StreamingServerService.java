@@ -66,15 +66,20 @@ public class StreamingServerService extends Service {
             // a página do app vem desta origem (WebViewAssetLoader)
             builder.environment().put("RIVULET_ALLOWED_ORIGINS", "https://appassets.androidplatform.net");
             builder.environment().put("RIVULET_LOG_LEVEL", "info");
-            // TV com ~1 GB livre e arquivos de vários GB: guarda os pedaços só na RAM (200 MB).
-            // No disco o download parava com "file already closed"/"short write".
-            // 128 MB: o processo pode usar ~2× isso; com 200 MB a TV (1,4 GB, ~300 MB livres)
-            // ficava sem memória e o sistema chegava a dizer que o aparelho não respondia
-            builder.environment().put("RIVULET_MEMORY_CACHE_SIZE", String.valueOf(128L * 1024 * 1024));
+            // Perfil do motor conforme a TV (RAM) e a rede (cabo × Wi-Fi). Detalhes e o porquê de
+            // cada número: docs/PC-BOOST.md, seção "Tuning do motor da TV".
+            EngineProfile profile = EngineProfile.detect(this);
+            Log.i(TAG, "Perfil do motor: " + profile);
+            // Pedaços só na RAM (buffer circular): a flash da TV é lenta, gasta com escrita e
+            // tem ~1 GB livre — no disco o download parava com "file already closed"/"short write".
+            builder.environment().put("RIVULET_MEMORY_CACHE_SIZE", String.valueOf(profile.cacheBytes));
             // teto suave de memória do servidor: o coletor do Go trabalha antes de estourar
-            builder.environment().put("RIVULET_MEM_LIMIT", String.valueOf(200L * 1024 * 1024));
-            // Mais peers por torrent (padrão 50): na rede cabeada a banda sobra; 60 sem pesar na RAM
-            builder.environment().put("RIVULET_PEERS_PER_TORRENT", "60");
+            builder.environment().put("RIVULET_MEM_LIMIT", String.valueOf(profile.memLimitBytes));
+            // conexões por torrent (meia-abertas = n/2): no Wi-Fi da TV, poucas e boas
+            builder.environment().put("RIVULET_PEERS_PER_TORRENT", String.valueOf(profile.peers));
+            if (profile.seedRatio > 0) builder.environment().put("RIVULET_MAX_SEED_RATIO", String.valueOf(profile.seedRatio));
+            // torrent sem metadados em 30 s dificilmente toca: libera as conexões para a reserva
+            builder.environment().put("RIVULET_CREATE_METADATA_TIMEOUT", "30");
             // mais trackers públicos (padrão 5): acha peers mais rápido no começo do torrent
             builder.environment().put("RIVULET_TRACKERS_MAX", "15");
             process = builder.start();
