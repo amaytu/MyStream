@@ -53,7 +53,9 @@ const selectStreams = async (groups, { audio, device, probe = DEFAULT_PROBE, fet
     ranked.sort((a, b) => b.score - a.score);
 
     if (probe && typeof fetchImpl === 'function') {
-        const candidates = ranked.slice(0, probe.candidates).filter((item) => item.kind === 'http');
+        // fontes do PC não são medidas: estão na LAN, e o 1º byte de um torrent via PC espera os
+        // metadados (a medição de 1,5 s jogaria a fonte mais rápida para o fim da fila)
+        const candidates = ranked.slice(0, probe.candidates).filter((item) => item.kind === 'http' && !item.local);
         const timings = await Promise.all(candidates.map((item) => probeHttp(item.stream.url, probe.timeoutMs, fetchImpl)));
         // Se nenhum respondeu, o problema é a medição (CORS, rede bloqueada), não as fontes:
         // penalizar todos jogaria os melhores para trás dos que nem foram medidos.

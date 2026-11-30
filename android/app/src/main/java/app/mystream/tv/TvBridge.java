@@ -21,6 +21,18 @@ public class TvBridge {
         this.context = activity.getApplicationContext();
     }
 
+    /** Estado do PC Boost: { server, online }. */
+    @JavascriptInterface
+    public String boostStatus() {
+        return LocalBoost.get(context).statusJson();
+    }
+
+    /** Endereço do PC digitado à mão (rede sem mDNS). Vazio volta para a descoberta automática. */
+    @JavascriptInterface
+    public void setBoostServer(String url) {
+        LocalBoost.get(context).setManualServer(url);
+    }
+
     /**
      * Abre o player nativo. JSON: { url, title, logo, startMs }.
      * Ao fechar, o app web recebe o evento "mystream-native-player" com { timeMs, durationMs, ended, error }.

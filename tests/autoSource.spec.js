@@ -301,3 +301,42 @@ describe('pickNextEpisode', () => {
         expect(fetchImpl.mock.calls.every(([url]) => url.startsWith('https://addon.test/'))).toBe(true);
     });
 });
+
+describe('MyStream PC Boost (servidor no computador)', () => {
+    const PC = { manifest: { id: 'community.mystream.boost', name: 'MyStream PC' } };
+    const { prewarmTorrent, resetPrewarm } = require('../src/services/AutoSource/prewarm');
+
+    test('arquivo local do PC vai para o topo, sem medir latência', async () => {
+        const fetchImpl = jest.fn(async () => ({ ok: true, status: 206 }));
+        const ranked = await selectStreams([
+            { addon: { manifest: { name: 'Debrid' } }, streams: [{ name: '[RD+] 1080p', title: 'Filme 1080p DUBLADO', url: 'https://debrid/x.mkv' }] },
+            { addon: PC, streams: [{ name: 'MyStream PC\n1080p', title: 'Filme.1080p.mkv\nDUBLADO PT-BR\n💾 2 GB 🖥️ Local [pc-file]', url: 'http://192.168.0.10:7000/library/a/Filme.mkv' }] },
+        ], { audio: 'dub', device: { ...TV_1080, nativePlayer: true }, fetchImpl });
+        expect(ranked[0].local).toBe('file');
+        expect(fetchImpl.mock.calls.some(([url]) => url.includes('192.168.0.10'))).toBe(false);
+    });
+
+    test('torrent via PC ganha do mesmo torrent na TV; sem seeds é descartado', () => {
+        const device = { ...TV_1080, nativePlayer: true };
+        const tv = parseStream({ title: 'Filme 1080p DUAL PT-BR\n👤 40', infoHash: 'h' });
+        const pc = parseStream({ name: 'MyStream PC ⚡', title: 'Filme 1080p DUAL PT-BR\n👤 40\n⚙️ Brazuca Torrents 🖥️ PC [pc-boost]', url: 'http://pc/boost/h/0' }, PC);
+        expect(pc.local).toBe('boost');
+        expect(scoreStream(pc, { audio: 'dub', device })).toBeGreaterThan(scoreStream(tv, { audio: 'dub', device }));
+        const dead = parseStream({ title: 'Filme 1080p DUAL PT-BR\n👤 0 [pc-boost]', url: 'http://pc/boost/h/0' }, PC);
+        expect(scoreStream(dead, { audio: 'dub', device })).toBe(-Infinity);
+    });
+
+    test('DUAL vindo do Brazuca pelo PC conta como dublado', () => {
+        const p = parseStream({ title: 'Filme 1080p DUAL\n👤 9\n⚙️ Brazuca Torrents 🖥️ PC [pc-boost]', url: 'http://pc/boost/h/0' }, PC);
+        expect(p.dubbed).toBe(true);
+    });
+
+    test('aquece o torrent no PC pedindo começo e fim do arquivo', () => {
+        resetPrewarm();
+        const fetchImpl = jest.fn(async () => ({ ok: true }));
+        const url = `http://192.168.0.10:7000/boost/${'a'.repeat(40)}/0?id=tt1`;
+        expect(prewarmTorrent({ url }, 'http://127.0.0.1:11470/', fetchImpl)).toBe(true);
+        expect(fetchImpl.mock.calls.map(([, init]) => init.headers.Range)).toEqual(['bytes=0-0', 'bytes=-1']);
+        expect(prewarmTorrent({ url }, 'http://127.0.0.1:11470/', fetchImpl)).toBe(false);
+    });
+});

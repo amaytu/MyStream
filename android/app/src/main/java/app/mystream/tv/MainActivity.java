@@ -49,6 +49,8 @@ public class MainActivity extends Activity {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
 
         startService(new Intent(this, StreamingServerService.class));
+        // PC Boost: acha o servidor do PC na rede e expõe o add-on dele em 127.0.0.1:11471
+        LocalBoost.get(this).start();
 
         final WebViewAssetLoader assetLoader = new WebViewAssetLoader.Builder()
                 .addPathHandler("/assets/", new WebViewAssetLoader.AssetsPathHandler(this))
@@ -243,6 +245,7 @@ public class MainActivity extends Activity {
     protected void onDestroy() {
         webView.destroy();
         stopService(new Intent(this, StreamingServerService.class));
+        LocalBoost.get(this).stop();
         super.onDestroy();
     }
 }

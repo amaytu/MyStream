@@ -10,13 +10,20 @@ const { useProfile } = require('stremio/common');
 const STORAGE_KEY = 'mystream.defaultAddons.attempted';
 const FETCH_TIMEOUT_MS = 8000;
 
+// App da TV: add-on do PC Boost. O endereço é fixo (proxy na própria TV, LocalBoost.java), que acha o
+// PC na rede sozinho e responde vazio na hora quando ele está desligado.
+const PC_BOOST = { name: 'MyStream PC', transportUrl: 'http://127.0.0.1:11471/manifest.json' };
+
 const readDefaults = () => {
+    let list = [];
     try {
-        const list = JSON.parse(process.env.MYSTREAM_DEFAULT_ADDONS || '[]');
-        return Array.isArray(list) ? list : [];
+        const parsed = JSON.parse(process.env.MYSTREAM_DEFAULT_ADDONS || '[]');
+        list = Array.isArray(parsed) ? parsed : [];
     } catch (_) {
-        return [];
+        list = [];
     }
+    const tvApp = typeof window !== 'undefined' && window.MyStreamTV !== undefined;
+    return tvApp ? [PC_BOOST, ...list] : list;
 };
 
 const readAttempted = () => {

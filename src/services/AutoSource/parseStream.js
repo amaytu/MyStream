@@ -19,6 +19,15 @@ const RESOLUTIONS = [
 // Addons de lançamentos brasileiros (neles, DUAL = português + áudio original).
 const BRAZILIAN_ADDONS = /brazuca|mico|dublad|fenix|iracema|cinetorrent|frost/i;
 
+// MyStream PC Boost (servidor no computador, pasta boost-server/). O add-on dele marca no título
+// se a fonte é um arquivo completo no disco do PC ou um torrent que o PC baixa e repassa.
+const PC_BOOST_ADDON = 'community.mystream.boost';
+const pcSource = (addonId, text) => {
+    if (/\[pc-file\]/.test(text)) return 'file';
+    if (/\[pc-boost\]/.test(text)) return 'boost';
+    return addonId === PC_BOOST_ADDON ? 'file' : null;
+};
+
 // Codec de áudio escrito no nome do lançamento. O player do navegador não toca AC3/E-AC3/DTS/TrueHD;
 // o player nativo da TV toca AC3/E-AC3/DTS (decodificador de hardware).
 const AUDIO_CODECS = [
@@ -57,7 +66,9 @@ const parseStream = (stream, addon = {}) => {
     // o core entrega o addon com o nome em manifest; os selos, com o nome direto
     const addonName = addon.name || (addon.manifest && addon.manifest.name) || '';
     const addonId = addon.id || (addon.manifest && addon.manifest.id) || null;
-    const brazilianAddon = BRAZILIAN_ADDONS.test(addonName);
+    const local = pcSource(addonId, text);
+    // fonte do PC: o nome do addon de origem vem no texto ("⚙️ Brazuca Torrents")
+    const brazilianAddon = BRAZILIAN_ADDONS.test(addonName) || (local === 'boost' && /⚙️\s*brazuca/.test(text));
     const dubbed = dubExplicit || (dual && (dubHint || brazilianAddon)) || (dubHint && !subbedPt);
 
     let kind = 'other';
@@ -69,6 +80,8 @@ const parseStream = (stream, addon = {}) => {
         addonName: addonName || null,
         addonId,
         kind,
+        // 'file' (arquivo no PC) | 'boost' (torrent baixado pelo PC) | null
+        local,
         resolution,
         dubbed,
         dual,
