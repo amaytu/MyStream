@@ -24,7 +24,7 @@ import { QBittorrent } from './qbittorrent.js';
 import { getTvUpstreams, setTvUpstreams } from './upstream.js';
 import { advertise, isPrivateAddress, lanAddresses } from './network.js';
 
-const VERSION = JSON.parse(fs.readFileSync(path.join(APP_ROOT, 'package.json'), 'utf8')).version;
+const VERSION = process.env.MYSTREAM_BOOST_VERSION || JSON.parse(fs.readFileSync(path.join(APP_ROOT, 'package.json'), 'utf8')).version;
 
 /** URLs relativas do handler (vídeo e legendas) viram absolutas com o host que a TV usou. */
 const absolutize = (req, streams) => {
@@ -141,7 +141,7 @@ export const createApp = ({ config, library, engine, qbittorrent = null, dataDir
     return app;
 };
 
-const main = async () => {
+export const main = async () => {
     const config = loadConfig();
     const qbittorrent = new QBittorrent(config);
     const library = new Library(config, { qbittorrent });
@@ -177,7 +177,7 @@ const main = async () => {
     process.on('SIGTERM', shutdown);
 };
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (!process.env.MYSTREAM_BOOST_ROOT && process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
     main().catch((error) => {
         console.error(error);
         process.exit(1);

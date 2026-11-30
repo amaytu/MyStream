@@ -2,6 +2,7 @@ name: Release
 
 # Publica uma versão para download:
 #   - MyStream.apk                      (app da TV, com o motor de torrent embutido)
+#   - MyStream-Boost.exe                (servidor do PC num arquivo só — duplo clique e pronto)
 #   - MyStream-Boost-windows-x64.zip    (servidor do PC, com Node portátil — não precisa instalar nada)
 #   - MyStream-Boost-linux-x64.tar.gz   (idem, Linux)
 #   - MyStream-Boost-macos-arm64.tar.gz (idem, Mac com Apple Silicon)
@@ -38,7 +39,16 @@ jobs:
           node-version: 22
       - name: Instalar dependências (binários nativos do Windows)
         working-directory: boost-server
-        run: npm ci --omit=dev
+        run: npm ci
+      - name: Gerar MyStream-Boost.exe
+        working-directory: boost-server
+        run: npm run build:exe
+      - name: Testar o .exe (sobe e responde /health)
+        shell: pwsh
+        run: ./boost-server/scripts/exe/smoke-test.ps1 -Exe boost-server/dist/MyStream-Boost.exe
+      - name: Tirar dependências de desenvolvimento do pacote portátil
+        working-directory: boost-server
+        run: npm prune --omit=dev
       - name: Montar pacote portátil
         shell: pwsh
         run: |
@@ -53,7 +63,9 @@ jobs:
       - uses: actions/upload-artifact@v5
         with:
           name: boost-windows
-          path: dist/MyStream-Boost-windows-x64.zip
+          path: |
+            dist/MyStream-Boost-windows-x64.zip
+            boost-server/dist/MyStream-Boost.exe
 
   boost-unix:
     name: PC Boost (${{ matrix.target }})
@@ -172,6 +184,7 @@ jobs:
         with:
           files: |
             out/MyStream.apk
+            out/MyStream-Boost.exe
             out/MyStream-Boost-windows-x64.zip
             out/MyStream-Boost-linux-x64.tar.gz
             out/MyStream-Boost-macos-arm64.tar.gz

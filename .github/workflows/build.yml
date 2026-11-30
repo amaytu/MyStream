@@ -47,3 +47,27 @@ jobs:
         run: |
           npm ci
           npm test
+
+  boost-exe:
+    name: PC Boost .exe (Windows)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Setup node
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - name: Install
+        working-directory: boost-server
+        run: npm ci
+      - name: Build MyStream-Boost.exe
+        working-directory: boost-server
+        run: npm run build:exe
+      - name: Smoke test
+        shell: pwsh
+        run: ./boost-server/scripts/exe/smoke-test.ps1 -Exe boost-server/dist/MyStream-Boost.exe
+      - uses: actions/upload-artifact@v5
+        with:
+          name: MyStream-Boost-exe
+          path: boost-server/dist/MyStream-Boost.exe
