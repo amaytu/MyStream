@@ -16,6 +16,7 @@ App de filmes, séries e animes para **Android TV**, pensado para o controle rem
 - **Troca de fonte sozinho** quando uma falha.
 - **Navegação de controle remoto**: card a card, fileiras infinitas no Início, teclado de busca próprio.
 - **Continuar assistindo** e **Assistir mais tarde**.
+- **Top 10 mais assistidos agora** em Filmes, Séries, Animes e em cada Tema: os títulos com mais gente semeando o lançamento mais recente. Veja [docs/TOP-10.md](docs/TOP-10.md).
 - **Login com Google por QR code**: ao abrir, a TV mostra um QR code (com filmes e séries passando ao lado); você entra pelo celular e o histórico (Continuar assistindo, progresso, vistos, Assistir mais tarde) fica salvo no seu Google Drive e aparece em qualquer TV com o app. Veja [docs/CONTA-GOOGLE.md](docs/CONTA-GOOGLE.md).
 - **PC Boost (opcional)**: com o servidor do MyStream rodando no computador da mesma rede, a TV toca seus arquivos do PC e recebe os torrents já baixados pelo PC, por HTTP — começa mais rápido e não trava. PC desligado? A TV segue sozinha, sem esperar. Veja [docs/PC-BOOST.md](docs/PC-BOOST.md).
 
