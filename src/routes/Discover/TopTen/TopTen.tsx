@@ -4,7 +4,6 @@
 // com mais gente semeando agora (src/services/TopTen). Números grandes ao lado da capa.
 
 import React, { useEffect, useMemo, useState } from 'react';
-import classNames from 'classnames';
 import Button from 'stremio/components/Button';
 import { useProfile } from 'stremio/common';
 import getMetaDetailsHref from 'stremio/common/getMetaDetailsHref';
@@ -31,10 +30,7 @@ type Props = {
 
 const TEXT = {
     badge: 'TOP 10',
-    loading: 'Calculando quem está mais em alta agora…',
 };
-
-const PLACEHOLDERS = Array.from({ length: 10 }, (_, index) => index);
 
 const TopTen = ({ items, transportUrl, type, catalogId, genre }: Props) => {
     const profile = useProfile();
@@ -62,9 +58,8 @@ const TopTen = ({ items, transportUrl, type, catalogId, genre }: Props) => {
         .map((id) => items.find((item) => item.id === id))
         .filter((item): item is Item => item !== undefined), [ids, items]);
 
-    if (!supported) return null;
-    // calculado e sem seeds suficientes (ou sem add-ons de torrent): a fileira não aparece
-    if (ids !== null && top.length === 0) return null;
+    // só aparece pronta: enquanto calcula (1ª visita) ou sem seeds suficientes, não ocupa espaço
+    if (!supported || ids === null || top.length === 0) return null;
 
     const title = topTenTitle({ type, catalogId, genre });
 
@@ -73,33 +68,20 @@ const TopTen = ({ items, transportUrl, type, catalogId, genre }: Props) => {
             <h2 className={styles['heading']}>
                 <span className={styles['badge']}>{TEXT.badge}</span>
                 {title}
-                {ids === null ? <span className={styles['loading']}>{TEXT.loading}</span> : null}
             </h2>
-            {
-                ids === null ?
-                    <div className={styles['row']} aria-busy={'true'}>
-                        {PLACEHOLDERS.map((index) => (
-                            <div key={index} className={classNames(styles['card'], styles['placeholder'])}>
-                                <span className={styles['rank']}>{index + 1}</span>
-                                <div className={styles['poster']} />
-                            </div>
-                        ))}
-                    </div>
-                    :
-                    <div className={styles['row']}>
-                        {top.map((item, index) => (
-                            <Button key={item.id} className={styles['card']} href={getMetaDetailsHref(item.deepLinks) ?? undefined} title={item.name}>
-                                <span className={styles['rank']}>{index + 1}</span>
-                                {
-                                    item.poster ?
-                                        <img className={styles['poster']} src={item.poster} alt={item.name} loading={'lazy'} decoding={'async'} />
-                                        :
-                                        <div className={styles['poster']}>{item.name}</div>
-                                }
-                            </Button>
-                        ))}
-                    </div>
-            }
+            <div className={styles['row']}>
+                {top.map((item, index) => (
+                    <Button key={item.id} className={styles['card']} href={getMetaDetailsHref(item.deepLinks) ?? undefined} title={item.name}>
+                        <span className={styles['rank']}>{index + 1}</span>
+                        {
+                            item.poster ?
+                                <img className={styles['poster']} src={item.poster} alt={item.name} loading={'lazy'} decoding={'async'} />
+                                :
+                                <div className={styles['poster']}>{item.name}</div>
+                        }
+                    </Button>
+                ))}
+            </div>
         </section>
     );
 };
