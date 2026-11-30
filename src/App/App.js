@@ -14,6 +14,7 @@ const DeepLinkHandler = require('./DeepLinkHandler');
 const DefaultAddonsInstaller = require('./DefaultAddonsInstaller');
 const PcBoostUpstreams = require('./PcBoostUpstreams');
 const { default: LoginGate } = require('./LoginGate');
+const { default: TvUpdatePrompt } = require('./TvUpdatePrompt');
 const DefaultLanguage = require('./DefaultLanguage');
 const { default: ShellOpenHandler } = require('./ShellOpenHandler');
 const { default: UpdaterBanner } = require('./UpdaterBanner');
@@ -202,6 +203,7 @@ const App = () => {
                                     <OfflineNotice />
                                     <LoginGate>
                                         <ProtectedRoutes />
+                                        <TvUpdatePrompt />
                                     </LoginGate>
                                 </DiscordProvider>
                             </FullscreenProvider>

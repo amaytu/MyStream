@@ -15,6 +15,6 @@ No topo de **Filmes**, **Séries**, **Animes**, de cada **Tema** (Ação, Terror
 
 - 2 consultas por vez, 6 s de limite cada, só com o controle parado (não disputa com a navegação).
 - Resultado guardado por **6 horas** por catálogo/tema: nas próximas visitas a fileira aparece na hora.
-- Enquanto calcula pela 1ª vez, a fileira **não aparece** (a tela abre normal, só com a grade); ela surge pronta quando a conta termina.
+- Na 1ª visita a uma categoria/tema a conta roda em segundo plano e a fileira **não aparece**; ela aparece pronta a partir da **próxima visita** (nunca surge no meio da navegação, empurrando a grade).
 
 Código: `src/services/TopTen/` (regras puras em `score.js`, testadas em `tests/topTen.spec.js`) e `src/routes/Discover/TopTen/` (fileira).

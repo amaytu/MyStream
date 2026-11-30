@@ -79,8 +79,10 @@ const sync = ({ applyLocal = false, timeoutMs = REQUEST_TIMEOUT_MS } = {}) => {
         const storage = window.localStorage;
         const local = buildSnapshot(storage);
         const remote = parseSnapshot(await request('googlePull', [], timeoutMs));
-        const { snapshot, toLocal, toRemote } = mergeSnapshots(local, remote);
-        const pulled = applyLocal ? applyToStorage(storage, snapshot, toLocal) : 0;
+        const { snapshot, toLocal, localChanged, toRemote } = mergeSnapshots(local, remote);
+        // perfis guardados e a lista de perfis podem ser gravados sempre; o perfil em uso só
+        // antes do core iniciar (ou seguido de recarregar)
+        const pulled = localChanged ? applyToStorage(storage, snapshot, toLocal, { includeActive: applyLocal }) : 0;
         let pushed = false;
         if (toRemote) {
             await request('googlePush', [JSON.stringify(snapshot)]);
