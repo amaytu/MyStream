@@ -15,6 +15,8 @@ name: Release
 #   ANDROID_KEYSTORE_PASSWORD     debug e NÃO atualiza por cima de um app já assinado com a sua)
 #   ANDROID_KEY_ALIAS
 #   ANDROID_KEY_PASSWORD
+#   GOOGLE_CLIENT_ID              cliente OAuth "TVs e dispositivos de entrada limitada" (Ajustes >
+#   GOOGLE_CLIENT_SECRET          Conta Google). Sem eles, o app sai sem login do Google. docs/CONTA-GOOGLE.md
 
 on:
   push:
@@ -144,6 +146,9 @@ jobs:
           fi
       - name: Gerar APK
         working-directory: android
+        env:
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
         run: |
           chmod +x gradlew
           ./gradlew assembleRelease --no-daemon

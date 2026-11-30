@@ -7,6 +7,7 @@ import MainNavBars from 'stremio/components/MainNavBars';
 import { getAudioPreference, setAudioPreference, clearTitleChoices, getMaxQuality, setMaxQuality } from 'stremio/services/AutoSource';
 import { clearBadges } from 'stremio/services/AudioBadges/audioBadges';
 import PcBoost from './PcBoost';
+import GoogleAccount from './GoogleAccount';
 import styles from './MyStreamSettings.less';
 
 type Option<T> = { value: T, label: string };
@@ -122,6 +123,7 @@ const MyStreamSettings = () => {
                     value={quality}
                     onSelect={onQuality}
                 />
+                <GoogleAccount />
                 <PcBoost />
                 <section className={styles['row']}>
                     <div className={styles['text']}>

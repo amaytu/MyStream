@@ -12,8 +12,22 @@ android {
         applicationId 'app.mystream.tv'
         minSdk 24
         targetSdk 34
-        versionCode 110
-        versionName '1.1.0'
+        versionCode 120
+        versionName '1.2.0'
+
+        // Conta Google (Ajustes > Conta Google): cliente OAuth do tipo "TVs and Limited Input
+        // devices". Vem de android/google.properties (fora do git) ou das variáveis de ambiente
+        // GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET (segredos do GitHub no Release).
+        def googleFile = rootProject.file('google.properties')
+        def google = new Properties()
+        if (googleFile.exists()) googleFile.withInputStream { google.load(it) }
+        def googleValue = { String key -> (google[key] ?: System.getenv(key) ?: '').toString() }
+        buildConfigField 'String', 'GOOGLE_CLIENT_ID', "\"${googleValue('GOOGLE_CLIENT_ID')}\""
+        buildConfigField 'String', 'GOOGLE_CLIENT_SECRET', "\"${googleValue('GOOGLE_CLIENT_SECRET')}\""
+    }
+
+    buildFeatures {
+        buildConfig true
     }
 
     // Chave de assinatura do release: android/keystore.properties (fora do git), com
@@ -60,6 +74,8 @@ dependencies {
     // Player nativo: decodifica AC3/E-AC3/DTS no hardware da TV (o WebView não toca esses áudios)
     implementation 'androidx.media3:media3-exoplayer:1.6.1'
     implementation 'androidx.media3:media3-ui:1.6.1'
+    // QR code da tela "Entrar com Google" (só o codificador, sem câmera)
+    implementation 'com.google.zxing:core:3.5.3'
 }
 
 // Copia o build web (pnpm build, pasta ../../build) para os assets do APK.

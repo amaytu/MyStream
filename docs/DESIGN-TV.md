@@ -36,7 +36,7 @@ Layout pensado em 1920×1080; escalar pela `font-size` da raiz para TVs que exp�
 5. **Tecla segurada:** acima de ~8 movimentos/s, desliga transições (classe `is-fast-nav`) e só atualiza o hero quando o usuário para (debounce de 250 ms).
 6. **Imagens:** pedir o tamanho certo (capa ≈ 300 px de largura, backdrop ≤ 1280 px), `loading="lazy"`, `decoding="async"`, cor sólida de placeholder, no máximo ~60 imagens decodificadas em memória.
 7. `will-change` apenas no item focado e no trilho que está se movendo; `contain: layout paint` em cada cartão e fileira.
-8. Nada de animação em loop ou autoplay de trailer na grade.
+8. Nada de animação em loop ou autoplay de trailer na grade. (Exceção: a tela de login da abertura, com colunas de pôsteres que só animam `transform` — ver `docs/CONTA-GOOGLE.md`.)
 
 ## Animações (os 20%)
 

@@ -13,6 +13,7 @@ const SearchParamsHandler = require('./SearchParamsHandler');
 const DeepLinkHandler = require('./DeepLinkHandler');
 const DefaultAddonsInstaller = require('./DefaultAddonsInstaller');
 const PcBoostUpstreams = require('./PcBoostUpstreams');
+const { default: LoginGate } = require('./LoginGate');
 const DefaultLanguage = require('./DefaultLanguage');
 const { default: ShellOpenHandler } = require('./ShellOpenHandler');
 const { default: UpdaterBanner } = require('./UpdaterBanner');
@@ -199,7 +200,9 @@ const App = () => {
                                     <ShellOpenHandler />
                                     <UpdaterBanner className={styles['updater-banner-container']} />
                                     <OfflineNotice />
-                                    <ProtectedRoutes />
+                                    <LoginGate>
+                                        <ProtectedRoutes />
+                                    </LoginGate>
                                 </DiscordProvider>
                             </FullscreenProvider>
                         </ShortcutsProvider>
