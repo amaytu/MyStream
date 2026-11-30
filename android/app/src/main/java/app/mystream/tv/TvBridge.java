@@ -21,16 +21,57 @@ public class TvBridge {
         this.context = activity.getApplicationContext();
     }
 
-    /** Estado do PC Boost: { server, online }. */
+    /**
+     * PC Boost (Ajustes): estado atual. JSON:
+     * { mode: auto|linked|manual, server, name, linkedName, online, checking, library, version,
+     *   found: [{ name, url, online }] }
+     */
     @JavascriptInterface
     public String boostStatus() {
         return LocalBoost.get(context).statusJson();
     }
 
-    /** Endereço do PC digitado à mão (rede sem mDNS). Vazio volta para a descoberta automática. */
+    /** Vincula um PC da lista. JSON: { name, url }. */
+    @JavascriptInterface
+    public void boostLink(String json) {
+        try {
+            org.json.JSONObject data = new org.json.JSONObject(json);
+            String name = data.optString("name", "");
+            String url = data.optString("url", "");
+            if (!name.isEmpty() && url.startsWith("http")) LocalBoost.get(context).link(name, url);
+        } catch (org.json.JSONException error) {
+            android.util.Log.e("MyStreamTV", "boostLink: JSON inválido", error);
+        }
+    }
+
+    /** Endereço digitado (rede sem mDNS), ex.: "192.168.0.10" ou "192.168.0.10:7000". */
     @JavascriptInterface
     public void setBoostServer(String url) {
         LocalBoost.get(context).setManualServer(url);
+    }
+
+    /** Desvincula: volta a usar qualquer PC da rede automaticamente. */
+    @JavascriptInterface
+    public void boostUnlink() {
+        LocalBoost.get(context).unlink();
+    }
+
+    /** Procura PCs na rede de novo. */
+    @JavascriptInterface
+    public void boostRescan() {
+        LocalBoost.get(context).rescan();
+    }
+
+    /** Tela de Ajustes aberta: verifica a conexão com mais frequência. */
+    @JavascriptInterface
+    public void boostWatch() {
+        LocalBoost.get(context).watchClosely();
+    }
+
+    /** Add-ons instalados (JSON array de URLs de manifest): o PC também passa as fontes deles. */
+    @JavascriptInterface
+    public void boostUpstreams(String json) {
+        LocalBoost.get(context).setUpstreams(json);
     }
 
     /**

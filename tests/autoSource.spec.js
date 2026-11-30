@@ -340,3 +340,44 @@ describe('MyStream PC Boost (servidor no computador)', () => {
         expect(prewarmTorrent({ url }, 'http://127.0.0.1:11470/', fetchImpl)).toBe(false);
     });
 });
+
+describe('PC Boost: Ajustes e add-ons enviados ao PC', () => {
+    const { statusLine, modeLine } = require('../src/routes/MyStreamSettings/pcBoostStatus');
+    const { streamAddonUrls } = require('../src/App/pcBoostAddons');
+    const base = { mode: 'auto', server: null, name: null, linkedName: null, online: false, checking: false, library: 0, version: '', found: [] };
+
+    test('sinal: fora da TV, conectado, procurando e desligado', () => {
+        expect(statusLine(null).tone).toBe('none');
+        const on = statusLine({ ...base, server: 'http://192.168.0.10:7000', name: 'MyStream PC (SALA)', online: true, library: 42 });
+        expect(on.tone).toBe('on');
+        expect(on.text).toContain('MyStream PC (SALA)');
+        expect(on.text).toContain('42 vídeos');
+        expect(statusLine({ ...base, checking: true }).tone).toBe('wait');
+        expect(statusLine({ ...base, server: 'http://192.168.0.10:7000', name: 'PC' }).tone).toBe('off');
+        expect(statusLine({ ...base }).tone).toBe('none');
+    });
+
+    test('modo: automático, vinculado e endereço fixo', () => {
+        expect(modeLine(base)).toMatch(/Automático/);
+        expect(modeLine({ ...base, mode: 'linked', linkedName: 'PC' })).toBe('Vinculado a PC.');
+        expect(modeLine({ ...base, mode: 'manual', server: 'http://10.0.0.2:7000' })).toBe('Endereço fixo: 10.0.0.2:7000.');
+    });
+
+    test('só add-ons de streams, sem o próprio PC Boost nem endereços locais', () => {
+        const urls = streamAddonUrls([
+            { transportUrl: 'https://torrentio.strem.fun/opts/manifest.json', manifest: { id: 'torrentio', resources: ['stream'] } },
+            { transportUrl: 'https://subs.example/manifest.json', manifest: { id: 'subs', resources: ['subtitles'] } },
+            { transportUrl: 'https://mico.example/manifest.json', manifest: { id: 'mico', resources: [{ name: 'stream', types: ['movie'] }] } },
+            { transportUrl: 'http://127.0.0.1:11471/manifest.json', manifest: { id: 'community.mystream.boost', resources: ['stream'] } },
+        ]);
+        expect(urls).toEqual(['https://torrentio.strem.fun/opts/manifest.json', 'https://mico.example/manifest.json']);
+    });
+
+    test('fonte via PC de qualquer add-on brasileiro conta DUAL como dublado', () => {
+        const PC = { manifest: { id: 'community.mystream.boost', name: 'MyStream PC' } };
+        const p = parseStream({ title: 'Filme 1080p DUAL\n👤 9\n⚙️ mico-leao-dublado 🖥️ PC [pc-boost]', url: 'http://pc/boost/h/0' }, PC);
+        expect(p.dubbed).toBe(true);
+        const other = parseStream({ title: 'Movie 1080p DUAL\n👤 9\n⚙️ torrentio 🖥️ PC [pc-boost]', url: 'http://pc/boost/h/0' }, PC);
+        expect(other.dubbed).toBe(false);
+    });
+});

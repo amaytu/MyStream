@@ -3,6 +3,8 @@ name: Release
 # Publica uma versão para download:
 #   - MyStream.apk                      (app da TV, com o motor de torrent embutido)
 #   - MyStream-Boost-windows-x64.zip    (servidor do PC, com Node portátil — não precisa instalar nada)
+#   - MyStream-Boost-linux-x64.tar.gz   (idem, Linux)
+#   - MyStream-Boost-macos-arm64.tar.gz (idem, Mac com Apple Silicon)
 #
 # Dispare criando uma tag "v1.1.0" (git tag v1.1.0 && git push origin v1.1.0) ou pelo botão
 # "Run workflow" na aba Actions.
@@ -50,6 +52,40 @@ jobs:
         with:
           name: boost-windows
           path: dist/MyStream-Boost-windows-x64.zip
+
+  boost-unix:
+    name: PC Boost (${{ matrix.target }})
+    strategy:
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: linux-x64
+          - os: macos-latest
+            target: macos-arm64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Instalar dependências (binários nativos da plataforma)
+        working-directory: boost-server
+        run: npm ci --omit=dev
+      - name: Montar pacote portátil
+        run: |
+          out=dist/MyStream-Boost
+          mkdir -p "$out/app"
+          cp -R boost-server/src boost-server/node_modules boost-server/examples boost-server/package.json \
+            boost-server/config.example.json boost-server/README.md "$out/app/"
+          cp boost-server/scripts/mystream-boost.sh boost-server/scripts/instalar-linux.sh boost-server/scripts/instalar-macos.sh "$out/"
+          cp "$(command -v node)" "$out/node"
+          cp LICENSE.md "$out/"
+          chmod +x "$out"/*.sh "$out/node"
+          tar -C dist -czf "dist/MyStream-Boost-${{ matrix.target }}.tar.gz" MyStream-Boost
+      - uses: actions/upload-artifact@v5
+        with:
+          name: boost-${{ matrix.target }}
+          path: dist/MyStream-Boost-${{ matrix.target }}.tar.gz
 
   tv-apk:
     name: App da TV (APK)
@@ -119,7 +155,7 @@ jobs:
 
   release:
     name: Publicar Release
-    needs: [boost-windows, tv-apk]
+    needs: [boost-windows, boost-unix, tv-apk]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
@@ -132,4 +168,6 @@ jobs:
           files: |
             out/MyStream.apk
             out/MyStream-Boost-windows-x64.zip
+            out/MyStream-Boost-linux-x64.tar.gz
+            out/MyStream-Boost-macos-arm64.tar.gz
           generate_release_notes: true

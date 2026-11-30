@@ -12,6 +12,7 @@ const ServicesToaster = require('./ServicesToaster');
 const SearchParamsHandler = require('./SearchParamsHandler');
 const DeepLinkHandler = require('./DeepLinkHandler');
 const DefaultAddonsInstaller = require('./DefaultAddonsInstaller');
+const PcBoostUpstreams = require('./PcBoostUpstreams');
 const DefaultLanguage = require('./DefaultLanguage');
 const { default: ShellOpenHandler } = require('./ShellOpenHandler');
 const { default: UpdaterBanner } = require('./UpdaterBanner');
@@ -193,6 +194,7 @@ const App = () => {
                                     <SearchParamsHandler />
                                     <DeepLinkHandler />
                                     <DefaultAddonsInstaller />
+                                    <PcBoostUpstreams />
                                     <DefaultLanguage />
                                     <ShellOpenHandler />
                                     <UpdaterBanner className={styles['updater-banner-container']} />

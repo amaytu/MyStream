@@ -55,11 +55,15 @@ O app da TV funciona sozinho (motor de torrent embutido). Quando o **MyStream PC
 | `src/rangeStream.js` | `Range: bytes=a-b`, `bytes=a-`, `bytes=-n` → 206 / 416, HEAD |
 | `src/upstream.js` | Busca torrents nos add-ons públicos e escolhe os melhores (dublado e original) |
 | `src/network.js` | Anúncio mDNS/Bonjour, filtro de IP privado |
-| `src/qbittorrent.js` | (opcional) torrents completos do qBittorrent entram na biblioteca |
+| `src/qbittorrent.js` | (opcional) qBittorrent: completos viram arquivo; em andamento tocam enquanto baixam (sequencial + espera da peça verificada) |
 
 Instalação e configuração: [`boost-server/README.md`](../boost-server/README.md).
 
 ## 3. Integração no app da TV
+
+![Ajustes → PC Boost](screenshots/pc-boost.png)
+
+Ponte nativa (`window.MyStreamTV`): `boostStatus()`, `boostLink({name,url})`, `setBoostServer(endereço)`, `boostUnlink()`, `boostRescan()`, `boostWatch()`, `boostUpstreams([urls])`.
 
 | Requisito | Como foi feito |
 |---|---|
@@ -68,6 +72,10 @@ Instalação e configuração: [`boost-server/README.md`](../boost-server/README
 | **Timeout curto / falha silenciosa** | Conexão com o PC: 1000 ms. Saúde a cada 20 s. Depois de uma falha, 10 s respondendo vazio sem nem tentar. Resposta vazia é `200 {"streams":[]}`: o core trata como "add-on sem fontes", sem erro na tela. |
 | **Priorização** | `parseStream` lê `[pc-file]`/`[pc-boost]` (campo `local`); `scoreStream` dá +200 a arquivo do PC e +70+seeds a torrent via PC; `selectStreams` não mede latência das fontes do PC (estão na LAN). |
 | **Pré-aquecimento** | `prewarm.js` pede o 1º e o último byte de `/boost/...` enquanto o usuário está na tela do título: o PC já busca peers, metadados, cabeçalho e índice. |
+| **Ajustes → PC Boost** | Sinal verde/amarelo/vermelho com o nome do PC e quantos vídeos ele tem. **Vincular PC** abre a lista dos PCs achados na rede (fixa um pelo nome: vale mesmo se o IP mudar), **Procurar de novo** e **Digitar endereço** (teclado numérico na tela; os números do controle também digitam). **Desvincular** volta ao automático. Com os Ajustes abertos, a TV verifica o PC a cada 5 s. |
+| **Anime (Kitsu)** | O proxy e o servidor aceitam IDs `kitsu:`; o PC busca no Torrentio com o mesmo ID e casa os arquivos das pastas marcadas `anime: true` pelo catálogo Anime Kitsu. |
+| **Add-ons da TV no PC** | `PcBoostUpstreams` manda para o PC (via ponte → `POST /upstreams`) os add-ons de streams instalados. O PC passa as fontes deles na frente, com a sua configuração. As URLs podem ter tokens: elas só trafegam na rede local, para o seu próprio PC. |
+| **Legendas do PC** | `.srt`/`.vtt` ao lado do vídeo vão em `stream.subtitles`; o player nativo já escolhe a PT-BR. |
 | **Fallback no meio do vídeo** | As fontes seguintes da lista vão como reserva para o player nativo (`playSession`), que troca sozinho se a do PC parar. |
 
 Exemplo independente (JS puro, testado) da agregação em paralelo com timeout curto para o PC: [`boost-server/examples/aggregateStreams.mjs`](../boost-server/examples/aggregateStreams.mjs).
@@ -100,6 +108,7 @@ O motor da TV é o [Rivulet Engine](https://github.com/rivulet-kodi/rivulet-engi
 - `maxConnections: 120`, `port: 6881` (libere no roteador/UPnP para receber peers), `dht`, `lsd`, `utp` ligados.
 - `headPercent: 3` (8–64 MB) e `tailPercent: 1` (2–16 MB) viram peças críticas.
 - `maxCacheGB: 200`: acima disso, os torrents usados há mais tempo saem do disco.
+- `maxActive: 8`: só os 8 usados mais recentemente ficam conectados e semeando; os outros ficam pausados no disco e voltam na hora em que a TV pede.
 
 **Rede de casa**
 - TV no cabo sempre que possível. No Wi-Fi, 5 GHz.

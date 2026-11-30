@@ -9,6 +9,34 @@ import { languageOf } from './names.js';
 const CACHE_MS = 10 * 60 * 1000;
 const cache = new Map();
 
+// Add-ons que a TV tem instalados (mandados pela TV em POST /upstreams). Com eles, o PC também
+// passa na frente as fontes do Mico-Leão, FenixFlix, CineTorrent… e usa a SUA configuração do
+// Torrentio (com filtros/idiomas) em vez da padrão.
+let fromTv = [];
+
+export const setTvUpstreams = (urls) => {
+    fromTv = [...new Set((Array.isArray(urls) ? urls : [])
+        .filter((url) => typeof url === 'string' && /^https?:\/\//.test(url) && url.endsWith('/manifest.json'))
+        .filter((url) => !/127\.0\.0\.1|localhost/.test(url)))].slice(0, 30);
+    cache.clear();
+    return fromTv;
+};
+
+export const getTvUpstreams = () => fromTv;
+
+/** Lista final: os da TV + os do config.json cujo servidor a TV não tem (sem duplicar o Torrentio). */
+export const upstreamList = (configured) => {
+    const hostOf = (url) => {
+        try {
+            return new URL(url).hostname;
+        } catch (_) {
+            return url;
+        }
+    };
+    const tvHosts = new Set(fromTv.map(hostOf));
+    return [...fromTv, ...configured.filter((url) => !tvHosts.has(hostOf(url)))];
+};
+
 export const seedersOf = (text) => {
     const match = /👤\s*(\d+)/.exec(text) || /\bseed(?:ers|s)?\s*[:=]?\s*(\d+)/i.exec(text);
     return match ? parseInt(match[1], 10) : null;
@@ -24,7 +52,9 @@ const fetchStreams = async (manifestUrl, type, id, timeoutMs) => {
         });
         if (!response.ok) return [];
         const body = await response.json();
-        const addonName = new URL(manifestUrl).hostname.includes('brazuca') ? 'Brazuca Torrents' : new URL(manifestUrl).hostname;
+        const host = new URL(manifestUrl).hostname;
+        // nome legível: o AutoSource da TV reconhece os add-ons brasileiros por ele
+        const addonName = /brazuca/i.test(host) ? 'Brazuca Torrents' : host.replace(/^[a-f0-9]{8,}-/, '').split('.')[0];
         return (body.streams || []).map((stream) => ({ ...stream, upstream: addonName }));
     } catch (_) {
         return [];
@@ -46,7 +76,8 @@ export const pickTorrents = (streams, maxPerBucket) => {
         const text = [stream.name, stream.title, stream.description].filter(Boolean).join('\n');
         const seeders = seedersOf(text);
         if (seeders === 0) continue; // morto: o PC também não vai conseguir
-        const language = languageOf(`${text} ${/brazuca/i.test(stream.upstream || '') ? 'dual' : ''}`);
+        const brazilian = /brazuca|mico|dublad|fenix|iracema|cinetorrent|frost/i.test(stream.upstream || '');
+        const language = languageOf(`${text} ${brazilian ? 'dual' : ''}`);
         buckets[language === 'dub' || language === 'dual' ? 'pt' : 'original'].push({ stream, seeders: seeders ?? 1, text });
     }
     const top = (list) => list.sort((a, b) => b.seeders - a.seeders).slice(0, maxPerBucket);
@@ -62,7 +93,7 @@ export const upstreamTorrents = async (config, type, id) => {
     const hit = cache.get(key);
     if (hit && Date.now() - hit.at < CACHE_MS) return hit.list;
     const { upstreamAddons, upstreamTimeoutMs, maxStreams } = config.boost;
-    const results = await Promise.all(upstreamAddons.map((url) => fetchStreams(url, type, id, upstreamTimeoutMs)));
+    const results = await Promise.all(upstreamList(upstreamAddons).map((url) => fetchStreams(url, type, id, upstreamTimeoutMs)));
     const list = pickTorrents(results.flat(), Math.max(1, Math.ceil(maxStreams / 2)));
     cache.set(key, { at: Date.now(), list });
     return list;

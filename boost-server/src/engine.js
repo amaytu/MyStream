@@ -71,29 +71,62 @@ export class Engine {
     }
 
     save() {
+        // tamanho já baixado de cada torrent (vale também para os pausados, fora do cliente)
+        for (const torrent of this.client.torrents) {
+            const saved = this.state.get(torrent.infoHash);
+            if (saved && torrent.ready) saved.bytes = torrent.downloaded;
+        }
         const list = [...this.state.entries()].map(([infoHash, item]) => ({ infoHash, ...item }));
         fs.writeFileSync(this.stateFile, JSON.stringify(list, null, 2));
     }
 
-    /** Volta a semear tudo que já foi baixado (sem baixar o resto dos torrents). */
+    /**
+     * Volta a semear os usados mais recentemente (até torrent.maxActive). Os outros ficam no
+     * disco, pausados: aparecem na TV e voltam ao cliente na hora em que forem pedidos.
+     */
     resume() {
-        for (const [infoHash] of this.state) {
-            this.ensure(infoHash).catch((error) => console.warn(`[engine] retomar ${infoHash}: ${error.message}`));
+        const recent = [...this.state.entries()]
+            .sort(([, a], [, b]) => (b.lastUsed || 0) - (a.lastUsed || 0))
+            .slice(0, this.maxActive);
+        for (const [infoHash] of recent) {
+            this.ensure(infoHash, { touch: false }).catch((error) => console.warn(`[engine] retomar ${infoHash}: ${error.message}`));
         }
+    }
+
+    get maxActive() {
+        return Math.max(1, this.config.torrent.maxActive || 8);
+    }
+
+    /** Mantém no máximo maxActive torrents no cliente (conexões, RAM e upload do PC). */
+    async trimActive(keep) {
+        const extra = this.client.torrents.length - this.maxActive;
+        if (extra <= 0) return;
+        const idle = this.client.torrents
+            .filter((torrent) => torrent.infoHash !== keep && !this.active.get(torrent.infoHash))
+            .sort((a, b) => (this.state.get(a.infoHash)?.lastUsed || 0) - (this.state.get(b.infoHash)?.lastUsed || 0))
+            .slice(0, extra);
+        for (const torrent of idle) {
+            const saved = this.state.get(torrent.infoHash);
+            if (saved && torrent.ready) saved.bytes = torrent.downloaded;
+            // sai do cliente mas os arquivos ficam no disco (destroyStore: false)
+            await this.client.remove(torrent.infoHash, { destroyStore: false });
+            console.log(`[engine] pausado (limite de ${this.maxActive} ativos): ${torrent.name || torrent.infoHash}`);
+        }
+        this.save();
     }
 
     /**
      * Garante o torrent no cliente com os metadados prontos.
      * @returns {Promise<import('webtorrent').Torrent>}
      */
-    async ensure(infoHash, { trackers = [], fileIdx = null, id = null } = {}) {
+    async ensure(infoHash, { trackers = [], fileIdx = null, id = null, touch = true } = {}) {
         infoHash = infoHash.toLowerCase();
         if (!/^[a-f0-9]{40}$/.test(infoHash)) throw new Error('infoHash inválido');
         const saved = this.state.get(infoHash) || { trackers: [], ids: [], addedAt: Date.now() };
         saved.trackers = [...new Set([...saved.trackers, ...trackers])].slice(0, 30);
         if (id && !saved.ids.includes(id)) saved.ids.push(id);
         if (Number.isInteger(fileIdx) && fileIdx >= 0) saved.fileIdx = fileIdx;
-        saved.lastUsed = Date.now();
+        if (touch || !saved.lastUsed) saved.lastUsed = Date.now();
         this.state.set(infoHash, saved);
 
         const existing = await this.client.get(infoHash);
@@ -115,7 +148,7 @@ export class Engine {
                 saved.name = torrent.name;
                 this.save();
                 if (Number.isInteger(saved.fileIdx)) this.focusFile(torrent, this.pickFile(torrent, saved.fileIdx));
-                this.cleanup().catch(() => null);
+                this.trimActive(infoHash).then(() => this.cleanup()).catch(() => null);
                 resolve(torrent);
             };
             if (torrent.ready) done();
@@ -167,28 +200,43 @@ export class Engine {
         return torrent ? torrent.progress : 0;
     }
 
-    /** Respeita maxCacheGB: remove os torrents usados há mais tempo (e que ninguém está vendo). */
+    /** Pasta/arquivo de um torrent no disco (só dentro de downloadDir). */
+    storagePath(name) {
+        if (!name) return null;
+        const root = path.resolve(this.config.torrent.downloadDir);
+        const target = path.resolve(root, name);
+        return target.startsWith(root + path.sep) ? target : null;
+    }
+
+    /** Respeita maxCacheGB: apaga do disco os torrents usados há mais tempo (e que ninguém está vendo). */
     async cleanup() {
         const limit = this.config.torrent.maxCacheGB * 1024 * MB;
         if (!(limit > 0)) return;
-        const torrents = this.client.torrents.filter((torrent) => torrent.ready);
-        let used = torrents.reduce((sum, torrent) => sum + torrent.downloaded, 0);
-        const oldest = torrents
-            .filter((torrent) => !this.active.get(torrent.infoHash))
-            .sort((a, b) => (this.state.get(a.infoHash)?.lastUsed || 0) - (this.state.get(b.infoHash)?.lastUsed || 0));
-        for (const torrent of oldest) {
+        const inClient = new Map(this.client.torrents.map((torrent) => [torrent.infoHash, torrent]));
+        const sizeOf = (hash) => (inClient.get(hash)?.ready ? inClient.get(hash).downloaded : this.state.get(hash)?.bytes || 0);
+        let used = [...this.state.keys()].reduce((sum, hash) => sum + sizeOf(hash), 0);
+        const oldest = [...this.state.entries()]
+            .filter(([hash]) => !this.active.get(hash))
+            .sort(([, a], [, b]) => (a.lastUsed || 0) - (b.lastUsed || 0));
+        for (const [hash, saved] of oldest) {
             if (used <= limit) break;
-            used -= torrent.downloaded;
-            this.state.delete(torrent.infoHash);
-            await this.client.remove(torrent.infoHash, { destroyStore: true });
-            console.log(`[engine] cache cheio: removido ${torrent.name}`);
+            used -= sizeOf(hash);
+            this.state.delete(hash);
+            if (inClient.has(hash)) {
+                await this.client.remove(hash, { destroyStore: true });
+            } else {
+                const target = this.storagePath(saved.name);
+                if (target) fs.rmSync(target, { recursive: true, force: true });
+            }
+            console.log(`[engine] cache cheio: removido ${saved.name || hash}`);
         }
         this.save();
     }
 
     stats() {
         return {
-            torrents: this.client.torrents.length,
+            torrents: this.state.size,
+            active: this.client.torrents.length,
             downloadMBps: +(this.client.downloadSpeed / MB).toFixed(2),
             uploadMBps: +(this.client.uploadSpeed / MB).toFixed(2),
             peers: this.client.torrents.reduce((sum, torrent) => sum + torrent.numPeers, 0),

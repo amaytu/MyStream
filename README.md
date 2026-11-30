@@ -52,7 +52,7 @@ powershell -ExecutionPolicy Bypass -File scripts\install-tv.ps1   # Windows
 bash scripts/install-tv.sh                                          # macOS / Linux
 ```
 
-**PC Boost (opcional):** baixe `MyStream-Boost-windows-x64.zip` da mesma Release, extraia e rode `instalar-windows.ps1` (botão direito → Executar com o PowerShell). A TV acha o PC sozinha. Linux/macOS: `cd boost-server && npm install && npm start`. Detalhes em [boost-server/README.md](boost-server/README.md).
+**PC Boost (opcional):** baixe `MyStream-Boost-windows-x64.zip` da mesma Release, extraia e rode `instalar-windows.ps1` (botão direito → Executar com o PowerShell). A TV acha o PC sozinha. Linux/macOS: baixe o `.tar.gz` da sua plataforma e rode `instalar-linux.sh` ou `instalar-macos.sh`. Na TV, **Ajustes → PC Boost** mostra se o PC está conectado e tem o botão **Vincular PC**. Detalhes em [boost-server/README.md](boost-server/README.md).
 
 O passo a passo completo (ligar a depuração na TV, instalar pelo cabo ou pela rede, compilar do código) está em **[docs/INSTALAR-NA-TV.md](docs/INSTALAR-NA-TV.md)**. Ele foi escrito para que outra pessoa, ou outra IA, consiga seguir do zero.
 
