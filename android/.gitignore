@@ -12,3 +12,6 @@ app/src/main/jniLibs/
 keystore.properties
 *.jks
 *.keystore
+
+# cliente OAuth do Google (Conta Google nos Ajustes)
+google.properties

@@ -42,3 +42,8 @@ jobs:
         run: pnpm test
       - name: Lint
         run: pnpm lint
+      - name: Test PC Boost server
+        working-directory: boost-server
+        run: |
+          npm ci
+          npm test

@@ -25,6 +25,7 @@ Detalhes ──► [Dublado | Legendado] ──► Episódio / Assistir
 | Idioma | **Filtro.** Dublado exige DUBLADO/DUAL/NACIONAL (PT-BR/bandeira só contam se não for "legendado"). Legendado exige áudio original (DUAL serve). |
 | Compatibilidade | **Filtro.** HEVC/AV1 que a TV não decodifica, torrent sem streaming server, torrent com 0 seeds, `notWebReady` sem player nativo. |
 | Qualidade | 2160 = 100, 1080 = 80, 720 = 55, 480 = 25, desconhecida = 40. Acima do que a tela mostra vale a nota da tela − 10 (gasta banda à toa). |
+| PC Boost | Arquivo no PC (`[pc-file]`) +200 · torrent baixado pelo PC (`[pc-boost]`) +70 + seeds. Sem medição de latência (LAN). Veja [PC-BOOST.md](PC-BOOST.md). |
 | Velocidade | Debrid em cache +60, HTTP direto +40, torrent até +50 (log dos seeds). |
 | Latência medida | < 0,5 s +30 · < 1,5 s +15 · < 3 s 0 · lenta −30 · sem resposta −200. |
 | Penalidades | CAM/TS −300, HDR em tela SDR −20, arquivo > 20 GB −20. |

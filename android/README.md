@@ -51,6 +51,10 @@ go build -trimpath -ldflags '-s -w -checklinkname=0 -linkmode=external -extldfla
 
 Copie `libstremioserver.so` para `android/app/src/main/jniLibs/armeabi-v7a/`.
 
+## Conta Google
+
+`GoogleAccount` faz o login sem teclado (OAuth para TVs: QR code + código no celular) e guarda o histórico no Drive do usuário (pasta oculta do app). O ID do cliente vem de `android/google.properties` (fora do git) ou das variáveis `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET`. Passo a passo: [docs/CONTA-GOOGLE.md](../docs/CONTA-GOOGLE.md).
+
 ## Player nativo
 
 `PlayerActivity` (ExoPlayer/Media3) toca os vídeos: decodifica no hardware AC3/E-AC3/DTS e HEVC, que o WebView da TV não toca. Interface mínima: fundo preto com a logo enquanto carrega; OK mostra a barra de tempo e, de novo, pausa; ◀/▶ segurado anda 10 s → 20 s → 30 s → 45 s → 60 s → 90 s → 2 min por passo. Ao fechar, devolve o ponto onde parou para o app web salvar (Continuar assistindo).

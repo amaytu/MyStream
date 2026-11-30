@@ -14,8 +14,28 @@ const torrentFileUrl = (stream, serverUrl) => {
     return `${base}${stream.infoHash.toLowerCase()}/${fileIdx}`;
 };
 
+// Fonte do PC Boost (/boost/{infoHash}/{fileIdx}): pedir o 1º e o último byte faz o PC já
+// buscar peers, metadados, cabeçalho e índice do arquivo enquanto o usuário está na tela do título.
+const PC_BOOST_URL = /\/boost\/[a-f0-9]{40}\/-?\d+/i;
+
+const prewarmPcBoost = (stream, fetchImpl, now) => {
+    const key = stream.url;
+    if (warmed.has(key) && now - warmed.get(key) < WARM_FOR_MS) return false;
+    warmed.set(key, now);
+    Promise.all([
+        fetchImpl(stream.url, { headers: { Range: 'bytes=0-0' } }),
+        fetchImpl(stream.url, { headers: { Range: 'bytes=-1' } }),
+    ]).catch(() => {
+        warmed.delete(key); // PC saiu da rede: tenta de novo na próxima
+    });
+    return true;
+};
+
 /** @returns {boolean} true se começou a aquecer agora */
 const prewarmTorrent = (stream, serverUrl, fetchImpl = globalThis.fetch, now = Date.now()) => {
+    if (stream && typeof stream.url === 'string' && PC_BOOST_URL.test(stream.url) && typeof fetchImpl === 'function') {
+        return prewarmPcBoost(stream, fetchImpl, now);
+    }
     if (!stream || typeof stream.infoHash !== 'string' || stream.infoHash.length === 0) return false;
     if (typeof serverUrl !== 'string' || serverUrl.length === 0 || typeof fetchImpl !== 'function') return false;
     const key = `${stream.infoHash.toLowerCase()}:${stream.fileIdx ?? 0}`;

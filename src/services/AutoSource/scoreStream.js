@@ -25,13 +25,24 @@ const qualityPoints = (p, device) => {
     return RESOLUTION_POINTS[p.resolution] || UNKNOWN_RESOLUTION_POINTS;
 };
 
+// PC Boost na rede local: arquivo pronto no PC vai para o topo; torrent baixado pelo PC ganha do
+// mesmo torrent tocado pela TV (o PC tem banda, CPU e disco melhores), mas seeds ainda contam.
+const PC_FILE_POINTS = 200;
+const PC_BOOST_POINTS = 70;
+
+const torrentPoints = (seeders) => {
+    if (seeders === null) return 5;
+    return Math.min(50, 12 * Math.log2(seeders + 1));
+};
+
 const speedPoints = (p, device) => {
+    if (p.local === 'file') return PC_FILE_POINTS;
+    if (p.local === 'boost') return p.seeders === 0 ? -Infinity : PC_BOOST_POINTS + torrentPoints(p.seeders);
     if (p.kind === 'http') return p.cached ? 60 : 40;
     if (p.kind === 'torrent') {
         if (!device.torrents) return -Infinity;
         if (p.seeders === 0) return -Infinity;
-        if (p.seeders === null) return 5;
-        return Math.min(50, 12 * Math.log2(p.seeders + 1));
+        return torrentPoints(p.seeders);
     }
     return -Infinity; // YouTube/links externos: fora do fluxo automático
 };

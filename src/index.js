@@ -22,6 +22,8 @@ const { CoreProvider } = require('./core');
 const { FileDropProvider, PlatformProvider } = require('./common');
 const { WindowFocusedProvider } = require('./common/useRouteFocused');
 const { name: os } = require('./common/Platform/device');
+const GoogleSync = require('./services/GoogleSync');
+const Profiles = require('./services/Profiles');
 
 // MyStream: só PT-BR (e inglês para chaves que faltarem). Carregar os 52 idiomas do Stremio
 // eram ~4,5 MB de texto para a TV interpretar a cada abertura.
@@ -49,20 +51,27 @@ const appInfo = {
     notificationTemplates: ['prompt', 'spotlight-intro']
 };
 
-const root = ReactDOM.createRoot(document.getElementById('app'));
-root.render(
-    <React.StrictMode>
-        <PlatformProvider>
-            <CoreProvider appInfo={appInfo}>
-                <FileDropProvider>
-                    <HashRouter>
-                        <WindowFocusedProvider>
-                            <WebUpdateScreen />
-                            <App />
-                        </WindowFocusedProvider>
-                    </HashRouter>
-                </FileDropProvider>
-            </CoreProvider>
-        </PlatformProvider>
-    </React.StrictMode>
-);
+// MyStream: antes de o core iniciar (ele só lê a biblioteca na abertura):
+//   1. troca de perfil marcada em "Quem está assistindo?" (src/services/Profiles);
+//   2. com conta Google, o histórico da nuvem (espera no máximo 2,5 s; sem conta, abre na hora).
+Profiles.applyPendingSwitch();
+GoogleSync.beforeCoreInit().finally(() => {
+    const root = ReactDOM.createRoot(document.getElementById('app'));
+    root.render(
+        <React.StrictMode>
+            <PlatformProvider>
+                <CoreProvider appInfo={appInfo}>
+                    <FileDropProvider>
+                        <HashRouter>
+                            <WindowFocusedProvider>
+                                <WebUpdateScreen />
+                                <App />
+                            </WindowFocusedProvider>
+                        </HashRouter>
+                    </FileDropProvider>
+                </CoreProvider>
+            </PlatformProvider>
+        </React.StrictMode>
+    );
+    GoogleSync.start();
+});
