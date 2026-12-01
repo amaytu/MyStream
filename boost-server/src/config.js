@@ -7,7 +7,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-export const APP_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+// No .exe (scripts/build-exe.mjs) a pasta do programa é a do executável: config.json e data/ ficam ao lado dele.
+export const APP_ROOT = process.env.MYSTREAM_BOOST_ROOT ?
+    path.resolve(process.env.MYSTREAM_BOOST_ROOT) :
+    path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 const expandHome = (value) => (typeof value === 'string' && value.startsWith('~') ?
     path.join(os.homedir(), value.slice(1)) :
