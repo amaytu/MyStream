@@ -50,7 +50,7 @@ jobs:
           Copy-Item (Get-Command node).Source "$out/node.exe"
           Copy-Item LICENSE.md "$out/"
           Compress-Archive -Path "$out/*" -DestinationPath dist/MyStream-Boost-windows-x64.zip
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v7
         with:
           name: boost-windows
           path: dist/MyStream-Boost-windows-x64.zip
@@ -84,7 +84,7 @@ jobs:
           cp LICENSE.md "$out/"
           chmod +x "$out"/*.sh "$out/node"
           tar -C dist -czf "dist/MyStream-Boost-${{ matrix.target }}.tar.gz" MyStream-Boost
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v7
         with:
           name: boost-${{ matrix.target }}
           path: dist/MyStream-Boost-${{ matrix.target }}.tar.gz
@@ -153,7 +153,7 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleRelease --no-daemon
           cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/MyStream.apk"
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v7
         with:
           name: tv-apk
           path: MyStream.apk
