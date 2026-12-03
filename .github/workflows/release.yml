@@ -116,7 +116,7 @@ jobs:
       - uses: android-actions/setup-android@v3
       - name: Android SDK + NDK r27c
         run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018"
-      - uses: actions/setup-go@v6
+      - uses: actions/setup-go@v7
         with:
           go-version: stable
       - name: Compilar o motor de torrent (Rivulet Engine, MIT) para armeabi-v7a
