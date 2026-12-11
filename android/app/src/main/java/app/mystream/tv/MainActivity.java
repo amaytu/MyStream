@@ -34,6 +34,9 @@ import java.util.ArrayList;
 public class MainActivity extends Activity {
     // Origem https "de mentira" servida dos assets: o core (WASM) e o worker exigem contexto seguro.
     private static final String APP_URL = "https://appassets.androidplatform.net/assets/web/index.html";
+    // window.mystreamBack(): a página devolve true se tratou o Voltar do controle
+    private static final String BACK_HOOK =
+            "(function(){try{return !!(window.mystreamBack&&window.mystreamBack());}catch(e){return false;}})()";
     private static final int VOICE_REQUEST = 1;
     private static final int PLAYER_REQUEST = 2;
 
@@ -123,12 +126,16 @@ public class MainActivity extends Activity {
                 startVoiceSearch();
                 return true;
             case KeyEvent.KEYCODE_BACK:
+                // A página trata primeiro (ex.: subtelas de perfis, fora do histórico); senão
                 // Voltar sobe um nível no app; na raiz, sai.
-                if (webView.canGoBack()) {
-                    webView.goBack();
-                } else {
-                    finish();
-                }
+                webView.evaluateJavascript(BACK_HOOK, handled -> {
+                    if ("true".equals(handled)) return;
+                    if (webView.canGoBack()) {
+                        webView.goBack();
+                    } else {
+                        finish();
+                    }
+                });
                 return true;
             default:
                 return super.onKeyDown(keyCode, event);

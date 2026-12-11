@@ -74,7 +74,18 @@ type Mode =
 const PICK: Mode = { kind: 'pick' };
 const MANAGE: Mode = { kind: 'manage' };
 
-const capitalize = (text: string) => text.replace(/(^|\s)(\S)/g, (_, space: string, letter: string) => space + letter.toUpperCase());
+/** Tela de cima (Voltar do controle); null na escolha de perfis, onde o Voltar sai do app. */
+const parentOf = (mode: Mode): Mode | null => {
+    switch (mode.kind) {
+        case 'pick': return null;
+        case 'manage':
+        case 'add': return PICK;
+        case 'edit': return MANAGE;
+        default: return { kind: 'edit', draft: mode.draft };
+    }
+};
+
+const capitalize =(text: string) => text.replace(/(^|\s)(\S)/g, (_, space: string, letter: string) => space + letter.toUpperCase());
 
 /** Foto do perfil; sem foto (ou se a imagem falhar) mostra a inicial sobre a cor. */
 const Avatar = ({ name, color, avatar, big = false }: { name: string, color: string, avatar?: Photo | null, big?: boolean }) => {
@@ -144,6 +155,22 @@ const ProfilePicker = ({ profiles, opening, onChoose, onCreate, onUpdate, onDele
         target?.focus();
         setFocusedTitle('');
     }, [mode]);
+
+    // Voltar do controle: o Android pergunta à página antes de sair do app (MainActivity),
+    // então nas subtelas ele sobe um nível como o "Cancelar" em vez de fechar o MyStream
+    useEffect(() => {
+        const parent = opening === null ? parentOf(mode) : null;
+        if (parent === null) return;
+        const hooks = window as unknown as { mystreamBack?: () => boolean };
+        const back = () => {
+            setMode(parent);
+            return true;
+        };
+        hooks.mystreamBack = back;
+        return () => {
+            if (hooks.mystreamBack === back) delete hooks.mystreamBack;
+        };
+    }, [mode, opening]);
 
     const profileOf = (id: string) => profiles.list.find((profile) => profile.id === id);
     const colorOf = (id: string) => profileOf(id)?.color ?? '#7B61FF';

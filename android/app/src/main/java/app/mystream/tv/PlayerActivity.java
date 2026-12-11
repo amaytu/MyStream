@@ -577,7 +577,9 @@ public class PlayerActivity extends Activity {
             for (int i = 0; i < group.length; i++) {
                 androidx.media3.common.Format format = group.getTrackFormat(i);
                 formats.append(format.sampleMimeType).append(' ').append(format.codecs).append("; ");
-                if (group.isTrackSupported(i)) playable = true;
+                // "excede a capacidade" (ex.: nível HEVC acima do anunciado) ainda toca: o
+                // ExoPlayer seleciona essas faixas; só "sem decodificador" é tela preta
+                if (group.isTrackSupported(i, true)) playable = true;
             }
         }
         if (!hasVideo) return; // ainda lendo o arquivo
