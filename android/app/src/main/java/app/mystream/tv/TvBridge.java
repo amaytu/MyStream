@@ -309,6 +309,37 @@ public class TvBridge {
     }
 
     /**
+     * Vídeo que esta TV decodifica no hardware (o que o player nativo usa). A WebView responde
+     * canPlayType de outro jeito, então o AutoSource pergunta aqui.
+     * @return JSON { hevc, hevc10, av1, dolbyVision }
+     */
+    @JavascriptInterface
+    public String videoCodecs() {
+        boolean hevc = false, hevc10 = false, av1 = false, dolbyVision = false;
+        try {
+            for (android.media.MediaCodecInfo info : new android.media.MediaCodecList(android.media.MediaCodecList.ALL_CODECS).getCodecInfos()) {
+                if (info.isEncoder()) continue;
+                for (String type : info.getSupportedTypes()) {
+                    if (type.equalsIgnoreCase("video/hevc")) {
+                        hevc = true;
+                        for (android.media.MediaCodecInfo.CodecProfileLevel level : info.getCapabilitiesForType(type).profileLevels) {
+                            if (level.profile == android.media.MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10
+                                || level.profile == android.media.MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10HDR10) hevc10 = true;
+                        }
+                    } else if (type.equalsIgnoreCase("video/av01")) {
+                        av1 = true;
+                    } else if (type.equalsIgnoreCase("video/dolby-vision")) {
+                        dolbyVision = true;
+                    }
+                }
+            }
+        } catch (RuntimeException error) {
+            android.util.Log.w("MyStreamTV", "videoCodecs", error);
+        }
+        return "{\"hevc\":" + hevc + ",\"hevc10\":" + hevc10 + ",\"av1\":" + av1 + ",\"dolbyVision\":" + dolbyVision + "}";
+    }
+
+    /**
      * Altura (linhas) do painel físico. A interface pode rodar em 720p num painel 1080p/4K,
      * então tenta: propriedade do fabricante → modos do display → mínimo de 1080 em TVs.
      */

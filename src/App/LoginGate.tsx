@@ -15,7 +15,7 @@ import type { LoginStatus } from 'stremio/routes/Login/LoginScreen';
 import ProfilePicker from 'stremio/routes/Profiles';
 import { afterSignIn } from 'stremio/services/GoogleSync';
 import {
-    listProfiles, ensureProfiles, createProfile, deleteProfile, requestSwitch, chosenThisLaunch, markChosen,
+    listProfiles, ensureProfiles, createProfile, updateProfile, deleteProfile, requestSwitch, chosenThisLaunch, markChosen,
 } from 'stremio/services/Profiles';
 import { decide } from './loginGateRules';
 
@@ -131,18 +131,22 @@ const LoginGate = ({ children }: Props) => {
             setStage('app');
         }
     }, []);
-    const create = useCallback((name: string) => {
-        const id = createProfile(name);
+    const create = useCallback((name: string, avatar: { url: string, title: string } | null) => {
+        const id = createProfile(name, undefined, { avatar });
         setProfiles(listProfiles());
         if (id !== null) choose(id);
     }, [choose]);
+    const update = useCallback((id: string, changes: { name?: string, avatar?: { url: string, title: string } | null }) => {
+        updateProfile(id, changes);
+        setProfiles(listProfiles());
+    }, []);
     const remove = useCallback((id: string) => {
         deleteProfile(id);
         setProfiles(listProfiles());
     }, []);
 
     if (stage === 'login') return <LoginScreen status={status} welcome={welcome} onRetry={requestCode} />;
-    if (stage === 'profiles') return <ProfilePicker profiles={profiles} opening={opening} onChoose={choose} onCreate={create} onDelete={remove} />;
+    if (stage === 'profiles') return <ProfilePicker profiles={profiles} opening={opening} onChoose={choose} onCreate={create} onUpdate={update} onDelete={remove} />;
     return <>{children}</>;
 };
 

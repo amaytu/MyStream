@@ -381,3 +381,26 @@ describe('PC Boost: Ajustes e add-ons enviados ao PC', () => {
         expect(other.dubbed).toBe(false);
     });
 });
+
+describe('vídeo que a TV não decodifica (tela preta com áudio)', () => {
+    const NATIVE = { ...TV_1080, nativePlayer: true, hevc10: true, dolbyVision: false };
+    const dub = (title) => parseStream({ title, url: 'https://x/y.mkv' });
+
+    test('Dolby Vision só (perfil 5) numa TV sem DV fica de fora', () => {
+        expect(scoreStream(dub('Resident Evil 2026 1080p WEB-DL DV DUBLADO x265'), { audio: 'dub', device: NATIVE })).toBe(-Infinity);
+        expect(scoreStream(dub('Resident Evil 2026 1080p WEB-DL DV DUBLADO x265'), { audio: 'dub', device: { ...NATIVE, dolbyVision: true } })).not.toBe(-Infinity);
+    });
+
+    test('DV com HDR10 junto ainda toca, mas perde para o SDR', () => {
+        const hybrid = scoreStream(dub('Filme 1080p WEB-DL DV HDR10 DUBLADO x265'), { audio: 'dub', device: NATIVE });
+        const sdr = scoreStream(dub('Filme 1080p WEB-DL DUBLADO x265'), { audio: 'dub', device: NATIVE });
+        expect(hybrid).not.toBe(-Infinity);
+        expect(sdr).toBeGreaterThan(hybrid);
+    });
+
+    test('HEVC 10-bit num decodificador só 8-bit fica de fora', () => {
+        const device = { ...NATIVE, hevc10: false };
+        expect(scoreStream(dub('Filme 1080p 10bit DUBLADO x265'), { audio: 'dub', device })).toBe(-Infinity);
+        expect(scoreStream(dub('Filme 1080p DUBLADO x265'), { audio: 'dub', device })).not.toBe(-Infinity);
+    });
+});

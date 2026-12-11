@@ -42,20 +42,79 @@ const ensureProfiles = (name, storage = defaultStorage()) => {
 
 const newId = () => `p${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
-/** @returns {string|null} id do perfil novo (null se o nome for vazio ou já houver 5) */
-const createProfile = (name, storage = defaultStorage()) => {
-    // o teclado da TV digita em minúsculas: "ana maria" → "Ana Maria"
-    const clean = String(name || '').trim().slice(0, 20).replace(/(^|\s)(\S)/g, (_, space, letter) => space + letter.toUpperCase());
+// o teclado da TV digita em minúsculas: "ana maria" → "Ana Maria"
+const cleanName = (name) => String(name || '').trim().replace(/\s+/g, ' ').slice(0, 20).replace(/(^|\s)(\S)/g, (_, space, letter) => space + letter.toUpperCase());
+
+/**
+ * Foto do perfil: imagem de um filme/série (pôster do Cinemeta, recortado no quadrado) ou nada
+ * (a inicial sobre a cor do perfil). Só aceita https, para não guardar lixo vindo da nuvem.
+ * @returns {{ url: string, title: string }|null}
+ */
+const cleanAvatar = (avatar) => {
+    if (!avatar || typeof avatar !== 'object' || typeof avatar.url !== 'string' || !/^https:\/\//.test(avatar.url)) return null;
+    return { url: avatar.url.slice(0, 500), title: String(avatar.title || '').slice(0, 80) };
+};
+
+/** Uma foto sorteada da galeria (que não esteja em uso por outro perfil, se der). */
+const randomAvatar = (gallery, profiles = [], random = Math.random) => {
+    const options = (Array.isArray(gallery) ? gallery : []).map(cleanAvatar).filter(Boolean);
+    if (options.length === 0) return null;
+    const used = new Set(profiles.map((profile) => profile.avatar && profile.avatar.url));
+    const free = options.filter((option) => !used.has(option.url));
+    const pool = free.length > 0 ? free : options;
+    return pool[Math.floor(random() * pool.length) % pool.length];
+};
+
+/**
+ * @param {string} name
+ * @param {Storage|null} [storage]
+ * @param {{ avatar?: { url: string, title?: string }|null }} [options]
+ * @returns {string|null} id do perfil novo (null se o nome for vazio ou já houver 5)
+ */
+const createProfile = (name, storage = defaultStorage(), { avatar = null } = {}) => {
+    const clean = cleanName(name);
     if (!storage || clean.length === 0) return null;
     const state = readProfiles(storage);
     if (state.list.length >= MAX_PROFILES) return null;
     const used = new Set(state.list.map((profile) => profile.color));
     const color = COLORS.find((value) => !used.has(value)) || COLORS[state.list.length % COLORS.length];
     const id = newId();
-    state.list = [...state.list, { id, name: clean, color, createdAt: new Date().toISOString() }];
+    const now = new Date().toISOString();
+    const photo = cleanAvatar(avatar);
+    state.list = [...state.list, { id, name: clean, color, ...(photo ? { avatar: photo } : {}), createdAt: now, updatedAt: now }];
     writeProfiles(storage, state);
     writeSlot(storage, id, { library: {}, audio: { last: null, titles: {} } });
     return id;
+};
+
+/**
+ * Edita nome e/ou foto (avatar: null volta para a inicial). A edição chega às outras TVs: na
+ * sincronização, vale a versão do perfil com o updatedAt mais novo.
+ * @param {{ name?: string, avatar?: { url: string, title?: string }|null }} changes
+ * @returns {boolean} mudou algo
+ */
+const updateProfile = (id, changes = {}, storage = defaultStorage(), now = Date.now()) => {
+    if (!storage) return false;
+    const state = readProfiles(storage);
+    const index = state.list.findIndex((profile) => profile.id === id);
+    if (index < 0) return false;
+    const current = state.list[index];
+    const next = { ...current };
+    if (changes.name !== undefined) {
+        const clean = cleanName(changes.name);
+        if (clean.length === 0) return false;
+        next.name = clean;
+    }
+    if (changes.avatar !== undefined) {
+        const photo = cleanAvatar(changes.avatar);
+        if (photo) next.avatar = photo;
+        else delete next.avatar;
+    }
+    if (next.name === current.name && JSON.stringify(next.avatar) === JSON.stringify(current.avatar)) return false;
+    next.updatedAt = new Date(now).toISOString();
+    state.list = state.list.map((profile, position) => (position === index ? next : profile));
+    writeProfiles(storage, state);
+    return true;
 };
 
 /** Exclui um perfil que não está em uso (o histórico dele vai junto; a exclusão sincroniza). */
@@ -126,6 +185,6 @@ const initialOf = (name) => (String(name || '?').trim().charAt(0) || '?').toUppe
 
 module.exports = {
     MAX_PROFILES, COLORS,
-    listProfiles, ensureProfiles, createProfile, deleteProfile, requestSwitch, applyPendingSwitch,
+    listProfiles, ensureProfiles, createProfile, updateProfile, deleteProfile, cleanName, cleanAvatar, randomAvatar, requestSwitch, applyPendingSwitch,
     chosenThisLaunch, markChosen, initialOf,
 };

@@ -156,7 +156,14 @@ const MyStreamSettings = () => {
                     tvApp &&
                     <section className={styles['row']}>
                         <div className={classNames(styles['text'], styles['account'])}>
-                            <span className={styles['profile-avatar']} style={{ backgroundColor: currentProfile.color }}>{initialOf(currentProfile.name)}</span>
+                            <span className={styles['profile-avatar']} style={{ backgroundColor: currentProfile.color }}>
+                                {initialOf(currentProfile.name)}
+                                {
+                                    currentProfile.avatar?.url ?
+                                        <img className={styles['profile-photo']} src={currentProfile.avatar.url} alt={''} decoding={'async'} draggable={false} onError={(event) => (event.currentTarget.style.display = 'none')} />
+                                        : null
+                                }
+                            </span>
                             <div className={styles['account-text']}>
                                 <h2 className={styles['row-title']}>{TEXT.profilesTitle}</h2>
                                 <p className={styles['hint']}>{TEXT.profilesHint(currentProfile.name, profiles.list.length)}</p>
