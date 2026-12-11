@@ -3,15 +3,14 @@
 // "Quem está assistindo?" no estilo Netflix: escolher, criar, editar (nome e foto) e excluir
 // perfis, tudo com o controle remoto (teclado na tela, grade de fotos).
 //
-// Fotos: imagens dos filmes e séries em alta (mesma lista da tela de login, guardada por uma
-// semana), recortadas no quadrado. Perfil novo já ganha uma foto sorteada; "Sortear" troca.
+// Fotos: bonecos do DiceBear (./avatars). Perfil novo já ganha um sorteado; "Sortear" troca.
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import classNames from 'classnames';
 import Button from 'stremio/components/Button';
 import { LETTERS, applyKey } from 'stremio/routes/Search/TvKeyboard/keyboardText';
-import { cachedPosters, loadPosters } from 'stremio/routes/Login/posters';
 import { initialOf, MAX_PROFILES, randomAvatar } from 'stremio/services/Profiles';
+import { avatarGallery } from './avatars';
 import styles from './ProfilePicker.less';
 
 type Photo = { url: string, title: string };
@@ -50,7 +49,7 @@ const TEXT = {
     deleteProfile: 'Excluir perfil',
     activeHint: 'Este é o perfil em uso. Para excluí-lo, entre em outro perfil primeiro.',
     photoTitle: (name: string) => `Escolha uma foto para ${name}`,
-    photoHint: 'Imagens dos filmes e séries em alta.',
+    photoHint: 'Escolha um personagem.',
     shuffle: 'Sortear',
     noPhoto: 'Só a inicial',
     noGallery: 'Sem imagens agora (sem internet?). Use a inicial ou tente mais tarde.',
@@ -132,20 +131,9 @@ const NameKeyboard = ({ title, initial, confirmLabel, onConfirm, onCancel }: { t
 
 const ProfilePicker = ({ profiles, opening, onChoose, onCreate, onUpdate, onDelete }: Props) => {
     const [mode, setMode] = useState<Mode>(PICK);
-    const [gallery, setGallery] = useState<Photo[]>(() => toPhotos(cachedPosters()));
+    const [gallery] = useState<Photo[]>(avatarGallery);
     const [focusedTitle, setFocusedTitle] = useState('');
     const rootRef = useRef<HTMLDivElement>(null);
-
-    // galeria: o cache da tela de login abre na hora; se estiver velho, atualiza em segundo plano
-    useEffect(() => {
-        let alive = true;
-        loadPosters().then((items: unknown[]) => {
-            if (alive && items.length > 0) setGallery(toPhotos(items));
-        });
-        return () => {
-            alive = false;
-        };
-    }, []);
 
     // foco previsível a cada tela: perfil em uso / 1ª tecla / foto atual / botão principal
     useEffect(() => {
@@ -358,17 +346,5 @@ const ProfilePicker = ({ profiles, opening, onChoose, onCreate, onUpdate, onDele
         </div>
     );
 };
-
-/** Pôsteres da galeria → fotos de perfil (só https). */
-function toPhotos(items: unknown[]): Photo[] {
-    const out: Photo[] = [];
-    for (const item of Array.isArray(items) ? items : []) {
-        const poster = item as { poster?: unknown, name?: unknown };
-        if (typeof poster.poster === 'string' && /^https:\/\//.test(poster.poster) && !out.some((photo) => photo.url === poster.poster)) {
-            out.push({ url: poster.poster, title: typeof poster.name === 'string' ? poster.name : '' });
-        }
-    }
-    return out;
-}
 
 export default ProfilePicker;

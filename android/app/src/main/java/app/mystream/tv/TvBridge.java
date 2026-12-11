@@ -349,6 +349,8 @@ public class TvBridge {
         for (String prop : new String[] { "ro.boot.mi.panel_resolution", "vendor.mitv.mi.panel_resolution", "ro.vendor.panel.resolution" }) {
             height = Math.max(height, parseHeight(systemProperty(prop)));
         }
+        // o fabricante informou o painel: é a resolução real (num painel 720p um 1080p só gasta banda)
+        if (height > 0) return height;
         DisplayManager displays = (DisplayManager) context.getSystemService(Context.DISPLAY_SERVICE);
         Display display = displays != null ? displays.getDisplay(Display.DEFAULT_DISPLAY) : null;
         if (display != null) {

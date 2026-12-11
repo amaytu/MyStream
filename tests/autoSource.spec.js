@@ -428,3 +428,20 @@ describe('Mi TV 720p: lançamento russo 4K escolhido como dublado', () => {
         expect(scoreStream(torrentio('Filme 2026 2160p DUBLADO x265\n👤 50'), { audio: 'dub', device: tv4k })).toBeGreaterThan(uhd + 50);
     });
 });
+
+describe('Enxame pequeno: arquivo grande com poucos seeders perde pontos', () => {
+    const torrentio = (title) => parseStream({ name: 'Torrentio\n1080p', title, infoHash: 'b'.repeat(40) }, { name: 'Torrentio' });
+    const score = (title) => scoreStream(torrentio(title), { audio: 'dub', device: TV_1080 });
+
+    test('6 GB com 14 seeders perde para 2 GB com os mesmos seeders', () => {
+        const big = score('Clayface 2026 1080p WEB-DL DUAL PT-BR\n👤 14 💾 6.03 GB');
+        const small = score('Clayface 2026 1080p WEB-DL DUAL PT-BR\n👤 14 💾 2 GB');
+        expect(big).not.toBe(-Infinity);
+        expect(small - big).toBeGreaterThan(5);
+        expect(small - big).toBeLessThanOrEqual(20);
+    });
+
+    test('com 25+ seeders o tamanho não pesa', () => {
+        expect(score('Filme 2026 1080p DUBLADO\n👤 40 💾 8 GB')).toBe(score('Filme 2026 1080p DUBLADO\n👤 40 💾 2 GB'));
+    });
+});

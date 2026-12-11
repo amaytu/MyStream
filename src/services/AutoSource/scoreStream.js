@@ -38,6 +38,15 @@ const torrentPoints = (seeders) => {
     return Math.min(50, 12 * Math.log2(seeders + 1));
 };
 
+// Arquivo grande em enxame pequeno: cada GB a mais é mais tempo dependendo dos poucos seeders, e
+// é aí que o vídeo trava. Até -20 (6 GB com 14 seeders ≈ -10); com 25+ seeders não conta.
+const SMALL_SWARM = 25;
+const swarmPoints = (p) => {
+    if (p.seeders === null || p.sizeMb === null || p.seeders >= SMALL_SWARM) return 0;
+    const gb = p.sizeMb / 1024;
+    return -Math.min(20, gb * 4 * ((SMALL_SWARM - p.seeders) / SMALL_SWARM));
+};
+
 const speedPoints = (p, device) => {
     if (p.local === 'file') return PC_FILE_POINTS;
     if (p.local === 'boost') return p.seeders === 0 ? -Infinity : PC_BOOST_POINTS + torrentPoints(p.seeders);
@@ -45,7 +54,7 @@ const speedPoints = (p, device) => {
     if (p.kind === 'torrent') {
         if (!device.torrents) return -Infinity;
         if (p.seeders === 0) return -Infinity;
-        return torrentPoints(p.seeders);
+        return torrentPoints(p.seeders) + swarmPoints(p);
     }
     return -Infinity; // YouTube/links externos: fora do fluxo automático
 };
