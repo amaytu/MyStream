@@ -44,8 +44,9 @@ jobs:
         run: pnpm lint
       - name: Test PC Boost server
         working-directory: boost-server
+        # o binário pronto do node-datachannel vem do GitHub e às vezes falha: tenta de novo
         run: |
-          npm ci
+          npm ci || (sleep 15 && npm ci)
           npm test
 
   boost-exe:
