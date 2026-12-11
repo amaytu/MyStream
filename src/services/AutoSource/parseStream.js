@@ -59,7 +59,8 @@ const parseStream = (stream, addon = {}) => {
     const dual = /\b(dual|dual ?audio|multi ?audio|multi)\b/.test(text);
     const subbedPt = /(legendad|sub(s|title)?s? ?pt|pt-?br ?subs?)/.test(text);
     // "PT-BR"/bandeira sozinhos são ambíguos (podem ser da legenda): só contam como dublado se não for legendado
-    const dubExplicit = /(dublad|\bdub\b|nacional)/.test(text);
+    const dubExplicit = /(dublad|nacional)/.test(text);
+    // "Dub" em inglês não diz o idioma: lançamentos russos marcam "Dub" na dublagem russa
     const dubHint = /(pt-?br|portugues|🇧🇷|\bptbr\b)/.test(text);
     // "DUAL" sozinho não diz quais idiomas (há DUAL russo/inglês, por exemplo): só conta como
     // dublado com indício de português ou vindo de um addon brasileiro.
@@ -70,7 +71,8 @@ const parseStream = (stream, addon = {}) => {
     // fonte do PC: o nome do addon de origem vem no texto ("⚙️ Brazuca Torrents")
     const upstream = local === 'boost' ? (/⚙️\s*([^\n🖥]+)/u.exec(text) || [])[1] || '' : '';
     const brazilianAddon = BRAZILIAN_ADDONS.test(addonName) || BRAZILIAN_ADDONS.test(upstream);
-    const dubbed = dubExplicit || (dual && (dubHint || brazilianAddon)) || (dubHint && !subbedPt);
+    const dubWord = /\bdub\b/.test(text) && (dubHint || brazilianAddon);
+    const dubbed = dubExplicit || dubWord || (dual && (dubHint || brazilianAddon)) || (dubHint && !subbedPt);
 
     let kind = 'other';
     if (typeof stream.url === 'string') kind = 'http';

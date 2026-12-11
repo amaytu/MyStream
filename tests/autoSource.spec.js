@@ -404,3 +404,27 @@ describe('vídeo que a TV não decodifica (tela preta com áudio)', () => {
         expect(scoreStream(dub('Filme 1080p DUBLADO x265'), { audio: 'dub', device })).not.toBe(-Infinity);
     });
 });
+
+describe('Mi TV 720p: lançamento russo 4K escolhido como dublado', () => {
+    const NATIVE = { ...TV_1080, nativePlayer: true, hevc10: true, dolbyVision: false };
+    const torrentio = (title, label = '4k') => parseStream({ name: `Torrentio\n${label}`, title, infoHash: 'a'.repeat(40) }, { name: 'Torrentio' });
+
+    test('"Dub" de lançamento russo não é dublado em português', () => {
+        const russian = torrentio('Обитель зла / Resident Evil (2026) WEB-DL 2160p | SDR | Dub\nResident Evil (2026) WEB-DL SDR 2160p.mkv\n👤 40 💾 17.8 GB 🇷🇺 / 🇺🇦 / 🇬🇧');
+        expect(russian.dubbed).toBe(false);
+        expect(scoreStream(russian, { audio: 'dub', device: NATIVE })).toBe(-Infinity);
+        // com indício de português, "Dub" continua valendo
+        expect(torrentio('Resident Evil 2026 1080p Dub PT-BR').dubbed).toBe(true);
+        expect(parseStream({ title: 'Resident Evil 2026 1080p Dub' }, { name: 'Brazuca Torrents' }).dubbed).toBe(true);
+    });
+
+    test('4K numa TV que não é 4K fica por último (abaixo até do 480p)', () => {
+        const uhd = scoreStream(torrentio('Filme 2026 2160p DUBLADO x265\n👤 50'), { audio: 'dub', device: NATIVE });
+        const sd = scoreStream(torrentio('Filme 2026 480p DUBLADO\n👤 50', '480p'), { audio: 'dub', device: NATIVE });
+        expect(uhd).not.toBe(-Infinity);
+        expect(sd).toBeGreaterThan(uhd);
+        // TV 4K: o 4K não sofre o corte
+        const tv4k = { ...NATIVE, maxResolution: 2160 };
+        expect(scoreStream(torrentio('Filme 2026 2160p DUBLADO x265\n👤 50'), { audio: 'dub', device: tv4k })).toBeGreaterThan(uhd + 50);
+    });
+});

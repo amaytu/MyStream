@@ -101,7 +101,6 @@
 
 .avatar {
     position: relative;
-    overflow: hidden;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -249,6 +248,8 @@
     height: 100%;
     object-fit: cover;
     object-position: 50% 22%;
+    // arredonda a própria foto: overflow: hidden no avatar deixava cantos brancos no foco (TV)
+    border-radius: inherit;
 }
 
 // ---------------------------------------------------------------- editar
@@ -358,6 +359,11 @@
     }
 }
 
+// a tela tem a altura da TV: só a galeria encolhe (e rola); o resto mantém o tamanho
+.top > * {
+    flex-shrink: 0;
+}
+
 .top > .actions {
     align-self: flex-start;
     margin-top: 0;
@@ -366,8 +372,12 @@
 .gallery {
     display: grid;
     grid-template-columns: repeat(10, 1fr);
+    // fileiras na altura da foto: a grade tem altura fixa (rola) e encolhia as fileiras
+    grid-auto-rows: max-content;
     gap: 1.25rem;
     align-self: stretch;
+    flex: 1 1 auto;
+    min-height: 0;
     overflow-y: auto;
     padding: 0.75rem 0.5rem 3.375rem;
 }
@@ -375,11 +385,18 @@
 .choice {
     position: relative;
     overflow: hidden;
-    aspect-ratio: 1;
     border-radius: 1rem;
     background-color: @surface;
     contain: layout paint;
     transition: transform 150ms @ease;
+
+    // quadrado: aspect-ratio com overflow: hidden não dá altura à linha da grade (as fileiras
+    // se sobrepunham na TV); o ::before ocupa a altura de verdade
+    &::before {
+        content: '';
+        display: block;
+        padding-top: 100%;
+    }
 
     &.selected::after {
         content: '';

@@ -18,6 +18,9 @@ const languagePoints = (p, audio) => {
 
 const qualityPoints = (p, device) => {
     if (p.resolution === null) return UNKNOWN_RESOLUTION_POINTS;
+    // 4K numa TV que não é 4K: o decodificador costuma não dar conta (na Mi TV 720p o HEVC 4K
+    // falhou com erro de decodificação). Só como último recurso, abaixo até do 480p.
+    if (p.resolution >= 2160 && device.maxResolution < 2160) return 15;
     if (p.resolution > device.maxResolution) {
         // a TV não aproveita: mesma nota da resolução máxima, menos o custo de banda
         return (RESOLUTION_POINTS[device.maxResolution] || UNKNOWN_RESOLUTION_POINTS) - 10;
