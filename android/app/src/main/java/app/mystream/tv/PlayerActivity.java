@@ -220,7 +220,9 @@ public class PlayerActivity extends Activity {
         // pesa no tempo até a primeira imagem; depois o buffer cresce normalmente até 50 s.
         player = new ExoPlayer.Builder(this)
                 .setLoadControl(new androidx.media3.exoplayer.DefaultLoadControl.Builder()
-                        .setBufferDurationsMs(15000, 30000, 1000, 2000)
+                        .setBufferDurationsMs(15000, 50000, 1000, 6000)
+                        // depois de travar, só volta com 6 s guardados: com 2 s um torrent fraco
+                        // tocava e parava de novo em seguida (engasgos em série)
                         // O buffer fica na memória do app (teto de 160–256 MB nesta TV). O padrão
                         // (~128 MB de vídeo) enchia com 1080p HEVC de Blu-ray: o Android passava a
                         // limpar memória sem parar e o controle deixava de responder (até o Voltar).

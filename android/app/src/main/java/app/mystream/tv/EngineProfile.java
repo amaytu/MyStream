@@ -19,11 +19,12 @@ import android.net.NetworkCapabilities;
  *
  * | Rede   | peers/torrent | meia-abertas | ratio de upload            |
  * |--------|---------------|--------------|----------------------------|
- * | cabo   | 60            | 30           | sem limite                 |
+ * | cabo   | 100           | 50           | sem limite                 |
  * | Wi-Fi  | 35            | 17           | 1.0 (rádio livre p/ baixar)|
  *
  * No Wi-Fi o gargalo é o chip da TV (muitas vezes 1×1, 2,4 GHz): conexões demais disputam o rádio
- * e o upload compete com o download no mesmo canal (half-duplex).
+ * e o upload compete com o download no mesmo canal (half-duplex). No cabo a placa aguenta: mais
+ * conexões acham mais rápido os poucos seeders de um lançamento dublado.
  */
 final class EngineProfile {
     private static final long MB = 1024L * 1024L;
@@ -52,7 +53,7 @@ final class EngineProfile {
         else cache = 128 * MB; // não deu para medir: o perfil mais seguro
         // o processo usa ~cache + 70 MB (Go + conexões); o teto faz o GC agir antes do sistema matar
         long memLimit = cache + (cache <= 128 * MB ? 72 : 88) * MB;
-        return new EngineProfile(cache, memLimit, wired ? 60 : 35, wired ? 0 : 1.0, wired);
+        return new EngineProfile(cache, memLimit, wired ? 100 : 35, wired ? 0 : 1.0, wired);
     }
 
     private static long totalRam(Context context) {
