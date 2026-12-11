@@ -136,6 +136,12 @@ const parseSnapshot = (text) => {
     return { ...raw, profiles: { list: raw.profiles.list, deleted: Array.isArray(raw.profiles.deleted) ? raw.profiles.deleted : [] }, data };
 };
 
+/** Quando o perfil foi editado por último (nome/foto); perfis antigos não têm a data. */
+const edited = (profile) => {
+    const value = Date.parse(profile && (profile.updatedAt || profile.createdAt));
+    return Number.isFinite(value) ? value : 0;
+};
+
 const sameItem = (a, b) => mtime(a) === mtime(b) && JSON.stringify(a) === JSON.stringify(b);
 const sameJson = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -155,8 +161,11 @@ const mergeSnapshots = (local, remote, now = Date.now()) => {
     const gone = new Set(deleted);
     const list = [];
     for (const profile of [...local.profiles.list, ...remote.profiles.list]) {
-        if (gone.has(profile.id) || list.some((entry) => entry.id === profile.id)) continue;
-        list.push(profile); // a desta TV vem primeiro: nome/cor locais valem
+        if (gone.has(profile.id)) continue;
+        const index = list.findIndex((entry) => entry.id === profile.id);
+        // a ordem segue esta TV; nome/foto: vale a edição mais nova (empate: a desta TV)
+        if (index < 0) list.push(profile);
+        else if (edited(profile) > edited(list[index])) list[index] = profile;
     }
     const data = {};
     const toLocal = {};

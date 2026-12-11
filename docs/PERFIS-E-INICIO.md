@@ -4,8 +4,12 @@
 
 A cada abertura do app (depois do login), a TV pergunta **quem está assistindo**. Cada perfil tem o próprio **Continuar assistindo**, progresso, vistos, **Assistir mais tarde** e escolhas Dublado/Legendado. Até 5 perfis.
 
-- **Adicionar perfil**: nome digitado no teclado da tela (as iniciais viram maiúsculas sozinhas).
-- **Gerenciar perfis → escolher um**: exclui (não dá para excluir o perfil em uso). A exclusão chega às outras TVs.
+- **Adicionar perfil**: nome digitado no teclado da tela (as iniciais viram maiúsculas sozinhas). O perfil novo já ganha uma **foto sorteada**.
+- **Gerenciar perfis → escolher um** (como na Netflix): tela **Editar perfil** com
+  - **Trocar foto**: grade com imagens dos filmes e séries em alta (a mesma lista do Cinemeta da tela de login, guardada por uma semana), recortadas no quadrado; **Sortear** escolhe uma ao acaso e **Só a inicial** volta para a letra sobre a cor;
+  - **nome** (abre o teclado da tela);
+  - **Excluir perfil** (não dá para excluir o perfil em uso: entre em outro antes).
+  Nada muda até apertar **Salvar**. Edições e exclusões chegam às outras TVs: na sincronização vale a edição mais nova (`updatedAt` do perfil). Se uma foto não carregar (sem internet), aparece a inicial.
 - **Ajustes → Perfil → Trocar perfil**: volta para a escolha.
 - O primeiro perfil recebe o primeiro nome da conta Google e fica com o histórico que a TV já tinha.
 

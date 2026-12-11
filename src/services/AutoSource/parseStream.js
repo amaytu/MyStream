@@ -92,6 +92,10 @@ const parseStream = (stream, addon = {}) => {
         hevc: /\b(x265|h\.?265|hevc)\b/.test(text),
         av1: /\bav1\b/.test(text),
         hdr: /\b(hdr10\+?|hdr|dolby ?vision|dovi|dv)\b/.test(text),
+        // Dolby Vision; com HDR10 junto (perfil 8 / "DV HDR") a TV sem DV ainda mostra a imagem
+        dolbyVision: /\b(dolby ?vision|dovi|dv)\b/.test(text),
+        hdr10: /\bhdr(10\+?)?\b/.test(text),
+        tenBit: /\b10 ?-?bits?\b/.test(text),
         sizeMb: parseSize(text),
         seeders: parseSeeders(raw.toLowerCase()),
         notWebReady: Boolean(stream.behaviorHints && stream.behaviorHints.notWebReady),

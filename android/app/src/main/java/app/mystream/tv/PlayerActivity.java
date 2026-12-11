@@ -144,6 +144,8 @@ public class PlayerActivity extends Activity {
     private boolean sourceReady;
     private long sourceStartedAt;
     private boolean serverRetried;
+    // a fonte atual já foi conferida: tem vídeo que esta TV decodifica
+    private boolean videoChecked;
     private SubtitleLoader.Result currentSubtitle;
     private TextView loadingHint;
 
@@ -274,6 +276,7 @@ public class PlayerActivity extends Activity {
                     }
                 }
                 avoidPortugalSubtitle(tracks);
+                checkVideoDecodable(tracks);
             }
 
             @Override
@@ -394,6 +397,7 @@ public class PlayerActivity extends Activity {
         sourceReady = false;
         sourceStartedAt = System.currentTimeMillis();
         serverRetried = false;
+        videoChecked = false;
         currentSubtitle = null;
         introStart = introEnd = recapStart = recapEnd = outroStart = -1;
         skippedSegment = -1;
@@ -555,6 +559,37 @@ public class PlayerActivity extends Activity {
             return;
         }
         showFatal("Não foi possível tocar este título agora. Tente de novo em instantes.");
+    }
+
+    /**
+     * O arquivo tem vídeo, mas nenhuma faixa de vídeo que esta TV decodifica (ex.: Dolby Vision
+     * perfil 5 numa TV sem Dolby Vision, AV1 sem decodificador). O ExoPlayer não dá erro: toca só
+     * o áudio com a tela preta. Trata como fonte com problema e troca para a reserva.
+     */
+    private void checkVideoDecodable(androidx.media3.common.Tracks tracks) {
+        if (videoChecked || url == null) return;
+        boolean hasVideo = false;
+        boolean playable = false;
+        StringBuilder formats = new StringBuilder();
+        for (androidx.media3.common.Tracks.Group group : tracks.getGroups()) {
+            if (group.getType() != androidx.media3.common.C.TRACK_TYPE_VIDEO) continue;
+            hasVideo = true;
+            for (int i = 0; i < group.length; i++) {
+                androidx.media3.common.Format format = group.getTrackFormat(i);
+                formats.append(format.sampleMimeType).append(' ').append(format.codecs).append("; ");
+                if (group.isTrackSupported(i)) playable = true;
+            }
+        }
+        if (!hasVideo) return; // ainda lendo o arquivo
+        videoChecked = true;
+        if (playable) return;
+        android.util.Log.w("MyStreamPlayer", "vídeo sem decodificador nesta TV: " + formats);
+        error = "VIDEO_UNSUPPORTED";
+        if (!fallbackUrls.isEmpty()) {
+            switchSource("Esta TV não toca o vídeo desta fonte. Trocando para outra…");
+            return;
+        }
+        showFatal("Esta TV não consegue mostrar o vídeo desta fonte. Tente a outra opção de áudio.");
     }
 
     private void showFatal(String text) {
