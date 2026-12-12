@@ -4,9 +4,11 @@
 // conteúdo quais fontes existem — o que custa rede e CPU numa TV fraca. Por isso:
 //   - só cartões visíveis pedem (quem chama usa IntersectionObserver);
 //   - uma consulta por vez, só com o controle parado, cada uma com limite de 6 s, num Web Worker;
-//   - resultado guardado em memória e no localStorage por 12 h (no máximo 400 títulos).
+//   - resultado guardado em memória e no localStorage por 12 h (no máximo 400 títulos);
+//   - addons de cota pequena (Brazuca) ficam de fora: a cota é do episódio que a pessoa abre.
 
-const { computeBadge } = require('./compute');
+const { computeBadgeReport } = require('./compute');
+const { backgroundAddons, pauseAddon } = require('../AutoSource/limitedAddons');
 
 const STORAGE_KEY = 'mystream.audioBadges';
 const TTL_MS = 12 * 60 * 60 * 1000;
@@ -120,10 +122,10 @@ const getWorker = () => {
     try {
         worker = new Worker(`${process.env.COMMIT_HASH}/scripts/badges-worker.js`);
         worker.addEventListener('message', (event) => {
-            const { id, badge } = event.data || {};
+            const { id, badge, limited } = event.data || {};
             const callback = workerCallbacks.get(id);
             workerCallbacks.delete(id);
-            if (callback) callback(badge ?? null);
+            if (callback) callback({ badge: badge ?? null, limited: Array.isArray(limited) ? limited : [] });
         });
     } catch (_) {
         worker = null;
@@ -131,9 +133,10 @@ const getWorker = () => {
     return worker;
 };
 
+// resolve com { badge, limited } (limited: addons que responderam 429)
 const runBadgeJob = (sources, fetchImpl) => {
     const target = fetchImpl === globalThis.fetch ? getWorker() : null;
-    if (target === null) return computeBadge(sources, fetchImpl);
+    if (target === null) return computeBadgeReport(sources, fetchImpl);
     return new Promise((resolve) => {
         const id = ++workerJobs;
         workerCallbacks.set(id, resolve);
@@ -152,12 +155,15 @@ const requestBadge = (addons, type, id, fetchImpl = globalThis.fetch) => {
     if (pending.has(key)) return pending.get(key);
 
     const streamId = streamIdFor(type, id);
-    const sources = addons
+    const sources = backgroundAddons(addons)
         .filter((addon) => supportsStreams(addon.manifest, type, streamId))
         .map((addon) => ({ url: streamUrl(addon.transportUrl, type, streamId), addon: { name: addon.manifest.name, id: addon.manifest.id } }));
+    // nenhum addon que a consulta de fundo possa usar: sem selo, e nada guardado (pode mudar)
+    if (sources.length === 0) return Promise.resolve(null);
     const promise = new Promise((resolve) => {
         queue.push(async () => {
-            const badge = await runBadgeJob(sources, fetchImpl);
+            const { badge, limited } = await runBadgeJob(sources, fetchImpl);
+            limited.forEach((addon) => pauseAddon(addon));
             memory.set(key, badge);
             saveStored(key, badge, Date.now());
             pending.delete(key);
