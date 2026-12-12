@@ -61,8 +61,6 @@ Instalação e configuração: [`boost-server/README.md`](../boost-server/README
 
 ## 3. Integração no app da TV
 
-![Ajustes → PC Boost](screenshots/pc-boost.png)
-
 Ponte nativa (`window.MyStreamTV`): `boostStatus()`, `boostLink({name,url})`, `setBoostServer(endereço)`, `boostUnlink()`, `boostRescan()`, `boostWatch()`, `boostUpstreams([urls])`.
 
 | Requisito | Como foi feito |

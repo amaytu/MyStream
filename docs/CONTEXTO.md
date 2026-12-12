@@ -23,11 +23,7 @@ Inspirado em Netflix + Apple TV. Foram feitas 3 propostas (A Cinema, B Vidro, C 
 
 Canvas com todas as propostas: https://claude.ai/artifact/5pgWqUwDaxgiZJ13412XuD
 
-### Tela Início
-![MyStream — direção Cinema, tela Início](design/cinema-inicio.jpg)
-
-### Tela Busca
-![MyStream — direção Cinema, tela Busca](design/cinema-busca.jpg)
+Prints da interface atual: [README](../README.md#como-funciona).
 
 **Estrutura**
 - Barra de ícones fina à esquerda: Buscar, Início, Filmes, Séries, Minha lista, Ajustes.
