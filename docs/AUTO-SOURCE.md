@@ -42,6 +42,8 @@ O resultado é uma **lista ordenada**: o primeiro toca, os demais ficam prontos 
 ## Limitações conhecidas
 
 - **Torrents precisam do streaming server** (o `server.js` do Stremio rodando na rede). Sem ele, o AutoSource só usa fontes HTTP/debrid. Isso afeta Brazuca Torrents, Torrentio, Mico-Leão, KnightCrawler etc. sem debrid.
+- **Brazuca Torrents tem cota de 5 consultas por dia por casa.** Ele mesmo informa isso (`X-RateLimit-Limit: 5`, janela de 24 h). Depois da 5ª consulta, só responde `429 Too Many Requests` até o dia seguinte, e cada episódio aberto gasta uma. Por isso as consultas de fundo não usam o Brazuca: Top 10, selo dub/leg dos cartões e fonte do próximo episódio. Também deixam de fora o PC Boost, que repassa a consulta a ele pelo mesmo endereço de internet. Assim a cota fica para os episódios que a pessoa abre. Um addon que responder 429 a uma consulta de fundo sai delas por 12 h (`src/services/AutoSource/limitedAddons.js`).
+- Em algumas operadoras o endereço do Torrentio não resolve (bloqueio do provedor). Nessa rede, as fontes vêm só dos outros addons.
 - Comet, MediaFusion, Jackettio, Orion, OpenSubtitles PRO e SubDL só funcionam com a URL já configurada (token/conta).
 - A detecção de idioma e qualidade é heurística sobre o texto que cada addon escreve. Ajuste os padrões em `parseStream.js` e cubra com teste em `tests/autoSource.spec.js`.
 

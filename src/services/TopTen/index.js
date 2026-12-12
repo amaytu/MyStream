@@ -6,9 +6,12 @@
 //   - candidatos: só os 30 primeiros do catálogo (que já vem ordenado por popularidade);
 //   - 2 consultas por vez, cada uma com limite de 6 s, e só com o controle parado;
 //   - no máximo 4 add-ons de streams por título;
+//   - sem add-ons de cota pequena (Brazuca: 5 consultas por dia, que ficam para os episódios
+//     abertos) e sem o PC Boost (repete as fontes dos outros);
 //   - resultado guardado por 6 h por catálogo (abre na hora nas próximas vezes).
 
 const { supportsStreams, streamUrl } = require('../AudioBadges/audioBadges');
+const { backgroundAddons, pauseAddon } = require('../AutoSource/limitedAddons');
 const { scoreStreams, latestEpisodeId, rank } = require('./score');
 
 const STORAGE_KEY = 'mystream.topTen';
@@ -18,7 +21,6 @@ const CONCURRENCY = 2;
 const TIMEOUT_MS = 6000;
 const MAX_ADDONS = 4;
 const IDLE_AFTER_KEY_MS = 700;
-const PC_BOOST_ID = 'community.mystream.boost';
 
 let lastKeyAt = 0;
 if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
@@ -35,11 +37,13 @@ const waitIdle = async () => {
     }
 };
 
-const fetchJson = async (url, fetchImpl) => {
+// onLimited: o add-on respondeu 429 (cota esgotada)
+const fetchJson = async (url, fetchImpl, onLimited) => {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
     try {
         const response = await fetchImpl(url, { signal: controller.signal });
+        if (response.status === 429 && typeof onLimited === 'function') onLimited();
         return response.ok ? await response.json() : null;
     } catch (_) {
         return null;
@@ -75,9 +79,9 @@ const saveTopTen = (key, ids, now = Date.now()) => {
     }
 };
 
-/** Add-ons que respondem streams para o tipo (sem o PC Boost: ele repete fontes dos outros). */
-const streamAddons = (addons, type, id) => (Array.isArray(addons) ? addons : [])
-    .filter((addon) => addon && addon.manifest && addon.manifest.id !== PC_BOOST_ID && supportsStreams(addon.manifest, type, id))
+/** Add-ons que respondem streams para o tipo e que uma consulta de fundo pode usar. */
+const streamAddons = (addons, type, id) => backgroundAddons(addons)
+    .filter((addon) => addon && addon.manifest && supportsStreams(addon.manifest, type, id))
     .slice(0, MAX_ADDONS);
 
 /** Id que representa o "agora" do título: o próprio filme ou o último episódio lançado. */
@@ -88,10 +92,12 @@ const currentVideoId = async (item, metaBase, fetchImpl) => {
 };
 
 const scoreItem = async (item, { addons, metaBase, fetchImpl }) => {
+    // nenhum add-on que a consulta de fundo possa usar: nem busca o último episódio
+    if (streamAddons(addons, item.type, item.id).length === 0) return 0;
     await waitIdle();
     const videoId = await currentVideoId(item, metaBase, fetchImpl);
     const sources = streamAddons(addons, item.type, videoId);
-    const results = await Promise.all(sources.map((addon) => fetchJson(streamUrl(addon.transportUrl, item.type, videoId), fetchImpl)));
+    const results = await Promise.all(sources.map((addon) => fetchJson(streamUrl(addon.transportUrl, item.type, videoId), fetchImpl, () => pauseAddon(addon))));
     return scoreStreams(results.flatMap((json) => (json && Array.isArray(json.streams) ? json.streams : [])));
 };
 

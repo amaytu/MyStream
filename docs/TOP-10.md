@@ -6,7 +6,7 @@ No topo de **Filmes**, **Séries**, **Animes**, de cada **Tema** (Ação, Terror
 
 1. **Candidatos**: os 30 primeiros do próprio catálogo da tela (Cinemeta "Popular"/"Lançamentos", já filtrado pelo gênero do Tema, ou o catálogo do Anime Kitsu).
 2. **O que está sendo visto agora**: filme → as fontes do próprio filme; série/anime → as fontes do **episódio lançado mais recentemente** (o app lê a lista de episódios no add-on do catálogo; episódios futuros e especiais ficam de fora).
-3. **Quantas pessoas**: pergunta aos add-ons de torrent instalados (até 4, sem o PC Boost) e soma os seeds das **5 maiores fontes distintas** (o mesmo torrent em dois add-ons conta uma vez). Assim, um título com 80 lançamentos minúsculos não passa na frente de um com 3 enormes.
+3. **Quantas pessoas**: pergunta aos add-ons de torrent instalados (até 4, sem o PC Boost e sem os de cota pequena, como o Brazuca; veja [AUTO-SOURCE.md](AUTO-SOURCE.md)) e soma os seeds das **5 maiores fontes distintas** (o mesmo torrent em dois add-ons conta uma vez). Assim, um título com 80 lançamentos minúsculos não passa na frente de um com 3 enormes.
 4. **Ordem**: mais seeds primeiro; empate segue a ordem do catálogo. Com menos de 5 títulos com seeds, a fileira não aparece.
 
 ## Custo na TV

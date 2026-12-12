@@ -4,14 +4,16 @@
 // (o do Torrentio tem centenas de itens) e calcula o selo FORA da thread da interface.
 // Antes isso rodava na thread principal e travava a navegação ~160 ms a cada resposta.
 
-const { computeBadge } = require('./compute');
+const { computeBadgeReport } = require('./compute');
 
+// "limited": addons que responderam 429; a página tira esses das próximas consultas (o worker
+// não tem localStorage)
 self.addEventListener('message', async (event) => {
     const { id, sources } = event.data || {};
     try {
-        const badge = await computeBadge(sources || [], self.fetch.bind(self));
-        self.postMessage({ id, badge });
+        const { badge, limited } = await computeBadgeReport(sources || [], self.fetch.bind(self));
+        self.postMessage({ id, badge, limited });
     } catch (_) {
-        self.postMessage({ id, badge: null });
+        self.postMessage({ id, badge: null, limited: [] });
     }
 });
