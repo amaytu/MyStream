@@ -2,8 +2,6 @@
 
 Ao abrir o app, quem ainda não entrou vê a **tela de login**: QR code + código, com pôsteres de filmes e séries passando ao lado e no fundo. No celular, a pessoa lê o QR (ou abre `google.com/device`), digita o código, escolhe a conta e permite. A TV entra sozinha, mostra "Olá, fulano!", traz o histórico e abre o Início. Quem já entrou vai direto para o Início. Nenhuma senha é digitada na TV.
 
-![Tela de login](screenshots/login.png)
-
 | Situação | O que a tela faz |
 |---|---|
 | Abriu o app pela 1ª vez | Gera o código sozinha |

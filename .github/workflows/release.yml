@@ -1,18 +1,25 @@
 name: Release
 
 # Publica uma versão para download:
-#   - MyStream.apk                      (app da TV, com o motor de torrent embutido)
+#   - MyStream.apk                      (app da TV, com o motor de torrent embutido; só o assinado)
 #   - MyStream-Boost-windows-x64.zip    (servidor do PC, com Node portátil — não precisa instalar nada)
 #   - MyStream-Boost-linux-x64.tar.gz   (idem, Linux)
 #   - MyStream-Boost-macos-arm64.tar.gz (idem, Mac com Apple Silicon)
 #
-# Dispare criando uma tag "v1.1.0" (git tag v1.1.0 && git push origin v1.1.0) ou pelo botão
-# "Run workflow" na aba Actions.
+# Dispare criando uma tag "v1.1.0" (git tag v1.1.0 && git push origin v1.1.0, ou
+# gh release create v1.1.0 MyStream.apk) ou pelo botão "Run workflow" na aba Actions (esse só
+# gera os arquivos nos artefatos da execução, sem publicar).
+#
+# APK da TV — a Release nunca recebe um APK que não atualize a TV:
+#   - sem ANDROID_KEYSTORE_BASE64 o APK sai com chave de debug: fica só nos artefatos da execução
+#     (MyStream-debug.apk, para teste) e não vai para a Release;
+#   - um MyStream.apk que já esteja na Release nunca é trocado (ex.: o APK gerado no computador e
+#     enviado com "gh release create", que tem os seus add-ons e o login do Google).
 #
 # Segredos opcionais (Settings > Secrets and variables > Actions):
 #   MYSTREAM_DEFAULT_ADDONS_JSON  conteúdo do seu config/default-addons.json (URLs com token)
 #   ANDROID_KEYSTORE_BASE64       keystore de release em base64 (sem ela o APK sai com chave de
-#   ANDROID_KEYSTORE_PASSWORD     debug e NÃO atualiza por cima de um app já assinado com a sua)
+#   ANDROID_KEYSTORE_PASSWORD     debug, que NÃO atualiza por cima de um app já assinado com a sua)
 #   ANDROID_KEY_ALIAS
 #   ANDROID_KEY_PASSWORD
 #   GOOGLE_CLIENT_ID              cliente OAuth "TVs e dispositivos de entrada limitada" (Ajustes >
@@ -131,6 +138,7 @@ jobs:
           mkdir -p "$GITHUB_WORKSPACE/android/app/src/main/jniLibs/armeabi-v7a"
           cp libstremioserver.so "$GITHUB_WORKSPACE/android/app/src/main/jniLibs/armeabi-v7a/"
       - name: Chave de assinatura (segredo opcional)
+        id: keystore
         env:
           KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -141,22 +149,27 @@ jobs:
             echo "$KEYSTORE" | base64 -d > android/release.keystore
             printf 'storeFile=%s\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' \
               "$GITHUB_WORKSPACE/android/release.keystore" "$STORE_PASSWORD" "$KEY_ALIAS" "$KEY_PASSWORD" > android/keystore.properties
+            echo "signed=true" >> "$GITHUB_OUTPUT"
           else
-            echo "::warning::Sem ANDROID_KEYSTORE_BASE64: APK assinado com chave de debug (não atualiza instalações assinadas com a sua chave)."
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Sem ANDROID_KEYSTORE_BASE64: o APK sai com chave de debug (não atualiza a TV), fica só nos artefatos como MyStream-debug.apk e não vai para a Release."
           fi
       - name: Gerar APK
         working-directory: android
         env:
           GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
           GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          SIGNED: ${{ steps.keystore.outputs.signed }}
         run: |
           chmod +x gradlew
           ./gradlew assembleRelease --no-daemon
-          cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/MyStream.apk"
+          # só o APK assinado com a sua chave se chama MyStream.apk (o único nome que a Release publica)
+          if [ "$SIGNED" = "true" ]; then apk=MyStream.apk; else apk=MyStream-debug.apk; fi
+          cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/$apk"
       - uses: actions/upload-artifact@v5
         with:
           name: tv-apk
-          path: MyStream.apk
+          path: MyStream*.apk
 
   release:
     name: Publicar Release
@@ -168,11 +181,31 @@ jobs:
         with:
           path: out
           merge-multiple: true
-      - uses: softprops/action-gh-release@v2
+      # Release criada à mão (gh release create, com notas escritas): não mexe nas notas. Só a
+      # que o workflow cria sozinho (tag enviada com git push) ganha as notas automáticas.
+      - name: A Release já existe?
+        id: existing
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Pacotes do PC Boost
+        uses: softprops/action-gh-release@v2
         with:
           files: |
-            out/MyStream.apk
             out/MyStream-Boost-windows-x64.zip
             out/MyStream-Boost-linux-x64.tar.gz
             out/MyStream-Boost-macos-arm64.tar.gz
-          generate_release_notes: true
+          generate_release_notes: ${{ steps.existing.outputs.exists != 'true' }}
+      # O APK de debug (MyStream-debug.apk) nunca entra aqui. E o MyStream.apk que já estiver na
+      # Release (enviado à mão) fica: overwrite_files false.
+      - name: APK da TV (só o assinado, sem trocar o que já está na Release)
+        if: hashFiles('out/MyStream.apk') != ''
+        uses: softprops/action-gh-release@v2
+        with:
+          files: out/MyStream.apk
+          overwrite_files: false
