@@ -357,4 +357,12 @@ describe('legendas do player nativo', () => {
         ]]);
         expect(list.map((subtitle) => subtitle.url)).toEqual(['u2', 'u4']);
     });
+
+    it('leva o acerto pela régua junto (e só ele)', () => {
+        const list = portugueseSubtitles([[
+            { url: 'u1', lang: 'pob', shift: [[1000, 1500]], releaseFormat: 'HDTV' },
+            { url: 'u2', lang: 'pob', shift: [] },
+        ]]);
+        expect(list).toEqual([{ url: 'u1', lang: 'pob', shift: [[1000, 1500]] }, { url: 'u2', lang: 'pob' }]);
+    });
 });

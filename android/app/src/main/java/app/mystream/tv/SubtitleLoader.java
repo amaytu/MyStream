@@ -20,18 +20,34 @@ import java.nio.charset.CharacterCodingException;
 import java.nio.charset.Charset;
 import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.zip.GZIPInputStream;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
 
 /**
  * Baixa as legendas em ordem e devolve a primeira que funciona. Se uma falha (rede, arquivo vazio,
  * formato desconhecido), passa para a próxima. Corrige a codificação: muitas legendas PT-BR vêm em
- * Windows-1252 e o ExoPlayer espera UTF-8 (sem isso os acentos viram "�").
+ * Windows-1252 e o ExoPlayer espera UTF-8 (sem isso os acentos viram "�"). Se a página mediu um
+ * acerto para a legenda (régua de outra língua feita para esta versão do vídeo), desloca os tempos.
  */
 final class SubtitleLoader {
     private static final String TAG = "MyStreamSubtitles";
     private static final int MAX_BYTES = 4 * 1024 * 1024;
+    private static final int MAX_SHIFTS = 64;
+
+    // acerto de cada legenda (url → [instante, ms, ...]), mandado pela página junto com ela
+    private static final Map<String, long[]> SHIFTS = Collections.synchronizedMap(new LinkedHashMap<String, long[]>(16, 0.75f, true) {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<String, long[]> eldest) {
+            return size() > MAX_SHIFTS;
+        }
+    });
 
     static final class Result {
         final File file;
@@ -49,6 +65,36 @@ final class SubtitleLoader {
     }
 
     private SubtitleLoader() {
+    }
+
+    /**
+     * Endereço de uma legenda mandada pela página ({ url, lang, shift? }), guardando o acerto dela
+     * para quando for baixada; null se não serve.
+     */
+    static String accept(JSONObject item) {
+        if (item == null) return null;
+        String url = item.optString("url", "");
+        if (!url.startsWith("http")) return null;
+        long[] shift = parseShift(item.optJSONArray("shift"));
+        if (shift != null) SHIFTS.put(url, shift);
+        else SHIFTS.remove(url);
+        return url;
+    }
+
+    // [[instante, ms], ...] → [instante, ms, ...]; null se faltar ou estiver malformado
+    private static long[] parseShift(JSONArray list) {
+        if (list == null || list.length() == 0) return null;
+        long[] pairs = new long[list.length() * 2];
+        for (int i = 0; i < list.length(); i++) {
+            JSONArray point = list.optJSONArray(i);
+            if (point == null || point.length() < 2) return null;
+            double at = point.optDouble(0, Double.NaN);
+            double delta = point.optDouble(1, Double.NaN);
+            if (Double.isNaN(at) || Double.isNaN(delta) || Double.isInfinite(at) || Double.isInfinite(delta)) return null;
+            pairs[2 * i] = Math.round(at);
+            pairs[2 * i + 1] = Math.round(delta);
+        }
+        return SubtitleShift.of(pairs);
     }
 
     static void firstValid(Context context, List<String> urls, long timeoutMs, Callback callback) {
@@ -101,6 +147,12 @@ final class SubtitleLoader {
         else if (head.contains("[Script Info]") || head.contains("Dialogue:")) mimeType = MimeTypes.TEXT_SSA;
         else if (head.contains("-->")) mimeType = MimeTypes.APPLICATION_SUBRIP;
         else return null; // não é legenda (ex.: página de erro)
+
+        long[] shift = SHIFTS.get(url);
+        if (shift != null) {
+            text = MimeTypes.TEXT_SSA.equals(mimeType) ? SubtitleShift.dialogues(text, shift) : SubtitleShift.cues(text, shift);
+            Log.i(TAG, "legenda acertada pela régua (" + SubtitleShift.describe(shift) + "): " + url);
+        }
 
         try (FileOutputStream out = new FileOutputStream(target)) {
             out.write(text.getBytes(StandardCharsets.UTF_8));

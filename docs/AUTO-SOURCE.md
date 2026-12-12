@@ -49,7 +49,7 @@ O resultado é uma **lista ordenada**: o primeiro toca, os demais ficam prontos 
 
 1. Tela de Detalhes (TV): seletor Dublado/Legendado + botão Assistir chamam `selectStreams` com os streams do `MetaDetails` (`src/routes/Details/AutoPlay/useAutoSource.ts`).
 2. Player: no erro, ou sem imagem em 15 s (20 s nas reservas; até 45 s se a fonte já está recebendo dados), troca para o próximo stream do mesmo áudio (`PlayerActivity`).
-3. Legendas: a PT-BR da mesma versão do vídeo, pelo nome do release e pelo hash (seção "Legenda da mesma versão do vídeo").
+3. Legendas: a PT-BR da mesma versão do vídeo, pelo nome do release e pelo hash; sem ela, a PT-BR acertada por uma régua de outra língua (seção "Legenda da mesma versão do vídeo").
 4. A preferência Dublado/Legendado fica guardada por título (`src/services/AutoSource/audioPreference.js`).
 
 ## Vídeo que a TV não decodifica (tela preta com áudio)
@@ -68,4 +68,15 @@ Cada versão de um episódio começa num ponto diferente (a HDTV tem os cortes d
 - Ordem: achada pelo hash do arquivo (se o addon mandar) → mesmo grupo de lançamento (ex.: `-NTb`) → mesma família (WEB, Blu-ray, HDTV, DVD; WEB e Blu-ray contam como próximas) → mesmo serviço (NF, AMZN…). Empate mantém a ordem do addon.
 - O hash não é calculado de propósito: num torrent ele baixa o último pedaço do arquivo enquanto o vídeo ainda está começando.
 - A busca dura até 4 s, junto com o vídeo carregando; sem resposta, o player fica com as legendas que o core trouxer.
+
+### Acerto pela régua (sem legenda do Brasil da mesma versão)
+
+Quase nunca há legenda do Brasil feita para um Blu-ray: as que existem são da HDTV ou da WEB-DL. Em Brooklyn Nine-Nine T2E17 (Blu-ray), a melhor PT-BR entrava 1,5 s antes das falas, e outra começava 1 s adiantada e chegava a 2,9 s no fim. Mas o OpenSubtitles quase sempre tem, em outra língua, uma legenda feita para a mesma versão do vídeo. Ela vira a **régua** (`src/routes/Player/subtitleSync.js`):
+
+- **Régua**: legenda de qualquer língua achada pelo hash ou do mesmo grupo do vídeo; senão, da mesma família (Blu-ray, DVD, WEB do mesmo serviço) **confirmada por uma segunda** que bata com ela (até 0,5 s de diferença; cada tradutor marca as falas um pouco diferente). Blu-ray sozinha vale (sai sempre do mesmo disco). HDTV só do mesmo grupo (cada grupo corta a captura num ponto). WEB não é régua de Blu-ray: os intervalos comerciais têm durações diferentes.
+- **Medida**: as falas começam nos mesmos instantes em qualquer língua. Um histograma das diferenças entre as falas das duas legendas acha o deslocamento (até ±15 s, também em outra velocidade: 25 × 23,976 quadros, ou escorregando aos poucos). Depois a medida é refeita em trechos de 2 min, porque versões diferentes costumam ter pausas entre os atos de durações diferentes: o deslocamento muda em degraus, e cada degrau é posto na pausa entre falas que casa mais falas.
+- **Confiança**: só acerta se boa parte das falas casar (≥ 30%, até 150 ms) e o resultado for pelo menos 2× melhor que ele mesmo deslocado alguns segundos. Legenda de outro episódio casa por acaso, e casa igual em qualquer posição: sai da lista (no T2E17 havia uma do T2E18 com o nome do T2E17). Medido com as legendas reais do T2E17: as do mesmo episódio casam 50–69% (separação ≥ 3,2); as de outro episódio e falas ao acaso, até 36% (separação ≤ 1,7).
+- **Escolha**: das 4 primeiras PT-BR, a que casa mais falas com a régua vai na frente, com o acerto (`shift`: `[[instante, ms], …]`, positivo atrasa). Sem régua confiável, sem tempo (a lista acertada tem de chegar em até 6 s, porque o player espera a legenda até 7 s) ou se nenhuma casar, a lista fica como antes. Se a 1ª PT-BR já é do mesmo grupo do vídeo, nada é baixado.
+- **Player**: o `SubtitleLoader` desloca os tempos do SRT/WebVTT/SSA antes de entregar ao ExoPlayer (`SubtitleShift`; cada fala anda o deslocamento do seu começo). O logcat (`MyStreamSubtitles`) mostra `legenda acertada pela régua (+1449 a +1644 ms, 19 marcas)`.
+- **Resultado no T2E17**: com a régua Blu-ray, 55% das falas da PT-BR ficam a até 150 ms do vídeo e 72% a até 300 ms (antes: 11% e 22%).
 - Se o próprio arquivo tem legenda do Brasil completa (não a "forçada"), ela ganha: foi feita para aquele arquivo. Se as faixas do vídeo chegam depois da baixada (comum em torrent), o player troca para a embutida assim que elas chegam (`PlayerActivity.preferEmbeddedBrazil`). A baixada fica de reserva para o caso de trocar de fonte. O logcat (`MyStreamPlayer`) diz qual está na tela: `legenda: embutida` ou `legenda: baixada`.

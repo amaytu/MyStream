@@ -30,8 +30,9 @@ final class PlayRequest {
         hasNext = data.optBoolean("hasNext", false);
         JSONArray list = data.optJSONArray("subtitles");
         for (int i = 0; list != null && i < list.length(); i++) {
-            JSONObject item = list.optJSONObject(i);
-            if (item != null && item.optString("url", "").startsWith("http")) subtitles.add(item.optString("url"));
+            // o acerto pela régua (shift) fica guardado no SubtitleLoader, pela url
+            String subtitle = SubtitleLoader.accept(list.optJSONObject(i));
+            if (subtitle != null) subtitles.add(subtitle);
         }
         JSONArray reserves = data.optJSONArray("fallbacks");
         for (int i = 0; reserves != null && i < reserves.length(); i++) {

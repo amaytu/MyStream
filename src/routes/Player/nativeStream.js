@@ -33,6 +33,8 @@ const resumeTime = (player) => {
 const BRAZILIAN = /^(pob|pb|pt[-_]?br|ptbr|brazil)/i;
 const MAX_SUBTITLES = 8;
 
+// O acerto medido pela régua (subtitleMatch/subtitleSync) vai junto: o player desloca a legenda
+// antes de mostrar.
 const portugueseSubtitles = (lists) => {
     const seen = new Set();
     const ranked = [];
@@ -41,7 +43,7 @@ const portugueseSubtitles = (lists) => {
         const lang = String(subtitle.lang || '');
         if (!BRAZILIAN.test(lang)) continue;
         seen.add(subtitle.url);
-        ranked.push({ url: subtitle.url, lang });
+        ranked.push(Array.isArray(subtitle.shift) && subtitle.shift.length > 0 ? { url: subtitle.url, lang, shift: subtitle.shift } : { url: subtitle.url, lang });
     }
     return ranked.slice(0, MAX_SUBTITLES);
 };

@@ -7,6 +7,7 @@ const { useStreamingServer, useNotifications, withCoreSuspender, useProfile } = 
 const { ContinueWatchingItem, EventModal, MainNavBars, MetaItem, MetaRow } = require('stremio/components');
 const useBoard = require('./useBoard');
 const useContinueWatchingPreview = require('./useContinueWatchingPreview');
+const useNewEpisodeNotifications = require('./useNewEpisodeNotifications');
 const { default: Banner } = require('./Banner');
 const { default: useRowNavigation } = require('stremio/common/useRowNavigation');
 const styles = require('./styles');
@@ -30,7 +31,9 @@ const Board = () => {
     const streamingServer = useStreamingServer();
     const continueWatchingPreview = useContinueWatchingPreview();
     const [board] = useBoard();
-    const notifications = useNotifications();
+    const coreNotifications = useNotifications();
+    // MyStream: "Novo episódio" também nas séries vistas sem salvar (o core só avisa as salvas)
+    const notifications = useNewEpisodeNotifications(continueWatchingPreview.items, coreNotifications);
     const profile = useProfile();
     const home = useHomeCatalogs();
     const becauseYouWatched = useBecauseYouWatched(continueWatchingPreview.items);
