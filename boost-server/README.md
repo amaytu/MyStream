@@ -13,6 +13,16 @@ Arquitetura completa: [docs/PC-BOOST.md](../docs/PC-BOOST.md).
 
 ## Instalar (Windows)
 
+**Jeito mais simples: `MyStream-Boost.exe`.** Um arquivo só, com o Node dentro.
+
+1. Baixe `MyStream-Boost.exe` da [última Release](https://github.com/amaytu/MyStream/releases/latest) e coloque numa pasta só dele (ex.: `C:\MyStream-Boost`). O `config.json` e a pasta `data` são criados ao lado do `.exe`.
+2. Dê dois cliques. Como o arquivo não é assinado, o Windows pode mostrar "O Windows protegeu o computador": clique em **Mais informações → Executar assim mesmo**. Quando o firewall perguntar, permita em **Redes privadas**.
+3. Opcional: para iniciar junto com o Windows, coloque o `instalar-windows.ps1` na mesma pasta e rode com o botão direito → **Executar com o PowerShell**.
+
+Para gerar o `.exe` a partir do código: `npm ci && npm run build:exe` (sai em `dist/MyStream-Boost.exe`; funciona no Windows, Linux ou macOS). No `.exe` o WebTorrent usa TCP + uTP; só a conexão WebRTC com peers de navegador fica de fora.
+
+**Pacote portátil (zip):**
+
 1. Baixe `MyStream-Boost-windows-x64.zip` da [última Release](https://github.com/amaytu/MyStream/releases/latest) e extraia (ex.: `C:\MyStream-Boost`).
 2. Clique com o botão direito em `instalar-windows.ps1` → **Executar com o PowerShell** (pede administrador). Ele libera o firewall só na rede Privada e coloca o servidor para iniciar com o Windows.
 3. Pronto. Para rodar à mão: `MyStream-Boost.cmd`.

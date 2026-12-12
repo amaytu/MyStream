@@ -28,11 +28,14 @@ Write-Host 'Firewall liberado (rede privada).'
 $startup = [Environment]::GetFolderPath('Startup')
 $shell = New-Object -ComObject WScript.Shell
 $link = $shell.CreateShortcut((Join-Path $startup 'MyStream PC Boost.lnk'))
-$link.TargetPath = Join-Path $root 'MyStream-Boost.cmd'
+# versão .exe (arquivo único) ou pacote portátil (.cmd + node.exe)
+$exe = Join-Path $root 'MyStream-Boost.exe'
+$target = if (Test-Path $exe) { $exe } else { Join-Path $root 'MyStream-Boost.cmd' }
+$link.TargetPath = $target
 $link.WorkingDirectory = $root
 $link.WindowStyle = 7
 $link.Save()
 Write-Host 'Pronto: o MyStream PC Boost vai iniciar com o Windows.'
 Write-Host 'Dica: em Configurações > Rede, deixe a sua rede como "Privada".'
-Start-Process (Join-Path $root 'MyStream-Boost.cmd') -WindowStyle Minimized
+Start-Process $target -WorkingDirectory $root -WindowStyle Minimized
 Read-Host 'Enter para fechar'

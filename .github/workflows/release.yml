@@ -2,6 +2,7 @@ name: Release
 
 # Publica uma versão para download:
 #   - MyStream.apk                      (app da TV, com o motor de torrent embutido; só o assinado)
+#   - MyStream-Boost.exe                (servidor do PC num arquivo só — duplo clique e pronto)
 #   - MyStream-Boost-windows-x64.zip    (servidor do PC, com Node portátil — não precisa instalar nada)
 #   - MyStream-Boost-linux-x64.tar.gz   (idem, Linux)
 #   - MyStream-Boost-macos-arm64.tar.gz (idem, Mac com Apple Silicon)
@@ -45,7 +46,16 @@ jobs:
           node-version: 22
       - name: Instalar dependências (binários nativos do Windows)
         working-directory: boost-server
-        run: npm ci --omit=dev
+        run: npm ci
+      - name: Gerar MyStream-Boost.exe
+        working-directory: boost-server
+        run: npm run build:exe
+      - name: Testar o .exe (sobe e responde /health)
+        shell: pwsh
+        run: ./boost-server/scripts/exe/smoke-test.ps1 -Exe boost-server/dist/MyStream-Boost.exe
+      - name: Tirar dependências de desenvolvimento do pacote portátil
+        working-directory: boost-server
+        run: npm prune --omit=dev
       - name: Montar pacote portátil
         shell: pwsh
         run: |
@@ -57,10 +67,15 @@ jobs:
           Copy-Item (Get-Command node).Source "$out/node.exe"
           Copy-Item LICENSE.md "$out/"
           Compress-Archive -Path "$out/*" -DestinationPath dist/MyStream-Boost-windows-x64.zip
+          # os dois na mesma pasta: com caminhos de pastas diferentes o artefato guarda as pastas
+          # (dist/…, boost-server/dist/…) e a Release não acharia os arquivos em out/
+          Copy-Item boost-server/dist/MyStream-Boost.exe dist/
       - uses: actions/upload-artifact@v5
         with:
           name: boost-windows
-          path: dist/MyStream-Boost-windows-x64.zip
+          path: |
+            dist/MyStream-Boost-windows-x64.zip
+            dist/MyStream-Boost.exe
 
   boost-unix:
     name: PC Boost (${{ matrix.target }})
@@ -197,9 +212,12 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: |
+            out/MyStream-Boost.exe
             out/MyStream-Boost-windows-x64.zip
             out/MyStream-Boost-linux-x64.tar.gz
             out/MyStream-Boost-macos-arm64.tar.gz
+          # pacote faltando = execução vermelha (antes a Release saía incompleta sem aviso)
+          fail_on_unmatched_files: true
           generate_release_notes: ${{ steps.existing.outputs.exists != 'true' }}
       # O APK de debug (MyStream-debug.apk) nunca entra aqui. E o MyStream.apk que já estiver na
       # Release (enviado à mão) fica: overwrite_files false.
