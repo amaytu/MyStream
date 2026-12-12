@@ -112,6 +112,49 @@ describe('Perfis', () => {
     });
 });
 
+describe('Perfis: editar, foto e sincronização da edição', () => {
+    const photo = (n) => ({ url: `https://images.metahub.space/poster/medium/tt${n}/img`, title: `Filme ${n}` });
+
+    test('renomeia, troca a foto e volta para a inicial', () => {
+        const storage = memory();
+        Profiles.ensureProfiles('Pai', storage);
+        const id = Profiles.createProfile('ana', storage, { avatar: photo(1) });
+        expect(Profiles.listProfiles(storage).list.find((p) => p.id === id).avatar).toEqual(photo(1));
+        expect(Profiles.updateProfile(id, { name: '  ana   clara ' }, storage)).toBe(true);
+        expect(Profiles.updateProfile(id, { avatar: photo(2) }, storage)).toBe(true);
+        let ana = Profiles.listProfiles(storage).list.find((p) => p.id === id);
+        expect(ana).toMatchObject({ name: 'Ana Clara', avatar: photo(2) });
+        expect(Profiles.updateProfile(id, { name: 'Ana Clara' }, storage)).toBe(false); // nada mudou
+        expect(Profiles.updateProfile(id, { name: '   ' }, storage)).toBe(false); // nome vazio não vale
+        expect(Profiles.updateProfile(id, { avatar: null }, storage)).toBe(true);
+        ana = Profiles.listProfiles(storage).list.find((p) => p.id === id);
+        expect(ana.avatar).toBeUndefined();
+    });
+
+    test('foto só https; sorteio evita a que outro perfil já usa', () => {
+        expect(Profiles.cleanAvatar({ url: 'javascript:alert(1)' })).toBeNull();
+        expect(Profiles.cleanAvatar({ url: 'http://x/y.jpg' })).toBeNull();
+        const gallery = [photo(1), photo(2)];
+        expect(Profiles.randomAvatar(gallery, [{ avatar: photo(1) }], () => 0)).toEqual(photo(2));
+        expect(Profiles.randomAvatar([], [])).toBeNull();
+    });
+
+    test('a edição mais nova vence na sincronização, venha de qual TV vier', () => {
+        const tvA = memory();
+        Profiles.ensureProfiles('Pai', tvA);
+        const id = Profiles.createProfile('Ana', tvA);
+        const tvB = memory();
+        applyToStorage(tvB, mergeSnapshots(buildSnapshot(tvB), buildSnapshot(tvA)).snapshot, {});
+        // a TV B renomeia depois
+        Profiles.updateProfile(id, { name: 'Aninha', avatar: photo(7) }, tvB, Date.now() + 60_000);
+        const merged = mergeSnapshots(buildSnapshot(tvA), parseSnapshot(JSON.stringify(buildSnapshot(tvB))));
+        expect(merged.localChanged).toBe(true);
+        expect(merged.snapshot.profiles.list.find((p) => p.id === id)).toMatchObject({ name: 'Aninha', avatar: photo(7) });
+        // a ordem da lista continua a desta TV
+        expect(merged.snapshot.profiles.list.map((p) => p.id)).toEqual(buildSnapshot(tvA).profiles.list.map((p) => p.id));
+    });
+});
+
 describe('Atualização automática: aviso', () => {
     const NOW = 1_000_000_000;
     const status = (state, extra = {}) => ({ state, current: '1.3.0', latest: '1.4.0', progress: 0, ...extra });

@@ -51,3 +51,11 @@ O resultado é uma **lista ordenada**: o primeiro toca, os demais ficam prontos 
 2. Player: ao erro ou buffering > 8 s nos primeiros 15 s, troca para o próximo stream da lista.
 3. Legendas: escolher automaticamente a melhor PT-BR (casando nome do release/hash) quando "Legendado".
 4. Lembrar a preferência Dublado/Legendado por série.
+
+## Vídeo que a TV não decodifica (tela preta com áudio)
+
+Alguns lançamentos vêm em **Dolby Vision perfil 5** (só "DV", sem HDR10) ou **HEVC 10-bit**. Numa TV sem decodificador para isso o ExoPlayer não dá erro: toca o áudio com a tela preta.
+
+- O app da TV informa os decodificadores reais (`MyStreamTV.videoCodecs()`, via `MediaCodecList`): `hevc`, `hevc10`, `av1`, `dolbyVision`.
+- `scoreStream` descarta "DV" sem HDR10 numa TV sem Dolby Vision e HEVC 10-bit/HDR num decodificador só 8-bit; "DV HDR10" (perfil 8) fica, com −15 pontos.
+- Rede de segurança no player (`PlayerActivity.checkVideoDecodable`): se o arquivo tem vídeo mas nenhuma faixa decodificável, troca para a próxima fonte ("Esta TV não toca o vídeo desta fonte…").

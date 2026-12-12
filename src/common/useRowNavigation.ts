@@ -2,7 +2,6 @@
 
 import { useEffect } from 'react';
 import { pickClosest } from './rowNavigation';
-import findCurrentTab from './currentTab';
 
 // Fileiras do Início/Busca (MetaRow marca cada uma com data-board-row) e o topo da tela (hero).
 const ROW = '[data-board-row]';
@@ -52,12 +51,9 @@ const useRowNavigation = (containerRef: React.RefObject<HTMLElement | null>) => 
                 targetScope = index > 0 ? rows[index - 1] : top;
             }
             if (targetScope === null) {
-                // ▲ sem nada acima: vai direto para a aba atual da barra superior. O polyfill
-                // às vezes gastava um toque rolando a página antes de chegar lá.
-                const tab = !down ? findCurrentTab(container) : null;
-                if (tab !== null) {
+                // ▲ sem nada acima: só volta a página para o topo (o menu fica à esquerda, com ◀)
+                if (!down) {
                     event.preventDefault();
-                    tab.focus({ preventScroll: true });
                     container.scrollTop = 0;
                 }
                 return;

@@ -1,26 +1,14 @@
 // Copyright (C) 2026 MyStream contributors — GPL-2.0
 
-// Fileiras do MyStream no Início, depois de "Continuar assistindo":
-//   - Novos episódios (das séries da sua biblioteca; vêm das notificações do core);
-//   - Porque você assistiu X (recomendações pelos gêneros do que você viu por último).
-// Como o Top 10, só aparecem prontas: o que falta é buscado em segundo plano e entra na PRÓXIMA
-// visita ao Início (nenhuma fileira surge no meio da navegação, empurrando as outras).
+// Dados das fileiras do Início:
+//   - "Porque você assistiu X" (recomendações pelos gêneros do que você viu por último), que
+//     alimentam o "Recomendado pra você". Só entra o que já estava calculado: o que falta é
+//     buscado em segundo plano e aparece na PRÓXIMA visita (nada surge no meio da navegação);
+//   - banner, populares e lançamentos (services/HomeCatalogs).
 
 const React = require('react');
-const { buildNewEpisodes, loadMetas, cachedMetas } = require('stremio/services/NewEpisodes');
 const { recommendationsFor, cachedRecommendations } = require('stremio/services/Recommendations');
-
-const useNewEpisodes = (notifications) => {
-    const [metas, setMetas] = React.useState(() => cachedMetas());
-    const ids = React.useMemo(() => Object.keys((notifications && notifications.items) || {}).sort().join(','), [notifications]);
-    React.useEffect(() => {
-        if (ids.length === 0) return;
-        setMetas(cachedMetas());
-        // séries sem nome/capa guardados: busca agora, aparecem na próxima visita
-        loadMetas(ids.split(','));
-    }, [ids]);
-    return React.useMemo(() => ({ items: buildNewEpisodes(notifications, metas) }), [notifications, metas]);
-};
+const { cachedHome, loadHome, recommendedFor } = require('stremio/services/HomeCatalogs');
 
 const MAX_SEEDS = 2;
 
@@ -43,4 +31,25 @@ const useBecauseYouWatched = (continueWatching) => {
     return rows.filter((row) => row.items.length > 0);
 };
 
-module.exports = { useNewEpisodes, useBecauseYouWatched };
+/**
+ * Banner, populares e lançamentos (services/HomeCatalogs). Com algo guardado, mostra o que está
+ * guardado e atualiza por trás para a próxima visita (nada troca enquanto você navega); na
+ * primeira abertura, mostra assim que chegar.
+ */
+const useHomeCatalogs = () => {
+    const [home, setHome] = React.useState(() => cachedHome());
+    React.useEffect(() => {
+        const empty = home.featured.length === 0 && home.movies.length === 0;
+        if (home.fresh) return;
+        let alive = true;
+        loadHome().then((fresh) => {
+            if (alive && empty) setHome({ ...fresh, fresh: true });
+        });
+        return () => {
+            alive = false;
+        };
+    }, []); // eslint-disable-line react-hooks/exhaustive-deps
+    return home;
+};
+
+module.exports = { useBecauseYouWatched, useHomeCatalogs, recommendedFor };

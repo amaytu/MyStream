@@ -381,3 +381,67 @@ describe('PC Boost: Ajustes e add-ons enviados ao PC', () => {
         expect(other.dubbed).toBe(false);
     });
 });
+
+describe('vídeo que a TV não decodifica (tela preta com áudio)', () => {
+    const NATIVE = { ...TV_1080, nativePlayer: true, hevc10: true, dolbyVision: false };
+    const dub = (title) => parseStream({ title, url: 'https://x/y.mkv' });
+
+    test('Dolby Vision só (perfil 5) numa TV sem DV fica de fora', () => {
+        expect(scoreStream(dub('Resident Evil 2026 1080p WEB-DL DV DUBLADO x265'), { audio: 'dub', device: NATIVE })).toBe(-Infinity);
+        expect(scoreStream(dub('Resident Evil 2026 1080p WEB-DL DV DUBLADO x265'), { audio: 'dub', device: { ...NATIVE, dolbyVision: true } })).not.toBe(-Infinity);
+    });
+
+    test('DV com HDR10 junto ainda toca, mas perde para o SDR', () => {
+        const hybrid = scoreStream(dub('Filme 1080p WEB-DL DV HDR10 DUBLADO x265'), { audio: 'dub', device: NATIVE });
+        const sdr = scoreStream(dub('Filme 1080p WEB-DL DUBLADO x265'), { audio: 'dub', device: NATIVE });
+        expect(hybrid).not.toBe(-Infinity);
+        expect(sdr).toBeGreaterThan(hybrid);
+    });
+
+    test('HEVC 10-bit num decodificador só 8-bit fica de fora', () => {
+        const device = { ...NATIVE, hevc10: false };
+        expect(scoreStream(dub('Filme 1080p 10bit DUBLADO x265'), { audio: 'dub', device })).toBe(-Infinity);
+        expect(scoreStream(dub('Filme 1080p DUBLADO x265'), { audio: 'dub', device })).not.toBe(-Infinity);
+    });
+});
+
+describe('Mi TV 720p: lançamento russo 4K escolhido como dublado', () => {
+    const NATIVE = { ...TV_1080, nativePlayer: true, hevc10: true, dolbyVision: false };
+    const torrentio = (title, label = '4k') => parseStream({ name: `Torrentio\n${label}`, title, infoHash: 'a'.repeat(40) }, { name: 'Torrentio' });
+
+    test('"Dub" de lançamento russo não é dublado em português', () => {
+        const russian = torrentio('Обитель зла / Resident Evil (2026) WEB-DL 2160p | SDR | Dub\nResident Evil (2026) WEB-DL SDR 2160p.mkv\n👤 40 💾 17.8 GB 🇷🇺 / 🇺🇦 / 🇬🇧');
+        expect(russian.dubbed).toBe(false);
+        expect(scoreStream(russian, { audio: 'dub', device: NATIVE })).toBe(-Infinity);
+        // com indício de português, "Dub" continua valendo
+        expect(torrentio('Resident Evil 2026 1080p Dub PT-BR').dubbed).toBe(true);
+        expect(parseStream({ title: 'Resident Evil 2026 1080p Dub' }, { name: 'Brazuca Torrents' }).dubbed).toBe(true);
+    });
+
+    test('4K numa TV que não é 4K fica por último (abaixo até do 480p)', () => {
+        const uhd = scoreStream(torrentio('Filme 2026 2160p DUBLADO x265\n👤 50'), { audio: 'dub', device: NATIVE });
+        const sd = scoreStream(torrentio('Filme 2026 480p DUBLADO\n👤 50', '480p'), { audio: 'dub', device: NATIVE });
+        expect(uhd).not.toBe(-Infinity);
+        expect(sd).toBeGreaterThan(uhd);
+        // TV 4K: o 4K não sofre o corte
+        const tv4k = { ...NATIVE, maxResolution: 2160 };
+        expect(scoreStream(torrentio('Filme 2026 2160p DUBLADO x265\n👤 50'), { audio: 'dub', device: tv4k })).toBeGreaterThan(uhd + 50);
+    });
+});
+
+describe('Enxame pequeno: arquivo grande com poucos seeders perde pontos', () => {
+    const torrentio = (title) => parseStream({ name: 'Torrentio\n1080p', title, infoHash: 'b'.repeat(40) }, { name: 'Torrentio' });
+    const score = (title) => scoreStream(torrentio(title), { audio: 'dub', device: TV_1080 });
+
+    test('6 GB com 14 seeders perde para 2 GB com os mesmos seeders', () => {
+        const big = score('Clayface 2026 1080p WEB-DL DUAL PT-BR\n👤 14 💾 6.03 GB');
+        const small = score('Clayface 2026 1080p WEB-DL DUAL PT-BR\n👤 14 💾 2 GB');
+        expect(big).not.toBe(-Infinity);
+        expect(small - big).toBeGreaterThan(5);
+        expect(small - big).toBeLessThanOrEqual(20);
+    });
+
+    test('com 25+ seeders o tamanho não pesa', () => {
+        expect(score('Filme 2026 1080p DUBLADO\n👤 40 💾 8 GB')).toBe(score('Filme 2026 1080p DUBLADO\n👤 40 💾 2 GB'));
+    });
+});
