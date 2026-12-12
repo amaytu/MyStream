@@ -23,7 +23,7 @@ O menu fica à esquerda (◀ abre, ▶ volta para o conteúdo) e o Início tem, 
 
 - **Banner de destaques**: os populares do momento (filmes e séries intercalados). ◀ ▶ trocam de destaque, o próximo aparece à direita e OK abre o título.
 - **Recomendado pra você**: primeiro, títulos parecidos com os 2 que você viu por último (os populares dos gêneros de cada um, até 3 gêneros, pelo Cinemeta; quem aparece em mais de um gênero sobe). Depois, completando, os populares. Fica de fora o que você já está vendo. As recomendações ficam guardadas por 24 h.
-- **Continuar assistindo**. Série com episódio novo já lançado ganha na capa o selo **"Novo episódio"** (ou "Novos episódios"); ele também aparece em Minha lista e nas outras fileiras. Quem descobre os episódios é o core, que confere as séries que você acompanha na abertura do app (no máximo a cada 6 h). O selo some quando você abre a série no player.
+- **Continuar assistindo**. Série com episódio novo já lançado ganha na capa o selo **"Novo episódio"** (ou "Novos episódios"); ele também aparece em "Assistir mais tarde" e nas outras fileiras, e no lugar do selo de "assistido". Quem descobre os episódios é o core, na abertura do app (no máximo a cada 6 h), e só para séries salvas em "Assistir mais tarde" que você já começou a ver: conta o episódio lançado depois da última vez que você assistiu. Série que está só no Continuar assistindo (vista sem salvar) não entra nessa conta. O selo some quando você abre a série no player.
 - **Filmes recentes** e **Séries recentes**: lançamentos do ano (e do anterior, no começo do ano), pelo Cinemeta.
 - **Animes recentes**: os animes em exibição (Kitsu).
 
