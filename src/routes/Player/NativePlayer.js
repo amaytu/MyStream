@@ -15,6 +15,7 @@ const { fetchSkipTimes, lookupFor } = require('stremio/services/SkipTimes/skipTi
 const { audioLanguagesFor, fetchCountry } = require('./audioLanguage');
 const usePlayer = require('./usePlayer');
 const { nativeStreamUrl, resumeTime, portugueseSubtitles, nextEpisode, episodeTag } = require('./nativeStream');
+const { matchSubtitles } = require('./subtitleMatch');
 
 const DEVICE = 'MyStream TV';
 const BLACK = { width: '100%', height: '100%', backgroundColor: '#000000' };
@@ -40,10 +41,31 @@ const NativePlayer = () => {
     const metaItem = player.metaItem?.type === 'Ready' ? player.metaItem.content : null;
     // a escolha "Assistir legendado" fica guardada por título (audioPreference)
     const wantsSubtitles = getAudioPreference(id) === 'sub';
+    // Legendas da mesma versão do vídeo primeiro (subtitleMatch): o player nativo fica com a
+    // primeira da lista que baixar, e a de outra versão aparece adiantada ou atrasada o episódio
+    // inteiro. null = ainda procurando (até 4 s, junto com o vídeo carregando); até lá nenhuma
+    // vai para o player. Sem resposta, ficam as que o core trouxer, como antes.
+    const [matched, setMatched] = React.useState(null);
+    const streamRef = React.useRef(selected);
+    streamRef.current = selected;
+    const addonsRef = React.useRef(profile.addons);
+    addonsRef.current = profile.addons;
+    React.useEffect(() => {
+        setMatched(null);
+        if (!wantsSubtitles || url === null) return;
+        let cancelled = false;
+        matchSubtitles({ addons: addonsRef.current, type, videoId, stream: streamRef.current }).then((list) => {
+            if (!cancelled) setMatched(list);
+        });
+        return () => {
+            cancelled = true;
+        };
+    }, [wantsSubtitles, url, type, videoId]);
     const subtitles = React.useMemo(() => portugueseSubtitles([
         player.selected?.stream?.subtitles ?? [],
+        matched ?? [],
         Array.isArray(player.subtitles) ? player.subtitles : [],
-    ]), [player.selected, player.subtitles]);
+    ]), [player.selected, player.subtitles, matched]);
     const episode = React.useMemo(() => (metaItem !== null ? episodeTag(metaItem.videos.find((video) => video.id === videoId)) : ''), [metaItem, videoId]);
     // fontes reserva (mesmo áudio): o player troca sozinho se esta falhar ou demorar
     const fallbacks = React.useMemo(() => (selected !== null ?
@@ -72,7 +94,7 @@ const NativePlayer = () => {
         if (url === null || player.selected === null || openedRef.current === url) return;
         if (player.metaItem?.type === 'Loading') return; // espera o nome/logo do título
         openedRef.current = url;
-        const initial = wantsSubtitles ? subtitles : [];
+        const initial = wantsSubtitles && matched !== null ? subtitles : [];
         initial.forEach((subtitle) => sentSubtitlesRef.current.add(subtitle.url));
         window.MyStreamTV.play(JSON.stringify({
             url,
@@ -93,7 +115,7 @@ const NativePlayer = () => {
         // a 1ª reserva já fica aquecida: se precisar trocar, ela começa rápido
         const reserve = selected !== null ? fallbacksFor(selected)[0] : null;
         if (reserve) prewarmTorrent(reserve, serverUrl);
-    }, [url, player, metaItem, episode, wantsSubtitles, subtitles, next, fallbacks, selected, serverUrl, audioLanguages]);
+    }, [url, player, metaItem, episode, wantsSubtitles, matched, subtitles, next, fallbacks, selected, serverUrl, audioLanguages]);
 
     // o país de origem chegou depois de o vídeo abrir: troca para a faixa original
     React.useEffect(() => {
@@ -138,10 +160,16 @@ const NativePlayer = () => {
                 audio: getAudioPreference(id),
                 device: deviceCapabilities({ streamingServerReady: true, nativePlayer: true }),
             }).then((ranked) => {
-                if (cancelled || ranked.length === 0) return;
+                if (cancelled || ranked.length === 0) return null;
                 const [best, ...rest] = ranked;
                 const nextUrl = nativeStreamUrl(best, serverUrl);
-                if (typeof nextUrl !== 'string') return;
+                if (typeof nextUrl !== 'string') return null;
+                // a legenda do próximo já vai escolhida pela versão da fonte dele
+                const nextSubtitles = wantsSubtitles ? matchSubtitles({ addons: profile.addons, type, videoId: next.id, stream: best }) : Promise.resolve([]);
+                return nextSubtitles.then((matchedNext) => ({ best, rest, nextUrl, matchedNext }));
+            }).then((found) => {
+                if (cancelled || found === null) return;
+                const { best, rest, nextUrl, matchedNext } = found;
                 // a tela do próximo episódio, quando abrir, encontra as mesmas reservas
                 rememberFallbacks(best, rest.slice(0, NEXT_FALLBACKS));
                 window.MyStreamTV.prepareNext(JSON.stringify({
@@ -151,7 +179,7 @@ const NativePlayer = () => {
                     episode: episodeTag(next),
                     startMs: 0,
                     showSubtitles: wantsSubtitles,
-                    subtitles: wantsSubtitles ? portugueseSubtitles([Array.isArray(best.subtitles) ? best.subtitles : []]) : [],
+                    subtitles: wantsSubtitles ? portugueseSubtitles([Array.isArray(best.subtitles) ? best.subtitles : [], matchedNext]) : [],
                     hasNext: nextEpisode(metaItem.videos, next.id) !== null,
                     fallbacks: rest.slice(0, NEXT_FALLBACKS).map((stream) => nativeStreamUrl(stream, serverUrl)).filter((value) => typeof value === 'string' && value !== nextUrl),
                     audioLanguages,
@@ -164,14 +192,15 @@ const NativePlayer = () => {
         };
     }, [url, next, metaItem, profile.addons, type, id, serverUrl, wantsSubtitles, audioLanguages]);
 
-    // Legendas que os addons devolveram depois que o player abriu: manda para o player nativo
+    // Legendas que chegaram depois que o player abriu: manda para o player nativo (as da mesma
+    // versão vão na frente; por isso espera a busca terminar)
     React.useEffect(() => {
-        if (!wantsSubtitles || openedRef.current === null || typeof window.MyStreamTV.subtitles !== 'function') return;
+        if (!wantsSubtitles || matched === null || openedRef.current === null || typeof window.MyStreamTV.subtitles !== 'function') return;
         const fresh = subtitles.filter((subtitle) => !sentSubtitlesRef.current.has(subtitle.url));
         if (fresh.length === 0) return;
         fresh.forEach((subtitle) => sentSubtitlesRef.current.add(subtitle.url));
         window.MyStreamTV.subtitles(JSON.stringify(fresh));
-    }, [wantsSubtitles, subtitles, url]);
+    }, [wantsSubtitles, matched, subtitles, url]);
 
     // o player nativo fechou: salva o progresso e volta (ou segue para o próximo episódio)
     React.useEffect(() => {

@@ -155,6 +155,8 @@ public class PlayerActivity extends Activity {
     // a fonte atual já foi conferida: tem vídeo que esta TV decodifica
     private boolean videoChecked;
     private SubtitleLoader.Result currentSubtitle;
+    // baixada e deixada de lado porque o vídeo já tem a do Brasil embutida; vale se a fonte trocar
+    private SubtitleLoader.Result skippedSubtitle;
     private TextView loadingHint;
 
     // pular abertura/resumo e hora dos créditos (ms; -1 = sem dado)
@@ -409,6 +411,7 @@ public class PlayerActivity extends Activity {
         serverRetried = false;
         videoChecked = false;
         currentSubtitle = null;
+        skippedSubtitle = null;
         introStart = introEnd = recapStart = recapEnd = outroStart = -1;
         skippedSegment = -1;
         skipButton.setVisibility(View.GONE);
@@ -542,6 +545,14 @@ public class PlayerActivity extends Activity {
         loadingHint.setVisibility(View.VISIBLE);
         if (loading.getVisibility() != View.VISIBLE) buffering.setVisibility(View.VISIBLE);
         message.setVisibility(View.GONE);
+        if (currentSubtitle == null && skippedSubtitle != null) {
+            // a embutida era do arquivo anterior; a outra fonte pode não ter: entra a baixada
+            currentSubtitle = skippedSubtitle;
+            skippedSubtitle = null;
+            player.setTrackSelectionParameters(player.getTrackSelectionParameters().buildUpon()
+                    .clearOverridesOfType(androidx.media3.common.C.TRACK_TYPE_TEXT)
+                    .build());
+        }
         prepare(currentSubtitle, position, playStarted || !showSubtitles);
         handler.removeCallbacks(startupWatchdog);
         if (!fallbackUrls.isEmpty()) handler.postDelayed(startupWatchdog, FALLBACK_TIMEOUT_MS);
@@ -785,6 +796,32 @@ public class PlayerActivity extends Activity {
         player.setTrackSelectionParameters(params.build());
     }
 
+    // "Forçada" só traduz placas e falas em outra língua: não serve como legenda do episódio
+    private static boolean isForcedSubtitle(androidx.media3.common.Format format) {
+        String label = format.label != null ? format.label.toLowerCase(java.util.Locale.ROOT) : "";
+        return (format.selectionFlags & androidx.media3.common.C.SELECTION_FLAG_FORCED) != 0
+                || label.contains("forced") || label.contains("forçad") || label.contains("forcad");
+    }
+
+    /** Seleciona a legenda completa do Brasil embutida no vídeo, se houver. */
+    private boolean useEmbeddedBrazil(androidx.media3.common.Tracks tracks) {
+        if (player == null) return false;
+        for (androidx.media3.common.Tracks.Group group : tracks.getGroups()) {
+            if (group.getType() != androidx.media3.common.C.TRACK_TYPE_TEXT) continue;
+            for (int i = 0; i < group.length; i++) {
+                androidx.media3.common.Format format = group.getTrackFormat(i);
+                if (!group.isTrackSupported(i) || !isBrazilSubtitle(format) || isForcedSubtitle(format)) continue;
+                android.util.Log.i("MyStreamPlayer", "legenda do Brasil embutida no vídeo (" + format.label + "); a baixada fica de reserva");
+                player.setTrackSelectionParameters(player.getTrackSelectionParameters().buildUpon()
+                        .setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_TEXT, false)
+                        .setOverrideForType(new androidx.media3.common.TrackSelectionOverride(group.getMediaTrackGroup(), i))
+                        .build());
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** Ponte JS: legendas que os addons devolveram depois que o player abriu. */
     static void offerSubtitlesToCurrent(java.util.List<String> urls) {
         PlayerActivity activity = current != null ? current.get() : null;
@@ -818,8 +855,18 @@ public class PlayerActivity extends Activity {
 
     private void applySubtitle(SubtitleLoader.Result subtitle) {
         subtitleApplied = true;
-        currentSubtitle = subtitle;
         handler.removeCallbacks(subtitleDeadline);
+        // O arquivo já tem legenda do Brasil: ela foi feita para ele e nunca fica adiantada nem
+        // atrasada. A baixada (que pode ser de outra versão do vídeo) fica de reserva.
+        if (useEmbeddedBrazil(player.getCurrentTracks())) {
+            skippedSubtitle = subtitle;
+            if (!playStarted) {
+                playStarted = true;
+                player.setPlayWhenReady(true);
+            }
+            return;
+        }
+        currentSubtitle = subtitle;
         // já tocando (a legenda chegou atrasada): recarrega no mesmo ponto; o servidor já tem os dados
         long position = playStarted ? player.getCurrentPosition() : startMs;
         // a embutida de Portugal pode ter desligado as legendas: a baixada (do Brasil) entra

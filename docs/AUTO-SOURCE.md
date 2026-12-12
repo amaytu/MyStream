@@ -59,3 +59,13 @@ Alguns lançamentos vêm em **Dolby Vision perfil 5** (só "DV", sem HDR10) ou *
 - O app da TV informa os decodificadores reais (`MyStreamTV.videoCodecs()`, via `MediaCodecList`): `hevc`, `hevc10`, `av1`, `dolbyVision`.
 - `scoreStream` descarta "DV" sem HDR10 numa TV sem Dolby Vision e HEVC 10-bit/HDR num decodificador só 8-bit; "DV HDR10" (perfil 8) fica, com −15 pontos.
 - Rede de segurança no player (`PlayerActivity.checkVideoDecodable`): se o arquivo tem vídeo mas nenhuma faixa decodificável, troca para a próxima fonte ("Esta TV não toca o vídeo desta fonte…").
+
+## Legenda da mesma versão do vídeo (legendado)
+
+Cada versão de um episódio começa num ponto diferente (a HDTV tem os cortes da emissora, a WEB-DL não), então uma legenda sincronizada para outra versão aparece adiantada ou atrasada o episódio inteiro. Em Brooklyn Nine-Nine T1E1, por exemplo, a legenda da HDTV entra cerca de 1 s antes da fala num vídeo WEB-DL.
+
+- O OpenSubtitles diz em cada legenda para qual versão ela foi feita (`movieReleaseName`, `releaseFormat`), mas o core do Stremio descarta esse dado. O player nativo pede as legendas direto aos addons de legenda, com o nome do arquivo nos extras (`src/routes/Player/subtitleMatch.js`).
+- Ordem: achada pelo hash do arquivo (se o addon mandar) → mesmo grupo de lançamento (ex.: `-NTb`) → mesma família (WEB, Blu-ray, HDTV, DVD; WEB e Blu-ray contam como próximas) → mesmo serviço (NF, AMZN…). Empate mantém a ordem do addon.
+- O hash não é calculado de propósito: num torrent ele baixa o último pedaço do arquivo enquanto o vídeo ainda está começando.
+- A busca dura até 4 s, junto com o vídeo carregando; sem resposta, o player fica com as legendas que o core trouxer.
+- Se o próprio arquivo tem legenda do Brasil completa (não a "forçada"), o player usa a embutida e deixa a baixada de reserva para o caso de trocar de fonte (`PlayerActivity.useEmbeddedBrazil`).
