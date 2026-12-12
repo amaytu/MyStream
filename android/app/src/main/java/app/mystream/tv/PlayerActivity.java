@@ -75,6 +75,8 @@ public class PlayerActivity extends Activity {
     // Legendado: o vídeo já carrega enquanto a legenda baixa; só dá play sem legenda depois disso
     private static final long SUBTITLE_WAIT_MS = 7000;
     private static final long SUBTITLE_LOAD_MS = 8000;
+    // marca a legenda baixada nas faixas do player (para não confundir com a embutida no arquivo)
+    private static final String DOWNLOADED_SUBTITLE_ID = "mystream-baixada";
     // últimos 60 s do episódio: o botão "Próximo episódio" aparece sozinho, já selecionado
     private static final long NEXT_PROMPT_MS = 60000;
     public static final String RESULT_TIME_MS = "timeMs";
@@ -154,6 +156,8 @@ public class PlayerActivity extends Activity {
     private boolean serverRetried;
     // a fonte atual já foi conferida: tem vídeo que esta TV decodifica
     private boolean videoChecked;
+    // as faixas desta fonte já foram conferidas atrás de legenda do Brasil embutida
+    private boolean embeddedChecked;
     private SubtitleLoader.Result currentSubtitle;
     // baixada e deixada de lado porque o vídeo já tem a do Brasil embutida; vale se a fonte trocar
     private SubtitleLoader.Result skippedSubtitle;
@@ -288,6 +292,8 @@ public class PlayerActivity extends Activity {
                     }
                 }
                 avoidPortugalSubtitle(tracks);
+                preferEmbeddedBrazil(tracks);
+                logSubtitle(tracks);
                 checkVideoDecodable(tracks);
             }
 
@@ -803,6 +809,10 @@ public class PlayerActivity extends Activity {
                 || label.contains("forced") || label.contains("forçad") || label.contains("forcad");
     }
 
+    private static boolean isDownloadedSubtitle(androidx.media3.common.Format format) {
+        return format.id != null && format.id.contains(DOWNLOADED_SUBTITLE_ID);
+    }
+
     /** Seleciona a legenda completa do Brasil embutida no vídeo, se houver. */
     private boolean useEmbeddedBrazil(androidx.media3.common.Tracks tracks) {
         if (player == null) return false;
@@ -810,8 +820,8 @@ public class PlayerActivity extends Activity {
             if (group.getType() != androidx.media3.common.C.TRACK_TYPE_TEXT) continue;
             for (int i = 0; i < group.length; i++) {
                 androidx.media3.common.Format format = group.getTrackFormat(i);
-                if (!group.isTrackSupported(i) || !isBrazilSubtitle(format) || isForcedSubtitle(format)) continue;
-                android.util.Log.i("MyStreamPlayer", "legenda do Brasil embutida no vídeo (" + format.label + "); a baixada fica de reserva");
+                if (isDownloadedSubtitle(format) || !group.isTrackSupported(i) || !isBrazilSubtitle(format) || isForcedSubtitle(format)) continue;
+                android.util.Log.i("MyStreamPlayer", "legenda do Brasil embutida no vídeo (" + format.label + "); usando ela");
                 player.setTrackSelectionParameters(player.getTrackSelectionParameters().buildUpon()
                         .setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_TEXT, false)
                         .setOverrideForType(new androidx.media3.common.TrackSelectionOverride(group.getMediaTrackGroup(), i))
@@ -820,6 +830,33 @@ public class PlayerActivity extends Activity {
             }
         }
         return false;
+    }
+
+    /**
+     * Quando as faixas do vídeo chegam, a legenda do Brasil completa embutida no arquivo ganha.
+     * Cobre a baixada que entrou antes de o vídeo dizer quais faixas tem (comum em torrent: a
+     * legenda chega antes do cabeçalho do arquivo; ela continua carregada, só não aparece) e o
+     * arquivo com a "forçada" e a completa (o ExoPlayer podia escolher a forçada).
+     */
+    private void preferEmbeddedBrazil(androidx.media3.common.Tracks tracks) {
+        if (player == null || !showSubtitles || embeddedChecked) return;
+        if (!tracks.containsType(androidx.media3.common.C.TRACK_TYPE_VIDEO)) return; // faixas do vídeo ainda não chegaram
+        embeddedChecked = true;
+        useEmbeddedBrazil(tracks);
+    }
+
+    // diagnóstico: qual legenda está na tela (embutida ou baixada)
+    private void logSubtitle(androidx.media3.common.Tracks tracks) {
+        if (!showSubtitles) return;
+        for (androidx.media3.common.Tracks.Group group : tracks.getGroups()) {
+            if (group.getType() != androidx.media3.common.C.TRACK_TYPE_TEXT) continue;
+            for (int i = 0; i < group.length; i++) {
+                if (!group.isTrackSelected(i)) continue;
+                androidx.media3.common.Format format = group.getTrackFormat(i);
+                android.util.Log.i("MyStreamPlayer", "legenda: " + (isDownloadedSubtitle(format) ? "baixada" : "embutida")
+                        + " (" + format.language + (format.label != null ? ", " + format.label : "") + ")");
+            }
+        }
     }
 
     /** Ponte JS: legendas que os addons devolveram depois que o player abriu. */
@@ -887,10 +924,12 @@ public class PlayerActivity extends Activity {
 
     private void prepare(SubtitleLoader.Result subtitle, long positionMs, boolean play) {
         if (player == null || url == null) return;
+        embeddedChecked = false; // fonte nova (ou a mesma recarregada): confere as faixas de novo
         MediaItem.Builder item = new MediaItem.Builder().setUri(Uri.parse(url));
         if (subtitle != null) {
             item.setSubtitleConfigurations(java.util.Collections.singletonList(
                     new MediaItem.SubtitleConfiguration.Builder(Uri.fromFile(subtitle.file))
+                            .setId(DOWNLOADED_SUBTITLE_ID)
                             .setMimeType(subtitle.mimeType)
                             .setLanguage("pt-BR")
                             .setSelectionFlags(androidx.media3.common.C.SELECTION_FLAG_DEFAULT)
