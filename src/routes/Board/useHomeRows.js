@@ -9,6 +9,7 @@
 const React = require('react');
 const { buildNewEpisodes, loadMetas, cachedMetas } = require('stremio/services/NewEpisodes');
 const { recommendationsFor, cachedRecommendations } = require('stremio/services/Recommendations');
+const { cachedHome, loadHome, recommendedFor } = require('stremio/services/HomeCatalogs');
 
 const useNewEpisodes = (notifications) => {
     const [metas, setMetas] = React.useState(() => cachedMetas());
@@ -43,4 +44,25 @@ const useBecauseYouWatched = (continueWatching) => {
     return rows.filter((row) => row.items.length > 0);
 };
 
-module.exports = { useNewEpisodes, useBecauseYouWatched };
+/**
+ * Banner, populares e lançamentos (services/HomeCatalogs). Com algo guardado, mostra o que está
+ * guardado e atualiza por trás para a próxima visita (nada troca enquanto você navega); na
+ * primeira abertura, mostra assim que chegar.
+ */
+const useHomeCatalogs = () => {
+    const [home, setHome] = React.useState(() => cachedHome());
+    React.useEffect(() => {
+        const empty = home.featured.length === 0 && home.movies.length === 0;
+        if (home.fresh) return;
+        let alive = true;
+        loadHome().then((fresh) => {
+            if (alive && empty) setHome({ ...fresh, fresh: true });
+        });
+        return () => {
+            alive = false;
+        };
+    }, []); // eslint-disable-line react-hooks/exhaustive-deps
+    return home;
+};
+
+module.exports = { useNewEpisodes, useBecauseYouWatched, useHomeCatalogs, recommendedFor };

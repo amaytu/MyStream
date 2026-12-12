@@ -1,10 +1,10 @@
 // Copyright (C) 2026 MyStream contributors — GPL-2.0
 
-@bg: #0B0B0D;
-@surface: #1C1C21;
-@text: #F5F5F7;
-@muted: #A0A0AA;
-@accent: #7B61FF;
+@bg: #0C0D10;
+@surface: #1E2128;
+@text: #F4F4F6;
+@muted: #8E929F;
+@accent: #D8D2C7;
 @ease: cubic-bezier(0.2, 0, 0, 1);
 
 .picker {
@@ -16,7 +16,7 @@
     align-items: center;
     justify-content: center;
     gap: 1.5rem;
-    background: radial-gradient(ellipse at 50% 30%, #1A1530 0%, @bg 65%);
+    background: radial-gradient(ellipse at 50% 30%, #1E2128 0%, @bg 65%);
     color: @text;
 }
 
@@ -24,7 +24,8 @@
     margin: 0;
     font-size: 2.75rem;
     font-weight: 800;
-    letter-spacing: -0.01em;
+    font-family: var(--font-display);
+    letter-spacing: -0.03em;
     text-align: center;
 }
 
@@ -39,6 +40,8 @@
 
 .grid {
     display: flex;
+    // o reset global põe overflow: hidden em tudo; aqui o foco (escala + anel) passa da borda
+    overflow: visible;
     flex-wrap: wrap;
     justify-content: center;
     gap: 2rem;
@@ -47,6 +50,7 @@
 
 .tile {
     display: flex;
+    overflow: visible;
     flex-direction: column;
     align-items: center;
     gap: 0.875rem;
@@ -72,8 +76,8 @@
         color: @text;
         transform: scale(1.08);
 
-        .avatar {
-            box-shadow: 0 0 0 0.25rem #FFFFFF;
+        .avatar::after {
+            opacity: 1;
         }
     }
 
@@ -86,6 +90,7 @@
 .avatar-wrap {
     position: relative;
     display: block;
+    overflow: visible;
 }
 
 .pencil {
@@ -102,6 +107,7 @@
 .avatar {
     position: relative;
     display: flex;
+    overflow: visible; // o anel (::after) fica fora da foto
     align-items: center;
     justify-content: center;
     width: 8.5rem;
@@ -110,6 +116,20 @@
     color: #FFFFFF;
     font-size: 3.75rem;
     font-weight: 800;
+    font-family: var(--font-display);
+
+    // anel de foco separado da foto (respiro escuro), pronto e invisível: no foco só a opacidade
+    // muda. Colado na foto (box-shadow) ele vazava como cantos brancos atrás da borda arredondada.
+    &::after {
+        content: '';
+        position: absolute;
+        inset: -0.5rem;
+        border: 0.1875rem solid @text;
+        border-radius: 1.75rem;
+        opacity: 0;
+        transition: opacity 150ms @ease;
+        pointer-events: none;
+    }
 
     &.big {
         width: 10rem;
@@ -122,6 +142,10 @@
         background-color: transparent;
         color: @muted;
         font-weight: 400;
+
+        &::after {
+            inset: -0.6875rem; // descontando a borda tracejada
+        }
     }
 }
 
@@ -152,7 +176,7 @@
 
 .primary {
     background-color: @accent;
-    color: #FFFFFF;
+    color: #0C0D10;
 }
 
 .danger {
@@ -263,6 +287,7 @@
 
 .edit-photo {
     display: flex;
+    overflow: visible;
     flex-direction: column;
     align-items: center;
     gap: 0.75rem;
@@ -282,8 +307,8 @@
         color: @text;
         transform: scale(1.06);
 
-        .avatar {
-            box-shadow: 0 0 0 0.25rem #FFFFFF;
+        .avatar::after {
+            opacity: 1;
         }
     }
 }
@@ -408,8 +433,8 @@
 
     &:focus,
     &:focus-visible {
-        outline: 0.25rem solid #FFFFFF;
-        outline-offset: 0.1875rem;
+        outline: 0.1875rem solid @text;
+        outline-offset: 0.3125rem;
         transform: scale(1.08);
         will-change: transform;
     }
