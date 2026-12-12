@@ -63,6 +63,18 @@
         -webkit-line-clamp: unset;
     }
 
+    // MyStream: o português (logo, título, sinopse) ainda não chegou: fica invisível (sem mudar
+    // o layout) e aparece com um fade quando chega; assim o logo em inglês não pisca antes
+    .logo,
+    .description,
+    .title {
+        transition: opacity 200ms ease-out;
+    }
+
+    .waiting {
+        opacity: 0;
+    }
+
     .more {
         flex: none;
         align-self: center;

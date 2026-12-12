@@ -4,8 +4,12 @@
 
 A cada abertura do app (depois do login), a TV pergunta **quem está assistindo**. Cada perfil tem o próprio **Continuar assistindo**, progresso, vistos, **Assistir mais tarde** e escolhas Dublado/Legendado. Até 5 perfis.
 
-- **Adicionar perfil**: nome digitado no teclado da tela (as iniciais viram maiúsculas sozinhas).
-- **Gerenciar perfis → escolher um**: exclui (não dá para excluir o perfil em uso). A exclusão chega às outras TVs.
+- **Adicionar perfil**: nome digitado no teclado da tela (as iniciais viram maiúsculas sozinhas). O perfil novo já ganha uma **foto sorteada**.
+- **Gerenciar perfis → escolher um** (como na Netflix): tela **Editar perfil** com
+  - **Trocar foto**: grade com imagens dos filmes e séries em alta (a mesma lista do Cinemeta da tela de login, guardada por uma semana), recortadas no quadrado; **Sortear** escolhe uma ao acaso e **Só a inicial** volta para a letra sobre a cor;
+  - **nome** (abre o teclado da tela);
+  - **Excluir perfil** (não dá para excluir o perfil em uso: entre em outro antes).
+  Nada muda até apertar **Salvar**. Edições e exclusões chegam às outras TVs: na sincronização vale a edição mais nova (`updatedAt` do perfil). Se uma foto não carregar (sem internet), aparece a inicial.
 - **Ajustes → Perfil → Trocar perfil**: volta para a escolha.
 - O primeiro perfil recebe o primeiro nome da conta Google e fica com o histórico que a TV já tinha.
 
@@ -15,12 +19,19 @@ Com a conta Google, todos os perfis sincronizam (arquivo da nuvem v2; o formato 
 
 ## Início
 
-Depois de **Continuar assistindo**:
+O menu fica à esquerda (◀ abre, ▶ volta para o conteúdo) e o Início tem, nesta ordem:
 
-- **Novos episódios**: um cartão por série/anime da sua biblioteca que ganhou episódio novo, já com "T2 · E5" e abrindo direto no episódio. Quem descobre os episódios é o core (notificações puxadas na abertura); o app só busca nome e capa (guardados por 12 h).
-- **Porque você assistiu X**: para os 2 títulos vistos por último, os populares dos gêneros dele (até 3 gêneros, pelo Cinemeta). Quem aparece em mais de um gênero sobe; fica de fora o que você já está vendo. Guardado por 24 h.
+- **Banner de destaques**: os populares do momento (filmes e séries intercalados). ◀ ▶ trocam de destaque, o próximo aparece à direita e OK abre o título.
+- **Recomendado pra você**: primeiro, títulos parecidos com os 2 que você viu por último (os populares dos gêneros de cada um, até 3 gêneros, pelo Cinemeta; quem aparece em mais de um gênero sobe). Depois, completando, os populares. Fica de fora o que você já está vendo. As recomendações ficam guardadas por 24 h.
+- **Continuar assistindo**.
+- **Filmes recentes** e **Séries recentes**: lançamentos do ano (e do anterior, no começo do ano), pelo Cinemeta.
+- **Animes recentes**: os animes em exibição (Kitsu).
 
-Como o Top 10, essas fileiras **só aparecem prontas**: o que falta é buscado em segundo plano e entra na próxima visita ao Início (nenhuma fileira surge no meio da navegação).
+Banner e lançamentos ficam guardados por 6 h (`services/HomeCatalogs`). Com algo guardado, o Início abre na hora e atualiza por trás para a próxima visita (nada troca enquanto você navega).
+
+### Em português
+
+Títulos, sinopses, logos e episódios vêm em português do TMDB, pelo addon público do ElfHosted, sem chave (`services/PtBr`). O nome de cada cartão é buscado quando ele aparece na tela e fica guardado na TV. Sem tradução, fica o texto original. Se o serviço falhar 3 vezes seguidas, o app para de tentar por 10 min.
 
 ## Atualização automática
 

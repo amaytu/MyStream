@@ -18,6 +18,9 @@ const languagePoints = (p, audio) => {
 
 const qualityPoints = (p, device) => {
     if (p.resolution === null) return UNKNOWN_RESOLUTION_POINTS;
+    // 4K numa TV que não é 4K: o decodificador costuma não dar conta (na Mi TV 720p o HEVC 4K
+    // falhou com erro de decodificação). Só como último recurso, abaixo até do 480p.
+    if (p.resolution >= 2160 && device.maxResolution < 2160) return 15;
     if (p.resolution > device.maxResolution) {
         // a TV não aproveita: mesma nota da resolução máxima, menos o custo de banda
         return (RESOLUTION_POINTS[device.maxResolution] || UNKNOWN_RESOLUTION_POINTS) - 10;
@@ -35,6 +38,15 @@ const torrentPoints = (seeders) => {
     return Math.min(50, 12 * Math.log2(seeders + 1));
 };
 
+// Arquivo grande em enxame pequeno: cada GB a mais é mais tempo dependendo dos poucos seeders, e
+// é aí que o vídeo trava. Até -20 (6 GB com 14 seeders ≈ -10); com 25+ seeders não conta.
+const SMALL_SWARM = 25;
+const swarmPoints = (p) => {
+    if (p.seeders === null || p.sizeMb === null || p.seeders >= SMALL_SWARM) return 0;
+    const gb = p.sizeMb / 1024;
+    return -Math.min(20, gb * 4 * ((SMALL_SWARM - p.seeders) / SMALL_SWARM));
+};
+
 const speedPoints = (p, device) => {
     if (p.local === 'file') return PC_FILE_POINTS;
     if (p.local === 'boost') return p.seeders === 0 ? -Infinity : PC_BOOST_POINTS + torrentPoints(p.seeders);
@@ -42,18 +54,25 @@ const speedPoints = (p, device) => {
     if (p.kind === 'torrent') {
         if (!device.torrents) return -Infinity;
         if (p.seeders === 0) return -Infinity;
-        return torrentPoints(p.seeders);
+        return torrentPoints(p.seeders) + swarmPoints(p);
     }
     return -Infinity; // YouTube/links externos: fora do fluxo automático
 };
 
 const compatibilityPoints = (p, device) => {
+    let points = 0;
     if (p.hevc && !device.hevc) return -Infinity;
     if (p.av1 && !device.av1) return -Infinity;
+    // HEVC 10-bit (HDR é sempre 10-bit) num decodificador só 8-bit: toca o áudio com a tela preta
+    if (p.hevc && (p.tenBit || p.hdr) && device.hevc10 === false) return -Infinity;
+    // Dolby Vision sem camada HDR10 (perfil 5) numa TV sem DV: não há decodificador, tela preta
+    if (p.dolbyVision && !device.dolbyVision) {
+        if (!p.hdr10) return -Infinity;
+        points -= 15; // "DV HDR": mostra a camada HDR10, mas é a aposta mais arriscada
+    }
     if (p.notWebReady && !device.nativePlayer) return -Infinity;
     // áudio que o player desta TV não decodifica (ex.: AC3/DTS no navegador) = vídeo mudo
     if (p.audioCodec && device.audio && device.audio[p.audioCodec] === false) return -Infinity;
-    let points = 0;
     if (p.hdr && !device.hdr) points -= 20; // toca, mas com cores lavadas
     if (p.cam) points -= 300;
     if (p.sizeMb !== null && p.sizeMb > 20 * 1024) points -= 20; // arquivos gigantes demoram para bufferizar

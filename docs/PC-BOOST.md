@@ -61,8 +61,6 @@ Instalação e configuração: [`boost-server/README.md`](../boost-server/README
 
 ## 3. Integração no app da TV
 
-![Ajustes → PC Boost](screenshots/pc-boost.png)
-
 Ponte nativa (`window.MyStreamTV`): `boostStatus()`, `boostLink({name,url})`, `setBoostServer(endereço)`, `boostUnlink()`, `boostRescan()`, `boostWatch()`, `boostUpstreams([urls])`.
 
 | Requisito | Como foi feito |
@@ -96,7 +94,7 @@ O motor da TV é o [Rivulet Engine](https://github.com/rivulet-kodi/rivulet-engi
 - [x] `RIVULET_TORRENT_IDLE_TIMEOUT` padrão (300 s): casa com a janela de 4 min do pré-aquecimento.
 
 **Rede P2P**
-- [x] `RIVULET_PEERS_PER_TORRENT` = **60 no cabo**, **35 no Wi-Fi** (meia-abertas = metade). Chips Wi-Fi de TV (muitas vezes 1×1, 2,4 GHz) perdem vazão com conexões demais disputando o rádio.
+- [x] `RIVULET_PEERS_PER_TORRENT` = **100 no cabo**, **35 no Wi-Fi** (meia-abertas = metade). Chips Wi-Fi de TV (muitas vezes 1×1, 2,4 GHz) perdem vazão com conexões demais disputando o rádio.
 - [x] `RIVULET_MAX_SEED_RATIO=1.0` só no Wi-Fi: upload e download dividem o mesmo canal half-duplex.
 - [x] `RIVULET_TRACKERS_MAX=15` (padrão 5): mais trackers rápidos no começo.
 - [x] Limites de velocidade do perfil Stremio removidos (`btDownloadSpeedHardLimit/SoftLimit = 0`).

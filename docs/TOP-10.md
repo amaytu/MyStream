@@ -2,8 +2,6 @@
 
 No topo de **Filmes**, **Séries**, **Animes**, de cada **Tema** (Ação, Terror, Suspense, Romance…) e de **Lançamentos** aparece a fileira **TOP 10** com números grandes ao lado da capa.
 
-![Top 10](screenshots/top10.png)
-
 ## Como a lista é montada
 
 1. **Candidatos**: os 30 primeiros do próprio catálogo da tela (Cinemeta "Popular"/"Lançamentos", já filtrado pelo gênero do Tema, ou o catálogo do Anime Kitsu).

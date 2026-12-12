@@ -81,4 +81,4 @@ const videoFromHref = (videos, href) => {
     return videos.find((video) => video && video.id === id) ?? null;
 };
 
-module.exports = { nativeStreamUrl, resumeTime, portugueseSubtitles, nextEpisode, episodeTag, videoFromHref };
+module.exports = { nativeStreamUrl, resumeTime, portugueseSubtitles, nextEpisode, episodeTag, videoFromHref, BRAZILIAN };
