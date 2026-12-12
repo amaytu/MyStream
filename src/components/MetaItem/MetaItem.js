@@ -110,7 +110,8 @@ const MetaItem = React.memo(({ className, type, name: originalName, translateId,
                             null
                     }
                     {
-                        watched ?
+                        // MyStream: com episódio novo a série não está mais em dia, e o selo ocupa o topo
+                        watched && !(newEpisodes > 0) ?
                             <WatchedBadge className={styles['watched-icon-layer']} />
                             :
                             null
