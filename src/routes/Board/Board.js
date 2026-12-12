@@ -69,6 +69,7 @@ const Board = () => {
                                 title={HOME_TEXT.recommended}
                                 catalog={recommended}
                                 itemComponent={MetaItem}
+                                notifications={notifications}
                             />
                             :
                             null
@@ -92,6 +93,7 @@ const Board = () => {
                             title={row.title}
                             catalog={row}
                             itemComponent={MetaItem}
+                            notifications={notifications}
                         />
                     ))}
                 </div>

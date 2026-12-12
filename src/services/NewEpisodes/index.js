@@ -23,6 +23,23 @@ const episodeLabel = ({ season, episode }) => {
     return season !== null && Number.isFinite(season) ? `T${season} · E${episode}` : `E${episode}`;
 };
 
+/** Só os episódios que já saíram (o core às vezes guarda um aviso com data futura). */
+const releasedVideos = (videos, now = Date.now()) => (Array.isArray(videos) ? videos : [])
+    .filter((video) => video && typeof video.videoId === 'string')
+    .filter((video) => !(Date.parse(video.videoReleased) > now));
+
+/**
+ * Selo "Novo episódio" do cartão: quantos episódios novos, já lançados, da série `metaId` o
+ * core avisou. O aviso some quando o player abre a série (o core o dispensa no Load).
+ */
+const newEpisodesCount = (notifications, metaId, now = Date.now()) => {
+    const items = notifications && notifications.items && typeof notifications.items === 'object' ? notifications.items : null;
+    if (items === null || typeof metaId !== 'string') return 0;
+    return releasedVideos(items[metaId], now).length;
+};
+
+const newEpisodesLabel = (count) => (count > 1 ? 'Novos episódios' : 'Novo episódio');
+
 /**
  * Lista da fileira a partir das notificações do core.
  * @param {{ items: Object<string, Array<{ metaId, videoId, videoReleased }>> }} notifications
@@ -33,9 +50,7 @@ const buildNewEpisodes = (notifications, metas, now = Date.now()) => {
     const items = notifications && notifications.items && typeof notifications.items === 'object' ? notifications.items : {};
     const out = [];
     for (const [metaId, videos] of Object.entries(items)) {
-        const list = (Array.isArray(videos) ? videos : [])
-            .filter((video) => video && typeof video.videoId === 'string')
-            .filter((video) => !(Date.parse(video.videoReleased) > now)); // só os que já saíram
+        const list = releasedVideos(videos, now);
         if (list.length === 0) continue;
         list.sort((a, b) => (Date.parse(b.videoReleased) || 0) - (Date.parse(a.videoReleased) || 0));
         const newest = list[0];
@@ -124,4 +139,4 @@ const loadMetas = async (metaIds, fetchImpl = globalThis.fetch, now = Date.now()
     return have;
 };
 
-module.exports = { buildNewEpisodes, loadMetas, cachedMetas, episodeOf, episodeLabel };
+module.exports = { buildNewEpisodes, loadMetas, cachedMetas, episodeOf, episodeLabel, newEpisodesCount, newEpisodesLabel };
