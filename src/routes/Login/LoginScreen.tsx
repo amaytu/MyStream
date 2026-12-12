@@ -94,7 +94,7 @@ const QrCode = ({ rows }: { rows: string[] }) => {
     return (
         <svg className={styles['qr']} viewBox={`0 0 ${rows.length} ${rows.length}`} shapeRendering={'crispEdges'} role={'img'} aria-label={'QR code para entrar com Google'}>
             <rect width={rows.length} height={rows.length} fill={'#FFFFFF'} />
-            <path d={path} fill={'#0B0B0D'} />
+            <path d={path} fill={'#0C0D10'} />
         </svg>
     );
 };

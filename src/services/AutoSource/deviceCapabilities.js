@@ -15,6 +15,19 @@ const canPlay = (video, type) => {
     }
 };
 
+/** { hevc, hevc10, av1, dolbyVision } pelo Android (MediaCodecList), ou {} fora do app da TV. */
+const nativeVideoCodecs = (bridge) => {
+    try {
+        if (!bridge || typeof bridge.videoCodecs !== 'function') return {};
+        const codecs = JSON.parse(bridge.videoCodecs());
+        const out = {};
+        for (const key of ['hevc', 'hevc10', 'av1', 'dolbyVision']) if (typeof codecs[key] === 'boolean') out[key] = codecs[key];
+        return out;
+    } catch (_) {
+        return {};
+    }
+};
+
 const deviceCapabilities = ({ streamingServerReady = false, nativePlayer = false } = {}) => {
     if (cached === null) {
         const video = document.createElement('video');
@@ -27,11 +40,16 @@ const deviceCapabilities = ({ streamingServerReady = false, nativePlayer = false
             panel = 0;
         }
         const height = Math.max(panel, Math.round(window.screen.height * (window.devicePixelRatio || 1)));
+        const hevc = canPlay(video, 'video/mp4; codecs="hvc1.1.6.L150.B0"') || canPlay(video, 'video/mp4; codecs="hev1.1.6.L150.B0"');
         cached = {
             maxResolution: height >= 2000 ? 2160 : height >= 1000 ? 1080 : 720,
-            hevc: canPlay(video, 'video/mp4; codecs="hvc1.1.6.L150.B0"') || canPlay(video, 'video/mp4; codecs="hev1.1.6.L150.B0"'),
+            hevc,
+            hevc10: hevc && canPlay(video, 'video/mp4; codecs="hvc1.2.4.L150.B0"'),
             av1: canPlay(video, 'video/mp4; codecs="av01.0.08M.08"'),
+            dolbyVision: canPlay(video, 'video/mp4; codecs="dvh1.05.06"'),
             hdr: typeof window.matchMedia === 'function' && window.matchMedia('(dynamic-range: high)').matches,
+            // app da TV: os decodificadores do hardware (os que o player nativo usa) valem mais
+            ...nativeVideoCodecs(bridge),
         };
     }
     // torrents dependem do streaming server; player nativo (Tizen/webOS) aceita MKV etc.

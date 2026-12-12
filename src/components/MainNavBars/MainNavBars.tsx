@@ -9,10 +9,14 @@ import { useContentGamepadNavigation } from 'stremio/services/GamepadNavigation'
 import useGridNavigation from 'stremio/common/useGridNavigation';
 import useFocusMemory from 'stremio/common/useFocusMemory';
 import { useRouteActive } from 'stremio/common/useRouteFocused';
-import { pickVertical } from 'stremio/common/gridNavigation';
+import { listProfiles, initialOf } from 'stremio/services/Profiles';
+import { MYSTREAM_SYMBOL } from 'stremio/common/brand';
+import NavIcon from './icons';
 import styles from './MainNavBars.less';
 
-// MyStream: barra superior com texto (pedido do usuário: nada de barra lateral nem ícones).
+// MyStream: menu lateral flutuante (inspirado nos apps de streaming de TV). Fechado, mostra só
+// os ícones; com o foco nele, abre com os nomes e escurece o conteúdo. ◀ na borda esquerda do
+// conteúdo abre; ▶ volta para onde estava. Abre/fecha só com opacity/transform (:focus-within).
 // Sem Addons (o AutoSource escolhe a fonte) e sem Calendário.
 // "Assistir mais tarde" é a biblioteca filtrada (services/WatchLater).
 const TABS = [
@@ -23,10 +27,11 @@ const TABS = [
     { id: 'animes', label: 'Animes', href: ANIME_HREF },
     { id: 'themes', label: 'Temas', href: '/themes' },
     { id: 'library', label: 'Assistir mais tarde', href: '/library' },
+    { id: 'settings', label: 'Ajustes', href: '/settings' },
 ];
-const SETTINGS_TAB = { id: 'settings', label: 'Ajustes', href: '/settings' };
-const BRAND = 'MS';
 const NAV_LABEL = 'Menu principal';
+const SWITCH_LABEL = 'Trocar perfil';
+const FOCUSABLE = '[tabindex]:not([tabindex="-1"]), a[href]:not([tabindex="-1"]), button:not([tabindex="-1"])';
 
 const getSelectedTab = (route: string | undefined, pathname: string, search: string) => {
     if (route === 'discover') {
@@ -40,11 +45,30 @@ const getSelectedTab = (route: string | undefined, pathname: string, search: str
     return route;
 };
 
-// quando uma aba foi escolhida com OK (a tela nova mantém o foco na aba)
-let lastTabActivation = 0;
-const TAB_FOCUS_WINDOW_MS = 3000;
-const markTabActivation = () => {
-    lastTabActivation = Date.now();
+const firstVisible = (scope: HTMLElement | null): HTMLElement | null => {
+    if (scope === null) return null;
+    return Array.from(scope.querySelectorAll<HTMLElement>(FOCUSABLE)).find((element) => {
+        const rect = element.getBoundingClientRect();
+        return rect.width > 0 && rect.bottom > 0 && rect.top < window.innerHeight;
+    }) ?? null;
+};
+
+const activeProfile = () => {
+    try {
+        const state = listProfiles();
+        return state.list.find((profile: { id: string }) => profile.id === state.active) ?? state.list[0] ?? null;
+    } catch (_) {
+        return null;
+    }
+};
+
+const ProfileAvatar = ({ name, color, url }: { name: string, color: string, url: string | null }) => {
+    const [broken, setBroken] = React.useState(false);
+    return (
+        <span className={styles['avatar']} style={{ backgroundColor: color }}>
+            {url !== null && !broken ? <img src={url} alt={''} onError={() => setBroken(true)} /> : initialOf(name)}
+        </span>
+    );
 };
 
 type Props = {
@@ -56,86 +80,136 @@ type Props = {
 
 const MainNavBars = memo(({ className, route, children }: Props) => {
     const { pathname, search } = useLocation();
-    const contentRef = React.useRef(null);
-    const rootRef = React.useRef<HTMLDivElement>(null);
-    // Voltar para esta tela (ou abri-la por uma aba): o foco volta para onde estava; na
-    // primeira vez, fica na aba atual (▼ desce para o conteúdo)
+    const contentRef = React.useRef<HTMLDivElement>(null);
+    const lastContentRef = React.useRef<HTMLElement | null>(null);
+    // Voltar para esta tela (ou abri-la pelo menu): o foco volta para onde estava no conteúdo;
+    // na primeira vez, o primeiro item visível (o Início foca o próprio banner)
     const routeActive = useRouteActive();
-    // No Início o foco próprio ("Assistir" do destaque) vale, salvo se a tela veio de uma aba.
-    // Nas outras telas (inclusive recriadas ao Voltar), a aba atual: ▼ desce para o conteúdo.
     const isHome = route === 'board';
-    const currentTab = React.useCallback(() => (
-        !isHome || Date.now() - lastTabActivation < TAB_FOCUS_WINDOW_MS ? rootRef.current?.querySelector<HTMLElement>('nav [aria-current="page"]') ?? null : null
-    ), [isHome]);
-    useFocusMemory(rootRef, routeActive, currentTab);
+    const contentFallback = React.useCallback(() => (isHome ? null : firstVisible(contentRef.current)), [isHome]);
+    useFocusMemory(contentRef, routeActive, contentFallback);
     const selected = getSelectedTab(route, pathname, search);
+    const profile = React.useMemo(activeProfile, [routeActive]);
 
-    // Subindo do conteúdo para a barra, o foco cai na aba atual (não na que estiver mais perto
-    // na horizontal): fica claro onde você está e ◀▶ trocam de aba a partir dali.
+    // Escolheu um item do menu: o foco vai para o conteúdo assim que o primeiro item surgir
+    // (o catálogo ainda carregando deixava o foco perdido e o 1º ◀ ou OK só servia para achá-lo;
+    // entre Filmes/Séries/Animes a tela é a mesma e o foco ficava no menu aberto).
+    // Por ~6 s, se o foco se perder (o catálogo novo substituiu os cartões), volta ao 1º item.
+    const fromMenuRef = React.useRef(false);
+    const navRef = React.useRef<HTMLElement>(null);
+    const locationKey = pathname + search;
+    React.useEffect(() => {
+        if (!routeActive || isHome) return;
+        let tries = 0;
+        const timer = setInterval(() => {
+            tries += 1;
+            if (tries > 40) {
+                fromMenuRef.current = false;
+                clearInterval(timer);
+                return;
+            }
+            const content = contentRef.current;
+            if (content === null || content.getClientRects().length === 0) return;
+            const active = document.activeElement as HTMLElement | null;
+            const inMenu = fromMenuRef.current && active !== null && navRef.current?.contains(active) === true;
+            const lost = active === null || active === document.body || active.getClientRects().length === 0 || inMenu;
+            if (!lost) return;
+            const first = firstVisible(content);
+            if (first !== null) {
+                fromMenuRef.current = false;
+                first.focus({ preventScroll: true });
+            }
+        }, 150);
+        return () => clearInterval(timer);
+    }, [routeActive, isHome, locationKey]);
+    const onMenuChoose = React.useCallback(() => {
+        fromMenuRef.current = true;
+    }, []);
+
+    React.useEffect(() => {
+        const content = contentRef.current;
+        if (content === null) return;
+        const onFocusIn = (event: FocusEvent) => {
+            lastContentRef.current = event.target as HTMLElement;
+        };
+        content.addEventListener('focusin', onFocusIn);
+        return () => content.removeEventListener('focusin', onFocusIn);
+    }, []);
+
+    // Entrando no menu, o foco cai no item da tela atual: fica claro onde você está.
     const onNavFocus = React.useCallback((event: React.FocusEvent<HTMLElement>) => {
         const nav = event.currentTarget;
         const from = event.relatedTarget as Node | null;
-        if (from !== null && nav.contains(from)) return; // já estava na barra
+        if (from !== null && nav.contains(from)) return; // já estava no menu
         const current = nav.querySelector<HTMLElement>('[aria-current="page"]');
-        if (current !== null && current !== event.target) current.focus();
+        if (current !== null && current !== event.target) current.focus({ preventScroll: true });
     }, []);
 
-    // ▲▼ em grade em todas as telas com a barra (Filmes, Séries, Animes, Temas, Busca…);
-    // ▲ sem nada acima vai para a aba atual. O Início trata as fileiras antes (useRowNavigation).
+    // ▲▼ entre os itens do menu, ◀▶ do conteúdo cuidam de entrar/sair (useGridNavigation)
     useGridNavigation(contentRef);
 
-    // ◀▶ entre abas: vizinha direta, sem o polyfill de navegação espacial (caro na TV)
     const onNavKeyDown = React.useCallback((event: React.KeyboardEvent<HTMLElement>) => {
-        if (event.key === 'ArrowDown') {
-            // ▼ da barra: o item do conteúdo mais próximo, logo abaixo da aba
-            const content = contentRef.current as HTMLElement | null;
-            const tab = document.activeElement as HTMLElement | null;
-            if (content === null || tab === null) return;
-            const candidates = Array.from(content.querySelectorAll<HTMLElement>('[tabindex]:not([tabindex="-1"]), a[href]:not([tabindex="-1"])'))
-                .filter((element) => element.closest('[data-vertical-skip]') === null);
-            const rects = candidates.map((element) => element.getBoundingClientRect());
-            const visible = rects.map((rect) => (rect.bottom > 0 && rect.top < window.innerHeight ? rect : { ...rect.toJSON(), width: 0, height: 0 }));
-            const best = pickVertical(tab.getBoundingClientRect(), visible, 'down');
+        if (event.key === 'ArrowRight') {
+            // ▶ volta para o conteúdo, onde estava
             event.preventDefault();
-            if (best !== -1) candidates[best].focus({ preventScroll: true });
+            const last = lastContentRef.current;
+            const usable = last !== null && last.isConnected && contentRef.current?.contains(last) && last.getClientRects().length > 0;
+            const target = usable ? last : firstVisible(contentRef.current);
+            target?.focus({ preventScroll: true });
             return;
         }
-        if (event.key === 'ArrowUp') {
+        if (event.key === 'ArrowLeft') {
             event.preventDefault();
             return;
         }
-        if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
-        const tabs = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('a[href]'));
-        const index = tabs.indexOf(document.activeElement as HTMLElement);
-        const next = tabs[index + (event.key === 'ArrowRight' ? 1 : -1)];
+        if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+        const items = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('[data-nav-item]'));
+        const index = items.indexOf(document.activeElement as HTMLElement);
+        const next = items[index + (event.key === 'ArrowDown' ? 1 : -1)];
         event.preventDefault();
         if (index !== -1 && next !== undefined) next.focus({ preventScroll: true });
     }, []);
 
+    const onSwitchProfile = React.useCallback(() => window.dispatchEvent(new Event('mystream-profiles')), []);
+
     const navRoute = route === 'continue_watching' ? 'library' : (route ?? '');
     useContentGamepadNavigation(contentRef, navRoute);
 
-    const renderTab = (tab: { id: string, label: string, href: string }) => (
-        <Button
-            key={tab.id}
-            className={classnames(styles['tab'], { [styles['selected']]: tab.id === selected })}
-            href={`#${tab.href}`}
-            aria-current={tab.id === selected ? 'page' : undefined}
-            onClick={markTabActivation}
-        >
-            {tab.label}
-        </Button>
-    );
-
     return (
-        <div ref={rootRef} className={classnames(className, styles['main-nav-bars-container'])}>
-            <nav className={styles['top-nav']} aria-label={NAV_LABEL} onFocus={onNavFocus} onKeyDown={onNavKeyDown}>
-                <div className={styles['brand']}>{BRAND}</div>
-                <div className={styles['tabs']}>{TABS.map(renderTab)}</div>
-                <div className={styles['spacer']} />
-                {renderTab(SETTINGS_TAB)}
-            </nav>
+        <div className={classnames(className, styles['main-nav-bars-container'])}>
             <div ref={contentRef} className={styles['nav-content-container']}>{children}</div>
+            <nav ref={navRef} className={styles['side-nav']} aria-label={NAV_LABEL} onFocus={onNavFocus} onKeyDown={onNavKeyDown}>
+                <div className={styles['dim']} />
+                <div className={styles['panel']} />
+                {
+                    profile !== null ?
+                        <Button className={classnames(styles['item'], styles['profile'])} onClick={onSwitchProfile} title={SWITCH_LABEL} data-nav-item={true}>
+                            <ProfileAvatar name={profile.name} color={profile.color} url={profile.avatar?.url ?? null} />
+                            <span className={styles['profile-text']}>
+                                <span className={styles['profile-name']}>{profile.name}</span>
+                                <span className={styles['profile-switch']}>{SWITCH_LABEL}</span>
+                            </span>
+                        </Button>
+                        :
+                        null
+                }
+                <div className={styles['items']}>
+                    {TABS.map((tab) => (
+                        <Button
+                            key={tab.id}
+                            className={classnames(styles['item'], { [styles['selected']]: tab.id === selected })}
+                            href={`#${tab.href}`}
+                            aria-current={tab.id === selected ? 'page' : undefined}
+                            data-nav-item={true}
+                            onClick={onMenuChoose}
+                        >
+                            <NavIcon className={styles['icon']} name={tab.id} />
+                            <span className={styles['label']}>{tab.label}</span>
+                        </Button>
+                    ))}
+                </div>
+                <img className={styles['brand']} src={MYSTREAM_SYMBOL} alt={''} />
+            </nav>
         </div>
     );
 });

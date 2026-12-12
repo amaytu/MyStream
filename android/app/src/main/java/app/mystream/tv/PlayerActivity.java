@@ -98,7 +98,11 @@ public class PlayerActivity extends Activity {
     // passos ao segurar ◀▶ (segundos); sobe um degrau a cada segundo segurando
     private static final int[] SEEK_STEPS_S = { 10, 20, 30, 45, 60, 90, 120 };
     private static final long STEP_INTERVAL_MS = 350;
-    private static final int ACCENT = 0xFF7B61FF;
+    // identidade "Cinema Tátil": champagne no progresso, off-white no texto, titanium no secundário
+    private static final int ACCENT = 0xFFD8D2C7;
+    private static final int TEXT = 0xFFF4F4F6;
+    private static final int MUTED = 0xFF8E929F;
+    private static final int OBSIDIAN = 0xFF0C0D10;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private ExoPlayer player;
@@ -108,6 +112,10 @@ public class PlayerActivity extends Activity {
     private TimeBar timeBar;
     private TextView currentText;
     private TextView remainingText;
+    private PlayState playState;
+    private Typeface sansFont;
+    private Typeface displayFont;
+    private Typeface monoFont;
     private TextView message;
     private boolean ended;
     private String error;
@@ -144,6 +152,8 @@ public class PlayerActivity extends Activity {
     private boolean sourceReady;
     private long sourceStartedAt;
     private boolean serverRetried;
+    // a fonte atual já foi conferida: tem vídeo que esta TV decodifica
+    private boolean videoChecked;
     private SubtitleLoader.Result currentSubtitle;
     private TextView loadingHint;
 
@@ -218,7 +228,9 @@ public class PlayerActivity extends Activity {
         // pesa no tempo até a primeira imagem; depois o buffer cresce normalmente até 50 s.
         player = new ExoPlayer.Builder(this)
                 .setLoadControl(new androidx.media3.exoplayer.DefaultLoadControl.Builder()
-                        .setBufferDurationsMs(15000, 30000, 1000, 2000)
+                        .setBufferDurationsMs(15000, 50000, 1000, 6000)
+                        // depois de travar, só volta com 6 s guardados: com 2 s um torrent fraco
+                        // tocava e parava de novo em seguida (engasgos em série)
                         // O buffer fica na memória do app (teto de 160–256 MB nesta TV). O padrão
                         // (~128 MB de vídeo) enchia com 1080p HEVC de Blu-ray: o Android passava a
                         // limpar memória sem parar e o controle deixava de responder (até o Voltar).
@@ -274,6 +286,7 @@ public class PlayerActivity extends Activity {
                     }
                 }
                 avoidPortugalSubtitle(tracks);
+                checkVideoDecodable(tracks);
             }
 
             @Override
@@ -394,6 +407,7 @@ public class PlayerActivity extends Activity {
         sourceReady = false;
         sourceStartedAt = System.currentTimeMillis();
         serverRetried = false;
+        videoChecked = false;
         currentSubtitle = null;
         introStart = introEnd = recapStart = recapEnd = outroStart = -1;
         skippedSegment = -1;
@@ -557,6 +571,39 @@ public class PlayerActivity extends Activity {
         showFatal("Não foi possível tocar este título agora. Tente de novo em instantes.");
     }
 
+    /**
+     * O arquivo tem vídeo, mas nenhuma faixa de vídeo que esta TV decodifica (ex.: Dolby Vision
+     * perfil 5 numa TV sem Dolby Vision, AV1 sem decodificador). O ExoPlayer não dá erro: toca só
+     * o áudio com a tela preta. Trata como fonte com problema e troca para a reserva.
+     */
+    private void checkVideoDecodable(androidx.media3.common.Tracks tracks) {
+        if (videoChecked || url == null) return;
+        boolean hasVideo = false;
+        boolean playable = false;
+        StringBuilder formats = new StringBuilder();
+        for (androidx.media3.common.Tracks.Group group : tracks.getGroups()) {
+            if (group.getType() != androidx.media3.common.C.TRACK_TYPE_VIDEO) continue;
+            hasVideo = true;
+            for (int i = 0; i < group.length; i++) {
+                androidx.media3.common.Format format = group.getTrackFormat(i);
+                formats.append(format.sampleMimeType).append(' ').append(format.codecs).append("; ");
+                // "excede a capacidade" (ex.: nível HEVC acima do anunciado) ainda toca: o
+                // ExoPlayer seleciona essas faixas; só "sem decodificador" é tela preta
+                if (group.isTrackSupported(i, true)) playable = true;
+            }
+        }
+        if (!hasVideo) return; // ainda lendo o arquivo
+        videoChecked = true;
+        if (playable) return;
+        android.util.Log.w("MyStreamPlayer", "vídeo sem decodificador nesta TV: " + formats);
+        error = "VIDEO_UNSUPPORTED";
+        if (!fallbackUrls.isEmpty()) {
+            switchSource("Esta TV não toca o vídeo desta fonte. Trocando para outra…");
+            return;
+        }
+        showFatal("Esta TV não consegue mostrar o vídeo desta fonte. Tente a outra opção de áudio.");
+    }
+
     private void showFatal(String text) {
         handler.removeCallbacks(startupWatchdog);
         message.setText(text);
@@ -609,8 +656,9 @@ public class PlayerActivity extends Activity {
             skipButton.setText(skip[2] == 0 ? "Pular abertura  ›" : "Pular resumo  ›");
             // fica sempre selecionado: OK pula
             GradientDrawable background = (GradientDrawable) skipButton.getBackground();
-            background.setColor(Color.WHITE);
-            skipButton.setTextColor(0xFF0B0B0D);
+            background.setColor(TEXT);
+            background.setStroke(dp(1), TEXT);
+            skipButton.setTextColor(OBSIDIAN);
         }
         skipButton.setVisibility(show ? View.VISIBLE : View.GONE);
     }
@@ -649,7 +697,7 @@ public class PlayerActivity extends Activity {
         // "Breaking Bad   T2EP4": o episódio em cinza, depois do nome
         android.text.SpannableString text = new android.text.SpannableString(tag.isEmpty() ? shown : shown + "   " + tag);
         if (!tag.isEmpty()) {
-            text.setSpan(new android.text.style.ForegroundColorSpan(0xFFB4B4BE), shown.length(), text.length(), 0);
+            text.setSpan(new android.text.style.ForegroundColorSpan(MUTED), shown.length(), text.length(), 0);
         }
         overlayTitle.setText(text);
         if (logo == null || !logo.startsWith("http") || logo.equals(brandLogo)) return;
@@ -1001,8 +1049,9 @@ public class PlayerActivity extends Activity {
         if (!show) nextSelected = false;
         nextButton.setVisibility(show ? View.VISIBLE : View.GONE);
         GradientDrawable background = (GradientDrawable) nextButton.getBackground();
-        background.setColor(nextSelected ? Color.WHITE : 0x33FFFFFF);
-        nextButton.setTextColor(nextSelected ? 0xFF0B0B0D : Color.WHITE);
+        background.setColor(nextSelected ? TEXT : 0xE614161A);
+        background.setStroke(dp(1), nextSelected ? TEXT : 0x3DFFFFFF);
+        nextButton.setTextColor(nextSelected ? OBSIDIAN : TEXT);
         nextButton.setScaleX(nextSelected ? 1.04f : 1f);
         nextButton.setScaleY(nextSelected ? 1.04f : 1f);
     }
@@ -1014,7 +1063,8 @@ public class PlayerActivity extends Activity {
         button.setPadding(dp(14), dp(7), dp(14), dp(7));
         GradientDrawable background = new GradientDrawable();
         background.setCornerRadius(dp(8));
-        background.setColor(0x33FFFFFF);
+        background.setColor(0xE614161A);
+        background.setStroke(dp(1), 0x3DFFFFFF);
         button.setBackground(background);
         return button;
     }
@@ -1034,9 +1084,19 @@ public class PlayerActivity extends Activity {
         if (player == null) return;
         long duration = Math.max(0, player.getDuration());
         long position = seekTarget >= 0 ? seekTarget : player.getCurrentPosition();
-        timeBar.set(position, player.getBufferedPosition(), duration);
+        timeBar.set(position, player.getBufferedPosition(), duration, seekDirection != 0);
+        playState.set(player.getPlayWhenReady());
         currentText.setText(format(position));
-        remainingText.setText(duration > 0 ? "-" + format(duration - position) : "");
+        if (duration <= 0) {
+            remainingText.setText("");
+            return;
+        }
+        long left = Math.max(0, duration - position);
+        // "-42:10 · termina às 22:14": quanto falta e a hora em que acaba (no ritmo normal)
+        java.util.Calendar end = java.util.Calendar.getInstance();
+        end.setTimeInMillis(System.currentTimeMillis() + left);
+        remainingText.setText(String.format(Locale.ROOT, "-%s  ·  termina às %02d:%02d",
+                format(left), end.get(java.util.Calendar.HOUR_OF_DAY), end.get(java.util.Calendar.MINUTE)));
     }
 
     private static String format(long ms) {
@@ -1050,7 +1110,7 @@ public class PlayerActivity extends Activity {
     private View buildLoading() {
         // fundo preto; no meio, a logo do título e embaixo dela o loading circular
         FrameLayout box = new FrameLayout(this);
-        box.setBackgroundColor(Color.BLACK);
+        box.setBackgroundColor(OBSIDIAN);
         LinearLayout column = new LinearLayout(this);
         column.setOrientation(LinearLayout.VERTICAL);
         column.setGravity(Gravity.CENTER_HORIZONTAL);
@@ -1058,12 +1118,13 @@ public class PlayerActivity extends Activity {
         brandImage = new ImageView(this);
         brandImage.setAdjustViewBounds(true);
         brandImage.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        brandName = text(30, Color.WHITE, true);
+        brandName = text(30, TEXT, false);
+        brandName.setTypeface(display());
         brandName.setGravity(Gravity.CENTER);
         brand.addView(brandName, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
         brand.addView(brandImage, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER));
         column.addView(brand, new LinearLayout.LayoutParams(dp(380), dp(140)));
-        brandEpisode = text(22, 0xFFB4B4BE, true);
+        brandEpisode = text(22, MUTED, true);
         brandEpisode.setGravity(Gravity.CENTER);
         brandEpisode.setVisibility(View.GONE);
         LinearLayout.LayoutParams episodeParams = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -1072,7 +1133,7 @@ public class PlayerActivity extends Activity {
         LinearLayout.LayoutParams spinnerParams = new LinearLayout.LayoutParams(dp(44), dp(44));
         spinnerParams.topMargin = dp(28);
         column.addView(spinner(), spinnerParams);
-        loadingHint = text(16, 0xFFA0A0AA, false);
+        loadingHint = text(16, 0xFF8E929F, false);
         loadingHint.setGravity(Gravity.CENTER);
         loadingHint.setVisibility(View.GONE);
         LinearLayout.LayoutParams hintParams = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -1093,37 +1154,88 @@ public class PlayerActivity extends Activity {
     private View buildOverlay() {
         FrameLayout box = new FrameLayout(this);
 
-        overlayTitle = text(24, Color.WHITE, true);
-        overlayTitle.setPadding(dp(48), dp(32), dp(48), dp(48));
-        overlayTitle.setBackground(gradient(GradientDrawable.Orientation.TOP_BOTTOM));
-        box.addView(overlayTitle, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP));
+        // painel de baixo: título, barra e, numa linha só deles, os tempos (nunca disputam espaço
+        // com a barra, então não cortam nem com 1:59:59). Margens dentro da área segura da TV.
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(56), dp(96), dp(56), dp(34));
+        panel.setBackground(new GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP,
+                new int[] { 0xF00C0D10, 0xB30C0D10, 0x000C0D10 }));
 
-        LinearLayout bottom = new LinearLayout(this);
-        bottom.setOrientation(LinearLayout.HORIZONTAL);
-        bottom.setGravity(Gravity.CENTER_VERTICAL);
-        bottom.setPadding(dp(48), dp(48), dp(48), dp(36));
-        bottom.setBackground(gradient(GradientDrawable.Orientation.BOTTOM_TOP));
-        currentText = text(16, Color.WHITE, false);
-        remainingText = text(16, 0xFFA0A0AA, false);
+        overlayTitle = text(26, TEXT, false);
+        overlayTitle.setTypeface(display());
+        overlayTitle.setLetterSpacing(-0.02f);
+        overlayTitle.setSingleLine(true);
+        overlayTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        titleParams.bottomMargin = dp(16);
+        panel.addView(overlayTitle, titleParams);
+
         timeBar = new TimeBar(this);
-        LinearLayout.LayoutParams barParams = new LinearLayout.LayoutParams(0, dp(16), 1f);
-        barParams.setMargins(dp(16), 0, dp(16), 0);
-        bottom.addView(currentText);
-        bottom.addView(timeBar, barParams);
-        bottom.addView(remainingText);
-        box.addView(bottom, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM));
+        // o trilho começa recuado meio marcador: a margem negativa alinha a ponta com o texto
+        LinearLayout.LayoutParams barParams = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(22));
+        barParams.leftMargin = -dp(11);
+        barParams.rightMargin = -dp(11);
+        panel.addView(timeBar, barParams);
+
+        FrameLayout times = new FrameLayout(this);
+        LinearLayout left = new LinearLayout(this);
+        left.setOrientation(LinearLayout.HORIZONTAL);
+        left.setGravity(Gravity.CENTER_VERTICAL);
+        playState = new PlayState(this);
+        left.addView(playState, new LinearLayout.LayoutParams(dp(14), dp(14)));
+        currentText = text(16, TEXT, false);
+        currentText.setTypeface(mono());
+        currentText.setSingleLine(true);
+        LinearLayout.LayoutParams currentParams = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        currentParams.leftMargin = dp(12);
+        left.addView(currentText, currentParams);
+        times.addView(left, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.START | Gravity.CENTER_VERTICAL));
+        remainingText = text(16, MUTED, false);
+        remainingText.setTypeface(mono());
+        remainingText.setSingleLine(true);
+        times.addView(remainingText, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.END | Gravity.CENTER_VERTICAL));
+        LinearLayout.LayoutParams timesParams = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        timesParams.topMargin = dp(10);
+        panel.addView(times, timesParams);
+
+        box.addView(panel, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM));
         return box;
     }
 
-    private static GradientDrawable gradient(GradientDrawable.Orientation orientation) {
-        return new GradientDrawable(orientation, new int[] { 0xCC000000, 0x00000000 });
+    // fontes da marca (assets/fonts); se faltar alguma, a do sistema
+    private Typeface sans() {
+        if (sansFont == null) sansFont = font("fonts/PlusJakartaSans.ttf", 600);
+        return sansFont;
+    }
+
+    private Typeface display() {
+        if (displayFont == null) displayFont = font("fonts/BricolageGrotesque-Bold.ttf", 0);
+        return displayFont;
+    }
+
+    private Typeface mono() {
+        if (monoFont == null) monoFont = font("fonts/JetBrainsMono-Medium.ttf", 0);
+        return monoFont;
+    }
+
+    private Typeface font(String path, int weight) {
+        try {
+            if (weight > 0 && android.os.Build.VERSION.SDK_INT >= 26) {
+                return new Typeface.Builder(getAssets(), path).setFontVariationSettings("'wght' " + weight).build();
+            }
+            return Typeface.createFromAsset(getAssets(), path);
+        } catch (RuntimeException error) {
+            return Typeface.DEFAULT_BOLD;
+        }
     }
 
     private TextView text(int sp, int color, boolean bold) {
         TextView view = new TextView(this);
         view.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
         view.setTextColor(color);
-        if (bold) view.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        view.setIncludeFontPadding(false);
+        if (bold) view.setTypeface(sans());
         return view;
     }
 
@@ -1202,21 +1314,28 @@ public class PlayerActivity extends Activity {
         super.onDestroy();
     }
 
-    /** Barra de tempo fina: trilho, parte carregada e parte assistida (destaque laranja). */
+    /**
+     * Barra de tempo: trilho arredondado, parte carregada e parte assistida em champagne, com o
+     * marcador off-white. As pontas ficam recuadas pelo raio do marcador: no 0% e no 100% ele
+     * aparece inteiro (antes metade sumia na borda). Seguindo ◀▶ o marcador cresce.
+     */
     static class TimeBar extends View {
         private final android.graphics.Paint paint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        private final android.graphics.RectF rect = new android.graphics.RectF();
         private long position;
         private long buffered;
         private long duration;
+        private boolean seeking;
 
         TimeBar(android.content.Context context) {
             super(context);
         }
 
-        void set(long position, long buffered, long duration) {
+        void set(long position, long buffered, long duration, boolean seeking) {
             this.position = position;
             this.buffered = buffered;
             this.duration = duration;
+            this.seeking = seeking;
             invalidate();
         }
 
@@ -1224,17 +1343,61 @@ public class PlayerActivity extends Activity {
         protected void onDraw(android.graphics.Canvas canvas) {
             float h = getHeight();
             float w = getWidth();
-            float line = h / 4f;
+            float thumb = h * (seeking ? 0.5f : 0.36f);
+            float line = h * (seeking ? 0.3f : 0.24f);
+            float left = h * 0.5f;
+            float span = Math.max(0, w - 2 * left);
             float top = (h - line) / 2f;
-            float played = duration > 0 ? w * Math.min(1f, position / (float) duration) : 0;
-            float loaded = duration > 0 ? w * Math.min(1f, buffered / (float) duration) : 0;
-            paint.setColor(0x55FFFFFF);
-            canvas.drawRect(0, top, w, top + line, paint);
-            paint.setColor(0x99FFFFFF);
-            canvas.drawRect(0, top, loaded, top + line, paint);
+            float played = left + (duration > 0 ? span * Math.min(1f, position / (float) duration) : 0);
+            float loaded = left + (duration > 0 ? span * Math.min(1f, buffered / (float) duration) : 0);
+            float round = line / 2f;
+            paint.setColor(0x24F4F4F6);
+            rect.set(left, top, left + span, top + line);
+            canvas.drawRoundRect(rect, round, round, paint);
+            paint.setColor(0x40F4F4F6);
+            rect.set(left, top, Math.max(left, loaded), top + line);
+            canvas.drawRoundRect(rect, round, round, paint);
             paint.setColor(ACCENT);
-            canvas.drawRect(0, top, played, top + line, paint);
-            canvas.drawCircle(played, h / 2f, h / 2.4f, paint);
+            rect.set(left, top, Math.max(left, played), top + line);
+            canvas.drawRoundRect(rect, round, round, paint);
+            paint.setColor(TEXT);
+            canvas.drawCircle(played, h / 2f, thumb, paint);
+        }
+    }
+
+    /** Ícone de estado ao lado do tempo: ❚❚ tocando, ▶ pausado (desenhado, sem fonte de ícones). */
+    static class PlayState extends View {
+        private final android.graphics.Paint paint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        private final android.graphics.Path path = new android.graphics.Path();
+        private boolean playing = true;
+
+        PlayState(android.content.Context context) {
+            super(context);
+            paint.setColor(TEXT);
+        }
+
+        void set(boolean playing) {
+            if (this.playing == playing) return;
+            this.playing = playing;
+            invalidate();
+        }
+
+        @Override
+        protected void onDraw(android.graphics.Canvas canvas) {
+            float w = getWidth();
+            float h = getHeight();
+            if (playing) {
+                float bar = w * 0.3f;
+                canvas.drawRoundRect(w * 0.1f, 0, w * 0.1f + bar, h, bar / 3, bar / 3, paint);
+                canvas.drawRoundRect(w * 0.9f - bar, 0, w * 0.9f, h, bar / 3, bar / 3, paint);
+            } else {
+                path.reset();
+                path.moveTo(w * 0.15f, 0);
+                path.lineTo(w, h / 2f);
+                path.lineTo(w * 0.15f, h);
+                path.close();
+                canvas.drawPath(path, paint);
+            }
         }
     }
 }

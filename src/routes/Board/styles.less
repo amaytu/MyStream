@@ -3,7 +3,6 @@
 @import (reference) '~@stremio/stremio-colors/less/stremio-colors.less';
 @import (reference) '~stremio/common/screen-sizes.less';
 @import (reference) '~stremio/components/MetaRow/styles.less';
-@import (reference) './Spotlight/variables.less';
 
 :import('~stremio/components/MetaRow/styles.less') {
     meta-item: meta-item;
@@ -11,11 +10,6 @@
 
 :import('~stremio/components/MetaRow/MetaRowPlaceholder/styles.less') {
     meta-item-placeholder: meta-item;
-}
-
-:import('~stremio/components/MainNavBars/MainNavBars.less') {
-    nav-content-container: nav-content-container;
-    top-nav: top-nav;
 }
 
 .board-container {
@@ -28,65 +22,23 @@
         flex: 1;
         align-self: stretch;
 
-        &.with-spotlight {
-            &::after {
-                content: '';
-                position: absolute;
-                top: 0;
-                right: 0;
-                bottom: 0;
-                left: 0;
-                z-index: 0;
-                background: linear-gradient(41deg, var(--primary-background-color) 0%, var(--secondary-background-color) 100%);
-                clip-path: inset(0 0 calc(100% - var(--horizontal-nav-bar-size) - var(--safe-area-inset-top)) 0);
-                opacity: 0;
-                pointer-events: none;
-                transition: opacity 0.2s ease-out;
-            }
-
-            &.scrolled::after {
-                opacity: 1;
-            }
-
-            // MyStream: depois de passar do hero a barra fica sólida (nada aparece por trás)
-            &.scrolled .top-nav {
-                background: var(--primary-background-color);
-            }
-
-            .nav-content-container {
-                top: 0;
-                left: 0;
-                padding-top: 0; // o hero fica atrás da barra superior
-            }
-
-            .board-content {
-                // alinhado com a barra superior (4rem menos o respiro de 1rem de cada cartão)
-                padding-left: 3rem;
-                scroll-padding-top: calc(var(--horizontal-nav-bar-size) + var(--safe-area-inset-top));
-
-                .board-spotlight {
-                    margin: 0 -1rem 0 -3rem;
-                    width: auto;
-                }
-
-                .board-spotlight + .board-row,
-                .board-spotlight + .hero-sentinel + .board-row {
-                    position: relative;
-                    z-index: 1;
-                    margin-top: -@row-overlap;
-                }
-            }
-        }
-
+        // MyStream: menu lateral à esquerda; o conteúdo começa depois da coluna de ícones
         .board-content {
             height: 100%;
             width: 100%;
-            padding: 0 1rem;
+            padding: 0 0 3rem 0.5rem;
             overflow-y: auto;
+            scroll-padding-top: 1.5rem;
+
+            // alinhado com a capa dos cartões (cada um tem 1rem de respiro)
+            .board-banner {
+                margin-left: 1rem;
+                margin-bottom: 1rem;
+            }
 
             .board-row {
                 margin-top: 1rem;
-                margin-bottom: 2rem;
+                margin-bottom: 1.5rem;
             }
         }
     }
@@ -151,33 +103,10 @@
     }
 }
 
-@media @mobile {
-    .board-container {
-        .board-content-container.with-spotlight {
-            .board-content {
-                padding-left: 1rem;
-
-                .board-spotlight {
-                    margin-left: -1rem;
-                }
-
-                .board-spotlight + .board-row,
-                .board-spotlight + .hero-sentinel + .board-row {
-                    margin-top: -@row-overlap-mobile;
-                }
-            }
-        }
-    }
-}
-
 @media @phone-landscape {
     .board-container {
         .board-warning-container {
             left: calc(var(--safe-area-inset-left) + var(--vertical-nav-bar-size) + 0.5rem);
         }
     }
-}
-// MyStream: sentinela do hero (marca quando a rolagem passou dele)
-.board-container .hero-sentinel {
-    height: 0;
 }

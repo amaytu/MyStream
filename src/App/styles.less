@@ -8,6 +8,21 @@
     src: url('/assets/fonts/PlusJakartaSans.ttf') format('truetype');
 }
 
+// MyStream: identidade "Cinema Tátil" — títulos em Bricolage Grotesque, dados em JetBrains Mono
+@font-face {
+    font-family: 'BricolageGrotesque';
+    src: url('/assets/fonts/BricolageGrotesque.woff2') format('woff2');
+    font-weight: 500 800;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: 'JetBrainsMono';
+    src: url('/assets/fonts/JetBrainsMono.woff2') format('woff2');
+    font-weight: 400 600;
+    font-display: swap;
+}
+
 @font-face {
     font-family: 'TwemojiFlags';
     src: url('/assets/fonts/TwemojiFlags.woff2') format('woff2');
@@ -59,17 +74,22 @@
     --color-placeholder: #60606080;
     --color-placeholder-text: @color-surface-50;
     --color-placeholder-background: @color-surface-dark5-20;
-    // MyStream: tokens da direção Cinema (docs/DESIGN-TV.md)
-    --primary-background-color: #0B0B0D;
-    --secondary-background-color: #16161A;
-    --primary-foreground-color: #F5F5F7;
-    --secondary-foreground-color: #0B0B0D;
-    --primary-accent-color: #7B61FF;
-    --secondary-accent-color: #9B87FF; // MyStream: violeta claro (era verde do Stremio)
+    // MyStream: tokens da identidade "Cinema Tátil" (docs/DESIGN-TV.md)
+    --primary-background-color: #0C0D10; // obsidian
+    --secondary-background-color: #14161A; // carbon
+    --primary-foreground-color: #F4F4F6; // off-white
+    --secondary-foreground-color: #0C0D10;
+    --primary-accent-color: #D8D2C7; // champagne
+    --secondary-accent-color: #EAE5DC; // champagne claro (hover)
+    --on-accent-color: #0C0D10; // texto sobre o champagne
+    --muted-foreground-color: #8E929F; // titanium
+    --elevated-background-color: #1E2128; // graphite
+    --font-display: 'BricolageGrotesque', 'PlusJakartaSans', sans-serif;
+    --font-mono: 'JetBrainsMono', monospace;
     --tertiary-accent-color: rgba(246, 199, 0, 1);
     --quaternary-accent-color: rgba(18, 69, 166, 1);
     --overlay-color: rgba(255, 255, 255, 0.05);
-    --modal-background-color: #1C1C21;
+    --modal-background-color: #1E2128;
     --outer-glow: none; // brilho com box-shadow pesa em TV fraca
     --warning-accent-color: rgba(255, 165, 0, 1);
     --danger-accent-color: rgba(220, 38, 38, 1);  
