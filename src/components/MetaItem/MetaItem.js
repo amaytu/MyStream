@@ -7,6 +7,7 @@ const { useTranslation } = require('react-i18next');
 const { useHover } = require('react-aria/useHover');
 const filterInvalidDOMProps = require('filter-invalid-dom-props').default;
 const { default: AudioBadge } = require('./AudioBadge');
+const { default: usePtName } = require('stremio/services/PtBr/usePtName');
 const { useNavigateWithOrigin } = require('stremio-router');
 const { default: Icon } = require('@stremio/stremio-icons/react');
 const { default: ActionMenu } = require('stremio/components/ActionMenu');
@@ -19,12 +20,16 @@ const { default: getMetaDetailsHref } = require('stremio/common/getMetaDetailsHr
 const { ICON_FOR_TYPE } = require('stremio/common/CONSTANTS');
 const styles = require('./styles');
 
-const MetaItem = React.memo(({ className, type, name, poster, posterShape, posterChangeCursor, progress, newVideos, options, actionMenu, deepLinks, href: customHref, dataset, optionOnSelect, onDismissClick, onPlayClick, watched, live, ...props }) => {
+// MyStream: `translateId` = id do título quando o cartão não recebe `id` (ex.: Continuar assistindo);
+// o nome aparece em português quando o TMDB tem (services/PtBr), senão o original.
+const MetaItem = React.memo(({ className, type, name: originalName, translateId, poster, posterShape, posterChangeCursor, progress, newVideos, options, actionMenu, deepLinks, href: customHref, dataset, optionOnSelect, onDismissClick, onPlayClick, watched, live, ...props }) => {
     const { t } = useTranslation();
     const artwork = poster && typeof poster === 'object' ? poster : { src: poster, shape: posterShape, changeCursor: posterChangeCursor };
     const { navigateWithOrigin } = useNavigateWithOrigin();
     const [menuOpen, onMenuOpen, onMenuClose] = useBinaryState(false);
     const { hoverProps, isHovered } = useHover({});
+    const containerRef = React.useRef(null);
+    const name = usePtName(containerRef, type, translateId ?? props.id, originalName);
     const href = React.useMemo(() => {
         return typeof customHref === 'string' ? customHref : getMetaDetailsHref(deepLinks);
     }, [customHref, deepLinks]);
@@ -88,7 +93,7 @@ const MetaItem = React.memo(({ className, type, name, poster, posterShape, poste
         menuLabel.click();
     }, [hasOptions]);
     return (
-        <div {...hoverProps} className={classnames(className, styles['meta-item-container'], styles['poster-shape-poster'], styles[`poster-shape-${artwork.shape}`], { 'active': menuOpen, 'hovered': isHovered })}>
+        <div ref={containerRef} {...hoverProps} className={classnames(className, styles['meta-item-container'], styles['poster-shape-poster'], styles[`poster-shape-${artwork.shape}`], { 'active': menuOpen, 'hovered': isHovered })}>
             <Button title={name} href={href} {...filterInvalidDOMProps(props)} className={styles['meta-item-link']} onClick={metaItemOnClick} onContextMenu={onContextMenu}>
                 <div className={classnames(styles['poster-container'], { 'poster-change-cursor': artwork.changeCursor })}>
                     {
@@ -209,6 +214,7 @@ MetaItem.propTypes = {
     className: PropTypes.string,
     type: PropTypes.string,
     name: PropTypes.string,
+    translateId: PropTypes.string,
     poster: PropTypes.oneOfType([
         PropTypes.string,
         PropTypes.shape({

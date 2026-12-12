@@ -19,10 +19,12 @@ type Props = {
     video: Video | null,
     libraryItem: LibraryItem | null,
     compact?: boolean,
+    // MyStream: false enquanto a tradução da sinopse não chegou (ela fica invisível, sem pular)
+    textReady?: boolean,
     children?: React.ReactNode,
 };
 
-const Hero = ({ className, metaItem, video, libraryItem, compact = false, children }: Props) => {
+const Hero = ({ className, metaItem, video, libraryItem, compact = false, textReady = true, children }: Props) => {
     const { t, i18n } = useTranslation();
     const profile = useProfile();
     const { groups, imdb } = useMetaLinks(metaItem.links);
@@ -38,7 +40,7 @@ const Hero = ({ className, metaItem, video, libraryItem, compact = false, childr
                     <React.Fragment>
                         {
                             !compact ?
-                                <Logo className={styles['logo']} logo={metaItem.logo} name={metaItem.name} />
+                                <Logo className={classNames(styles['logo'], { [styles['waiting']]: !textReady })} logo={metaItem.logo} name={metaItem.name} />
                                 :
                                 null
                         }
@@ -50,7 +52,7 @@ const Hero = ({ className, metaItem, video, libraryItem, compact = false, childr
                             ]}
                             imdb={imdb}
                         />
-                        <Description className={classNames(styles['description'], { [styles['expanded']]: collapsible && expanded })} text={metaItem.description} />
+                        <Description className={classNames(styles['description'], { [styles['expanded']]: collapsible && expanded, [styles['waiting']]: !textReady })} text={metaItem.description} />
                         {
                             collapsible ?
                                 <Button className={styles['more']} aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
@@ -67,9 +69,9 @@ const Hero = ({ className, metaItem, video, libraryItem, compact = false, childr
                         {
                             !compact ?
                                 <React.Fragment>
-                                    <Logo className={styles['logo']} logo={metaItem.logo} name={metaItem.name} />
+                                    <Logo className={classNames(styles['logo'], { [styles['waiting']]: !textReady })} logo={metaItem.logo} name={metaItem.name} />
                                     <Still className={styles['still']} thumbnail={video.thumbnail} blurred={hidesSpoiler(video, profile.settings.hideSpoilers)} />
-                                    <h1 className={styles['title']}>{video.title || video.id}</h1>
+                                    <h1 className={classNames(styles['title'], { [styles['waiting']]: !textReady })}>{video.title || video.id}</h1>
                                 </React.Fragment>
                                 :
                                 null
@@ -83,7 +85,7 @@ const Hero = ({ className, metaItem, video, libraryItem, compact = false, childr
                             ]}
                             imdb={null}
                         />
-                        <Description className={styles['description']} text={video.overview || metaItem.description} />
+                        <Description className={classNames(styles['description'], { [styles['waiting']]: !textReady })} text={video.overview || metaItem.description} />
                     </React.Fragment>
             }
             <div className={styles['spacer']} />

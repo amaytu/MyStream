@@ -9,10 +9,12 @@
 // aparece na hora, sem fileira surgindo no meio da navegação.
 
 const { GENRES } = require('../../common/catalogLinks');
+const { loadPt } = require('../PtBr');
 
 const CINEMETA = 'https://v3-cinemeta.strem.io';
 const KITSU = 'https://anime-kitsu.strem.fun';
-const STORAGE_KEY = 'mystream.home';
+// v2: os slides passaram a vir com nome, sinopse e logo em português
+const STORAGE_KEY = 'mystream.home.v2';
 const TTL_MS = 6 * 60 * 60 * 1000;
 const TIMEOUT_MS = 8000;
 const MAX_ROW = 20;
@@ -171,6 +173,13 @@ const recommendedFor = (personal, popular, watching) => {
     return items;
 };
 
+/** Slides do banner com nome, sinopse e logo em português (o que faltar fica original). */
+const translateSlides = (slides, fetchImpl) => Promise.all(slides.map(async (slide) => {
+    const pt = await loadPt(slide.type, slide.id, { fetchImpl });
+    if (!pt) return slide;
+    return { ...slide, name: pt.name ?? slide.name, description: pt.description ?? slide.description, logo: pt.logo ?? slide.logo };
+}));
+
 let pending = null;
 
 /**
@@ -201,7 +210,8 @@ const loadHome = ({ fetchImpl = globalThis.fetch, storage = defaultStorage(), ye
         }
         const previous = cachedHome(storage);
         const keep = (fresh, old) => (fresh.length > 0 ? fresh : old);
-        const featured = keep(pickFeatured(topMovies, topSeries), previous.featured);
+        const fresh = pickFeatured(topMovies, topSeries);
+        const featured = keep(fresh.length > 0 ? await translateSlides(fresh, fetchImpl) : fresh, previous.featured);
         const home = {
             featured,
             popular: keep(pickPopular(topMovies, topSeries, featured), previous.popular),

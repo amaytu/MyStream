@@ -43,7 +43,7 @@ describe('Início: banner e fileiras', () => {
     test('busca falhando mantém o que estava guardado', async () => {
         const store = {};
         const storage = { getItem: (key) => store[key] ?? null, setItem: (key, value) => { store[key] = value; } };
-        store['mystream.home'] = JSON.stringify({ t: 0, featured: [], popular: [], movies: [meta('old')], series: [], animes: [] });
+        store['mystream.home.v2'] = JSON.stringify({ t: 0, featured: [], popular: [], movies: [meta('old')], series: [], animes: [] });
         const fetchImpl = async () => ({ ok: false });
         const home = await loadHome({ fetchImpl, storage, year: 2026 });
         expect(home.movies.map((card) => card.id)).toEqual(['old']);
