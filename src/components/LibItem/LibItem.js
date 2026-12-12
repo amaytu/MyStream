@@ -8,6 +8,7 @@ const PropTypes = require('prop-types');
 const { useCore } = require('stremio/core');
 const { default: getMetaDetailsHref } = require('stremio/common/getMetaDetailsHref');
 const MetaItem = require('stremio/components/MetaItem');
+const { newEpisodesCount } = require('stremio/services/NewEpisodes');
 const { t } = require('i18next');
 
 const LibItem = ({ _id, removable, notifications, watched, detailsVideosFirst, ...props }) => {
@@ -17,10 +18,8 @@ const LibItem = ({ _id, removable, notifications, watched, detailsVideosFirst, .
     const detailsHref = React.useMemo(() => getMetaDetailsHref(props.deepLinks, detailsVideosFirst), [props.deepLinks, detailsVideosFirst]);
     const playerHref = props.deepLinks && typeof props.deepLinks.player === 'string' ? props.deepLinks.player : null;
 
-    const newVideos = React.useMemo(() => {
-        const count = notifications.items?.[_id]?.length ?? 0;
-        return Math.min(Math.max(count, 0), 99);
-    }, [_id, notifications]);
+    // MyStream: só episódios já lançados (selo "Novo episódio")
+    const newVideos = React.useMemo(() => Math.min(newEpisodesCount(notifications, _id), 99), [_id, notifications]);
 
     const options = React.useMemo(() => {
         return [

@@ -8,6 +8,7 @@ const { useHover } = require('react-aria/useHover');
 const filterInvalidDOMProps = require('filter-invalid-dom-props').default;
 const { default: AudioBadge } = require('./AudioBadge');
 const { default: usePtName } = require('stremio/services/PtBr/usePtName');
+const { newEpisodesCount, newEpisodesLabel } = require('stremio/services/NewEpisodes');
 const { useNavigateWithOrigin } = require('stremio-router');
 const { default: Icon } = require('@stremio/stremio-icons/react');
 const { default: ActionMenu } = require('stremio/components/ActionMenu');
@@ -22,7 +23,9 @@ const styles = require('./styles');
 
 // MyStream: `translateId` = id do título quando o cartão não recebe `id` (ex.: Continuar assistindo);
 // o nome aparece em português quando o TMDB tem (services/PtBr), senão o original.
-const MetaItem = React.memo(({ className, type, name: originalName, translateId, poster, posterShape, posterChangeCursor, progress, newVideos, options, actionMenu, deepLinks, href: customHref, dataset, optionOnSelect, onDismissClick, onPlayClick, watched, live, ...props }) => {
+// `notifications` (do core, repassado pelas fileiras) acende o selo "Novo episódio" das séries
+// que você acompanha; o LibItem já manda a contagem pronta em `newVideos`.
+const MetaItem = React.memo(({ className, type, name: originalName, translateId, poster, posterShape, posterChangeCursor, progress, newVideos, notifications, options, actionMenu, deepLinks, href: customHref, dataset, optionOnSelect, onDismissClick, onPlayClick, watched, live, ...props }) => {
     const { t } = useTranslation();
     const artwork = poster && typeof poster === 'object' ? poster : { src: poster, shape: posterShape, changeCursor: posterChangeCursor };
     const { navigateWithOrigin } = useNavigateWithOrigin();
@@ -30,6 +33,7 @@ const MetaItem = React.memo(({ className, type, name: originalName, translateId,
     const { hoverProps, isHovered } = useHover({});
     const containerRef = React.useRef(null);
     const name = usePtName(containerRef, type, translateId ?? props.id, originalName);
+    const newEpisodes = typeof newVideos === 'number' ? newVideos : newEpisodesCount(notifications, props.id);
     const href = React.useMemo(() => {
         return typeof customHref === 'string' ? customHref : getMetaDetailsHref(deepLinks);
     }, [customHref, deepLinks]);
@@ -150,17 +154,8 @@ const MetaItem = React.memo(({ className, type, name: originalName, translateId,
                             null
                     }
                     {
-                        newVideos > 0 ?
-                            <div className={styles['new-videos']}>
-                                <div className={styles['layer']} />
-                                <div className={styles['layer']} />
-                                <div className={styles['layer']}>
-                                    <Icon className={styles['icon']} name={'add'} />
-                                    <div className={styles['label']}>
-                                        {newVideos}
-                                    </div>
-                                </div>
-                            </div>
+                        newEpisodes > 0 ?
+                            <div className={styles['new-episode-badge']}>{newEpisodesLabel(newEpisodes)}</div>
                             :
                             null
                     }
@@ -228,6 +223,7 @@ MetaItem.propTypes = {
     posterChangeCursor: PropTypes.bool,
     progress: PropTypes.number,
     newVideos: PropTypes.number,
+    notifications: PropTypes.object,
     options: PropTypes.array,
     actionMenu: PropTypes.bool,
     href: PropTypes.string,

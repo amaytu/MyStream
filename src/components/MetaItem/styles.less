@@ -285,56 +285,6 @@
                 opacity: 0.3;
             }
         }
-
-        .new-videos {
-            z-index: -1;
-            position: absolute;
-            top: 0;
-            right: 0;
-            overflow: visible;
-
-            .layer {
-                position: absolute;
-                display: flex;
-                align-items: center;
-                justify-content: center;
-                height: 1.25rem;
-                width: 2.25rem;
-                border-radius: 0.25rem;
-
-                &:nth-child(1) {
-                    top: 0.5rem;
-                    right: 0.5rem;
-                    background-color: var(--primary-foreground-color);
-                    opacity: 0.4;
-                }
-
-                &:nth-child(2) {
-                    top: 0.75rem;
-                    right: 0.75rem;
-                    background-color: var(--primary-foreground-color);
-                    opacity: 0.6;
-                }
-
-                &:nth-child(3) {
-                    top: 1rem;
-                    right: 1rem;
-                    background-color: var(--primary-foreground-color);
-                }
-
-                .icon {
-                    height: 0.8rem;
-                    width: 0.8rem;
-                    color: var(--primary-accent-color);
-                }
-
-                .label {
-                    font-size: 0.8rem;
-                    font-weight: 600;
-                    color: var(--primary-accent-color);
-                }
-            }
-        }
     }
 
     .title-bar-container {
@@ -468,4 +418,25 @@
         letter-spacing: 0.02em;
         text-transform: lowercase;
     }
+}
+
+// MyStream: selo "Novo episódio" das séries que você acompanha (avisos do core). Canto superior
+// direito: o esquerdo é do "assistido" e o de baixo, do dub/leg. Estático, sem animação.
+.meta-item-container .new-episode-badge {
+    position: absolute;
+    top: 0.5rem;
+    right: 0.5rem;
+    z-index: 2;
+    max-width: calc(100% - 1rem);
+    padding: 0.2rem 0.5rem;
+    border-radius: 0.375rem;
+    background-color: #7B61FF;
+    color: #FFFFFF;
+    font-size: 0.875rem;
+    font-weight: 700;
+    line-height: 1.25;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    pointer-events: none;
 }
