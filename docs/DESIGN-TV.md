@@ -46,6 +46,9 @@ Layout pensado em 1920×1080; escalar pela `font-size` da raiz para TVs que exp�
 | Rolagem da fileira | 200 ms | mesma |
 | Troca do hero (crossfade) | 250 ms, após o debounce | `ease-out` |
 | Abrir detalhes/tela | 200 ms (fade + 16 px de translate) | mesma |
+| Frase do carregamento do player | troca a cada 2,8 s, com fade de 180 ms | padrão |
+
+**Textos de carregamento:** enquanto o player carrega, aparecem frases de cinema ("Calibrando o projetor…", "Estourando a pipoca…"), nunca avisos de erro. A troca automática de fonte vai só para o log. Mensagem de erro na tela só quando o player desiste e fecha.
 
 **Modo desempenho** (Ajustes, e automático com `prefers-reduced-motion` ou TV fraca): desliga o crossfade do hero e as transições de tela; mantém só a escala do foco.
 
