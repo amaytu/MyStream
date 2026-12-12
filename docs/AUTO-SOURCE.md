@@ -45,12 +45,12 @@ O resultado é uma **lista ordenada**: o primeiro toca, os demais ficam prontos 
 - Comet, MediaFusion, Jackettio, Orion, OpenSubtitles PRO e SubDL só funcionam com a URL já configurada (token/conta).
 - A detecção de idioma e qualidade é heurística sobre o texto que cada addon escreve. Ajuste os padrões em `parseStream.js` e cubra com teste em `tests/autoSource.spec.js`.
 
-## Próximos passos de integração
+## Integração com o app (feita)
 
-1. Tela de Detalhes (TV): seletor Dublado/Legendado + botão Assistir, chamando `selectStreams` com os streams do `MetaDetails`.
-2. Player: ao erro ou buffering > 8 s nos primeiros 15 s, troca para o próximo stream da lista.
-3. Legendas: escolher automaticamente a melhor PT-BR (casando nome do release/hash) quando "Legendado".
-4. Lembrar a preferência Dublado/Legendado por série.
+1. Tela de Detalhes (TV): seletor Dublado/Legendado + botão Assistir chamam `selectStreams` com os streams do `MetaDetails` (`src/routes/Details/AutoPlay/useAutoSource.ts`).
+2. Player: no erro, ou sem imagem em 15 s (20 s nas reservas; até 45 s se a fonte já está recebendo dados), troca para o próximo stream do mesmo áudio (`PlayerActivity`).
+3. Legendas: a PT-BR da mesma versão do vídeo, pelo nome do release e pelo hash (seção "Legenda da mesma versão do vídeo").
+4. A preferência Dublado/Legendado fica guardada por título (`src/services/AutoSource/audioPreference.js`).
 
 ## Vídeo que a TV não decodifica (tela preta com áudio)
 
