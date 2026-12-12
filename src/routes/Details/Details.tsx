@@ -21,6 +21,7 @@ import useHeroCollapse from './useHeroCollapse';
 import Background from './Background';
 import HeroArt from './HeroArt';
 import Hero from './Hero';
+import usePtMeta from 'stremio/services/PtBr/usePtMeta';
 import Actions from './Actions';
 import Toolbar from './Actions/Toolbar';
 import Videos from './Videos';
@@ -68,7 +69,8 @@ const Details = () => {
     const contentRef = useRef<HTMLDivElement>(null);
     const scrollMemoryRef = useRef<ScrollMemory | null>(null);
     const details = useDetails({ type, id, videoId });
-    const metaItem = details.metaItem?.content.type === 'Ready' ? details.metaItem.content.content : null;
+    // MyStream: nome, sinopse e episódios em português quando o TMDB tem (senão, os originais)
+    const { meta: metaItem, ready: textReady } = usePtMeta(details.metaItem?.content.type === 'Ready' ? details.metaItem.content.content : null);
     const metaPath = details.selected?.metaPath ?? null;
     const metaLoading = details.metaItem?.content.type === 'Loading';
     const streamPath = details.selected?.streamPath ?? null;
@@ -249,7 +251,7 @@ const Details = () => {
                                     metaItem === null ?
                                         <Placeholder variant={streamPath !== null && type !== 'movie' ? 'episode' : 'hero'} />
                                         :
-                                        <Hero key={metaItem.id} metaItem={metaItem} video={video} libraryItem={details.libraryItem} compact={isMobile}>
+                                        <Hero key={metaItem.id} metaItem={metaItem} video={video} libraryItem={details.libraryItem} compact={isMobile} textReady={textReady}>
                                             {/* MyStream: na tela do título só existem "Assistir dublado/legendado"
                                                 (painel AutoPlay), a temporada e salvar em "Assistir mais tarde". */}
                                             <Actions

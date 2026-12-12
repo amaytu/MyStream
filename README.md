@@ -1,73 +1,57 @@
 # MyStream
 
-App de filmes, séries e animes para **Android TV**, pensado para o controle remoto e para ser simples como a Netflix. Você escolhe o título, aperta **Assistir dublado** ou **Assistir legendado**, e o app encontra sozinho a melhor fonte (qualidade + velocidade) e começa a tocar.
+O MyStream é uma versão do **[Stremio](https://github.com/Stremio/stremio-web)** feita para a **TV**. Ele foi pensado para o controle remoto e para ser simples como os apps de streaming: você escolhe o filme, a série ou o anime, aperta **Assistir dublado** ou **Assistir legendado**, e o app encontra sozinho a melhor fonte e começa a tocar. Não precisa configurar addon nem escolher link. Tudo aparece em português: títulos, sinopses, episódios e legendas. Quando algo não existe em português, aparece o original. É código aberto (GPL-2.0), baseado no Stremio Web.
 
-É um fork do **[Stremio Web](https://github.com/Stremio/stremio-web)** (GPL-2.0), com interface nova, player nativo e um servidor de torrents embutido.
+![Início do MyStream](docs/screenshots/inicio.png)
 
-![Início](docs/screenshots/inicio.png)
-
-## O que ele faz
-
-- **Sem escolher fonte nem addon.** Só "dublado" ou "legendado"; o app pontua as fontes pelo idioma, pela qualidade que a TV mostra (prioriza 1080p numa TV Full HD) e pela velocidade, e toca a melhor.
-- **Selo `dub` / `leg` / `dub/leg`** em cada capa, para saber antes de abrir.
-- **Séries no automático.** Escolheu o áudio uma vez, os episódios já abrem tocando. Botão **Próximo episódio**, que também aparece sozinho nos créditos.
-- **Pular abertura** (dados da [IntroDB](https://introdb.app/) e da AniSkip).
-- **Player nativo minimalista** (ExoPlayer): toca AC3/E-AC3/DTS e HEVC, legendas PT-BR automáticas, segurar ◀▶ acelera a busca.
-- **Troca de fonte sozinho** quando uma falha.
-- **Início estilo streaming de TV**: banner de destaques que anda com ◀▶ (o próximo aparece ao lado), depois **Recomendado pra você**, **Continuar assistindo** e **Filmes, Séries e Animes recentes**.
-- **Menu lateral flutuante**: fechado mostra só os ícones; ◀ na borda abre com perfil, Buscar, Início, Filmes, Séries, Animes, Temas, Assistir mais tarde e Ajustes.
-- **Navegação de controle remoto**: card a card, teclado de busca próprio.
-- **Continuar assistindo** e **Assistir mais tarde**.
-- **Perfis** ("Quem está assistindo?"): cada pessoa da casa com o próprio histórico. O **Recomendado pra você** usa o que você viu por último. Veja [docs/PERFIS-E-INICIO.md](docs/PERFIS-E-INICIO.md).
-- **Atualização automática**: a TV avisa quando sai versão nova no GitHub e instala com um clique.
-- **Top 10 mais assistidos agora** em Filmes, Séries, Animes e em cada Tema: os títulos com mais gente semeando o lançamento mais recente. Veja [docs/TOP-10.md](docs/TOP-10.md).
-- **Login com Google por QR code**: ao abrir, a TV mostra um QR code (com filmes e séries passando ao lado); você entra pelo celular e o histórico (Continuar assistindo, progresso, vistos, Assistir mais tarde) fica salvo no seu Google Drive e aparece em qualquer TV com o app. Veja [docs/CONTA-GOOGLE.md](docs/CONTA-GOOGLE.md).
-- **PC Boost (opcional)**: com o servidor do MyStream rodando no computador da mesma rede, a TV toca seus arquivos do PC e recebe os torrents já baixados pelo PC, por HTTP — começa mais rápido e não trava. PC desligado? A TV segue sozinha, sem esperar. Veja [docs/PC-BOOST.md](docs/PC-BOOST.md).
-
-## Telas
+## Como funciona
 
 | | |
 |---|---|
+| ![Quem está assistindo?](docs/screenshots/perfis.png) | ![Início](docs/screenshots/inicio.png) |
+| **1. Escolha o perfil.** Cada pessoa da casa tem o próprio Continuar assistindo e a própria lista. | **2. Início.** ◀ ▶ passam os destaques; ▼ desce para as fileiras. |
 | ![Menu lateral](docs/screenshots/menu.png) | ![Fileiras do Início](docs/screenshots/fileiras.png) |
-| **Menu lateral**: abre com ◀, escurece o conteúdo | **Início**: Continuar assistindo e lançamentos |
-| ![Perfis](docs/screenshots/perfis.png) | ![Filmes](docs/screenshots/filmes.png) |
-| **Perfis**: "Quem está assistindo?" | **Filmes**: populares em grade |
-| ![Filme](docs/screenshots/filme.png) | ![Série](docs/screenshots/serie.png) |
-| **Filme**: só dublado/legendado e "Assistir mais tarde" | **Série**: abas de temporada e progresso dos episódios |
-| ![Busca](docs/screenshots/busca.png) | ![Player](docs/screenshots/player.png) |
-| **Busca** com teclado próprio para o controle | **Player**: título, episódio, próximo episódio e pular abertura |
-| ![Carregando](docs/screenshots/carregando.png) | ![Ajustes](docs/screenshots/ajustes.png) |
-| **Carregando**: direto do clique para o player | **Ajustes**: áudio padrão e qualidade máxima |
+| **3. Menu.** ◀ abre o menu: Buscar, Filmes, Séries, Animes, Temas, Assistir mais tarde e Ajustes. | **4. Continue de onde parou** e veja os filmes, séries e animes mais recentes. |
+| ![Filmes](docs/screenshots/filmes.png) | ![Busca](docs/screenshots/busca.png) |
+| **5. Navegue.** Cada capa já diz se tem `dub`, `leg` ou os dois. | **6. Busque** com o teclado feito para o controle. |
+| ![Tela de um filme](docs/screenshots/filme.png) | ![Tela de uma série](docs/screenshots/serie.png) |
+| **7. Escolha dublado ou legendado.** O app acha a melhor fonte (idioma, qualidade e velocidade) e já abre o player. | **8. Séries:** temporadas e episódios. Escolheu o áudio uma vez, os próximos episódios já abrem tocando. |
 
-## Como é feito
+![Player](docs/screenshots/player.png)
 
-| Parte | O quê |
-|---|---|
-| `src/` | Interface em React (do Stremio Web, bem modificada). O "cérebro" é o `stremio-core` em WASM. |
-| `src/services/AutoSource` | Escolhe a fonte: idioma, qualidade, codecs que a TV toca, velocidade. |
-| `boost-server/` | **MyStream PC Boost**: add-on Stremio + motor WebTorrent para rodar no computador (Node.js). Entrega arquivos e torrents pela LAN com HTTP Range. |
-| `android/` | App Android TV: WebView com a interface, **player nativo** (ExoPlayer) e o **servidor de torrents** ([Rivulet Engine](https://github.com/rivulet-kodi/rivulet-engine), MIT) rodando na própria TV. |
+**9. Assista.** O player mostra o tempo que falta e a hora em que termina. As legendas em português entram sozinhas, e o botão **Próximo episódio** aparece nos créditos.
 
-O app não traz conteúdo nem addons: as fontes vêm dos addons que você configura em `config/default-addons.json` (fora do git, porque as URLs podem ter tokens pessoais; veja o modelo em `config/default-addons.example.json`).
+## Como instalar na TV
 
-## Instalar na TV
+Funciona em TVs e aparelhos com **Android TV / Google TV**: Sony, TCL, Philips, Xiaomi, Chromecast com Google TV, TV box etc. TVs Samsung (Tizen) e LG (webOS) **não** rodam o app.
 
-**Versão pronta:** baixe o `MyStream.apk` da [última Release](https://github.com/amaytu/MyStream/releases/latest). Com o computador e a TV na mesma rede e a depuração ligada na TV, o script acha a TV e instala sozinho:
+### Pela própria TV (sem computador)
 
-```powershell
-powershell -ExecutionPolicy Bypass -File scripts\install-tv.ps1   # Windows
-```
+1. Na TV, abra a **Play Store** e instale o app **Downloader** (da AFTVnews).
+2. Abra o **Downloader**, digite este endereço e confirme:
 
-```bash
-bash scripts/install-tv.sh                                          # macOS / Linux
-```
+   ```
+   https://github.com/amaytu/MyStream/releases/latest/download/MyStream.apk
+   ```
 
-**PC Boost (opcional):** baixe `MyStream-Boost-windows-x64.zip` da mesma Release, extraia e rode `instalar-windows.ps1` (botão direito → Executar com o PowerShell). A TV acha o PC sozinha. Linux/macOS: baixe o `.tar.gz` da sua plataforma e rode `instalar-linux.sh` ou `instalar-macos.sh`. Na TV, **Ajustes → PC Boost** mostra se o PC está conectado e tem o botão **Vincular PC**. Detalhes em [boost-server/README.md](boost-server/README.md).
+3. Quando o download terminar, toque em **Instalar**. Na primeira vez, a TV avisa que o Downloader não tem permissão para instalar apps: toque em **Configurações**, ative o **Downloader** na lista **Instalar apps desconhecidos**, volte e toque em **Instalar** de novo.
+   Se o aviso não aparecer, essa lista fica em **Configurações → Preferências do dispositivo → Segurança e restrições** (no Google TV: **Configurações → Apps → Segurança e restrições**).
+4. Toque em **Abrir**. Na primeira vez aparece um **QR code**: aponte a câmera do celular e entre com a sua conta Google. O histórico (Continuar assistindo, Assistir mais tarde, episódios vistos) fica salvo na sua conta e aparece em qualquer TV com o app.
+5. Escolha ou crie o seu **perfil**. Pronto! Se quiser, apague o arquivo baixado no Downloader.
 
-O passo a passo completo (ligar a depuração na TV, instalar pelo cabo ou pela rede, compilar do código) está em **[docs/INSTALAR-NA-TV.md](docs/INSTALAR-NA-TV.md)**. Ele foi escrito para que outra pessoa, ou outra IA, consiga seguir do zero.
+Depois disso, o MyStream **se atualiza sozinho**: quando sai uma versão nova, a TV avisa e instala com um clique.
 
-Desenvolvimento da interface no navegador: `corepack pnpm start` (http://localhost:8080). Testes: `corepack pnpm test`.
+### Pelo computador
 
-## Licença e créditos
+1. Na TV, ligue o **modo desenvolvedor**: em **Configurações → Preferências do dispositivo → Sobre** (no Google TV: **Configurações → Sistema → Sobre**), clique 7 vezes em **Build do SO do Android TV** (perto do fim da lista).
+2. Em **Configurações → Preferências do dispositivo → Opções do desenvolvedor**, ligue a **Depuração USB** (ou **Depuração de rede**).
+3. Com o computador e a TV na mesma rede, baixe este repositório e rode o script. Ele acha a TV na rede, baixa a última versão e instala:
 
-GPL-2.0 — veja [LICENSE.md](LICENSE.md) e [NOTICE.md](NOTICE.md). Baseado no Stremio Web (© Smart Code OOD). Servidor de torrents: Rivulet Engine (MIT). Tempos de abertura: IntroDB e AniSkip. Qualquer versão distribuída precisa manter a licença, os avisos de copyright e o código-fonte disponível.
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File scripts\install-tv.ps1
+   ```
+
+   No macOS ou Linux: `bash scripts/install-tv.sh`.
+4. Na TV, aceite **Permitir depuração** quando aparecer. O app abre sozinho no fim.
+
+O passo a passo completo, inclusive para compilar o app, está em [docs/INSTALAR-NA-TV.md](docs/INSTALAR-NA-TV.md).
