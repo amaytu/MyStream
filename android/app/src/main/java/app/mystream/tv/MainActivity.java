@@ -60,7 +60,7 @@ public class MainActivity extends Activity {
                 .build();
 
         webView = new WebView(this);
-        webView.setBackgroundColor(0xFF0B0B0D);
+        webView.setBackgroundColor(0xFF0C0D10);
         webView.setFocusable(true);
         webView.setFocusableInTouchMode(true);
 

@@ -14,9 +14,11 @@ App de filmes, séries e animes para **Android TV**, pensado para o controle rem
 - **Pular abertura** (dados da [IntroDB](https://introdb.app/) e da AniSkip).
 - **Player nativo minimalista** (ExoPlayer): toca AC3/E-AC3/DTS e HEVC, legendas PT-BR automáticas, segurar ◀▶ acelera a busca.
 - **Troca de fonte sozinho** quando uma falha.
-- **Navegação de controle remoto**: card a card, fileiras infinitas no Início, teclado de busca próprio.
+- **Início estilo streaming de TV**: banner de destaques que anda com ◀▶ (o próximo aparece ao lado), depois **Recomendado pra você**, **Continuar assistindo** e **Filmes, Séries e Animes recentes**.
+- **Menu lateral flutuante**: fechado mostra só os ícones; ◀ na borda abre com perfil, Buscar, Início, Filmes, Séries, Animes, Temas, Assistir mais tarde e Ajustes.
+- **Navegação de controle remoto**: card a card, teclado de busca próprio.
 - **Continuar assistindo** e **Assistir mais tarde**.
-- **Perfis** ("Quem está assistindo?"): cada pessoa da casa com o próprio histórico. No Início, **Novos episódios** das suas séries e **Porque você assistiu X**. Veja [docs/PERFIS-E-INICIO.md](docs/PERFIS-E-INICIO.md).
+- **Perfis** ("Quem está assistindo?"): cada pessoa da casa com o próprio histórico. O **Recomendado pra você** usa o que você viu por último. Veja [docs/PERFIS-E-INICIO.md](docs/PERFIS-E-INICIO.md).
 - **Atualização automática**: a TV avisa quando sai versão nova no GitHub e instala com um clique.
 - **Top 10 mais assistidos agora** em Filmes, Séries, Animes e em cada Tema: os títulos com mais gente semeando o lançamento mais recente. Veja [docs/TOP-10.md](docs/TOP-10.md).
 - **Login com Google por QR code**: ao abrir, a TV mostra um QR code (com filmes e séries passando ao lado); você entra pelo celular e o histórico (Continuar assistindo, progresso, vistos, Assistir mais tarde) fica salvo no seu Google Drive e aparece em qualquer TV com o app. Veja [docs/CONTA-GOOGLE.md](docs/CONTA-GOOGLE.md).
@@ -26,6 +28,10 @@ App de filmes, séries e animes para **Android TV**, pensado para o controle rem
 
 | | |
 |---|---|
+| ![Menu lateral](docs/screenshots/menu.png) | ![Fileiras do Início](docs/screenshots/fileiras.png) |
+| **Menu lateral**: abre com ◀, escurece o conteúdo | **Início**: Continuar assistindo e lançamentos |
+| ![Perfis](docs/screenshots/perfis.png) | ![Filmes](docs/screenshots/filmes.png) |
+| **Perfis**: "Quem está assistindo?" | **Filmes**: populares em grade |
 | ![Filme](docs/screenshots/filme.png) | ![Série](docs/screenshots/serie.png) |
 | **Filme**: só dublado/legendado e "Assistir mais tarde" | **Série**: abas de temporada e progresso dos episódios |
 | ![Busca](docs/screenshots/busca.png) | ![Player](docs/screenshots/player.png) |

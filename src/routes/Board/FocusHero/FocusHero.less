@@ -2,10 +2,10 @@
 
 // Direção Cinema. Gradiente estático (sem blur); só a opacidade do quadro anima (250 ms).
 
-@bg: #0B0B0D;
-@text: #F5F5F7;
-@muted: #A0A0AA;
-@accent: #7B61FF;
+@bg: #0C0D10;
+@text: #F4F4F6;
+@muted: #8E929F;
+@accent: #D8D2C7;
 @ease: cubic-bezier(0.2, 0, 0, 1);
 
 .focus-hero {
@@ -19,7 +19,7 @@
     contain: layout paint;
 
     &.empty {
-        background-color: #16161A;
+        background-color: #14161A;
     }
 
     .frame {
@@ -70,6 +70,8 @@
         margin: 0;
         font-size: 3.25rem;
         font-weight: 800;
+        font-family: var(--font-display);
+        letter-spacing: -0.03em;
         line-height: 1.05;
         text-transform: uppercase;
         display: -webkit-box;

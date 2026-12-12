@@ -23,7 +23,7 @@ const DIRECTIONS: Record<string, 'up' | 'down' | 'left' | 'right'> = {
  * ▲▼ vão para a linha de cima/baixo (mesmo fora da tela), ◀▶ para o vizinho na mesma linha.
  * Substitui o polyfill de navegação espacial, que a cada tecla media o estilo de dezenas de
  * elementos (getComputedStyle/elementFromPoint: ~70–200 ms por tecla na TV).
- * ▲ sem nada acima vai para a aba atual da barra.
+ * ◀ sem nada à esquerda abre o menu lateral (item da tela atual).
  */
 const useGridNavigation = (containerRef: React.RefObject<HTMLElement | null>, { upToTabs = true } = {}) => {
     useEffect(() => {
@@ -85,7 +85,8 @@ const useGridNavigation = (containerRef: React.RefObject<HTMLElement | null>, { 
                 return;
             }
 
-            if (direction === 'up' && upToTabs) {
+            // ◀ sem nada à esquerda: abre o menu lateral (no item da tela atual)
+            if (direction === 'left' && upToTabs) {
                 const tab = findCurrentTab(container);
                 if (tab !== null) {
                     event.preventDefault();

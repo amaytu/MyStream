@@ -2,11 +2,11 @@
 
 // Direção Cinema (docs/DESIGN-TV.md). Só transform/opacity animam; nada de blur ou sombra animada.
 
-@cinema-surface: #1C1C21;
+@cinema-surface: #1E2128;
 @cinema-surface-strong: #26262D;
-@cinema-text: #F5F5F7;
-@cinema-text-muted: #A0A0AA;
-@cinema-accent: #7B61FF;
+@cinema-text: #F4F4F6;
+@cinema-text-muted: #8E929F;
+@cinema-accent: #D8D2C7;
 @cinema-focus: #FFFFFF;
 @cinema-ease: cubic-bezier(0.2, 0, 0, 1);
 @cinema-focus-duration: 150ms;
@@ -128,7 +128,7 @@
     &:focus-visible {
         outline: none;
         background-color: @cinema-focus;
-        color: #0B0B0D;
+        color: #0C0D10;
         transform: scale(1.04);
     }
 
@@ -142,7 +142,7 @@
 // loading dentro do botão translúcido
 .play-button .play-spinner {
     border-color: rgba(255, 255, 255, 0.18);
-    border-top-color: #9B87FF;
+    border-top-color: #EAE5DC;
 }
 
 @media (prefers-reduced-motion: reduce) {
