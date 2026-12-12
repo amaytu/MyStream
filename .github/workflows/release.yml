@@ -70,7 +70,7 @@ jobs:
           # os dois na mesma pasta: com caminhos de pastas diferentes o artefato guarda as pastas
           # (dist/…, boost-server/dist/…) e a Release não acharia os arquivos em out/
           Copy-Item boost-server/dist/MyStream-Boost.exe dist/
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v7
         with:
           name: boost-windows
           path: |
@@ -106,7 +106,7 @@ jobs:
           cp LICENSE.md "$out/"
           chmod +x "$out"/*.sh "$out/node"
           tar -C dist -czf "dist/MyStream-Boost-${{ matrix.target }}.tar.gz" MyStream-Boost
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v7
         with:
           name: boost-${{ matrix.target }}
           path: dist/MyStream-Boost-${{ matrix.target }}.tar.gz
@@ -181,7 +181,7 @@ jobs:
           # só o APK assinado com a sua chave se chama MyStream.apk (o único nome que a Release publica)
           if [ "$SIGNED" = "true" ]; then apk=MyStream.apk; else apk=MyStream-debug.apk; fi
           cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/$apk"
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v7
         with:
           name: tv-apk
           path: MyStream*.apk

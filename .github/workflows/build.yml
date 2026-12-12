@@ -68,7 +68,7 @@ jobs:
       - name: Smoke test
         shell: pwsh
         run: ./boost-server/scripts/exe/smoke-test.ps1 -Exe boost-server/dist/MyStream-Boost.exe
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v7
         with:
           name: MyStream-Boost-exe
           path: boost-server/dist/MyStream-Boost.exe
