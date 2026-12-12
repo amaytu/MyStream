@@ -23,6 +23,8 @@ const BLACK = { width: '100%', height: '100%', backgroundColor: '#000000' };
 const PREWARM_NEXT_AFTER_MS = 30000;
 // reservas mandadas junto com o próximo (se a 1ª falhar, o player troca sozinho)
 const NEXT_FALLBACKS = 3;
+// a legenda do próximo é preparada com folga (faltam minutos para ele começar)
+const NEXT_SUBTITLES_BUDGET_MS = 15000;
 
 const NativePlayer = () => {
     const { stream, streamTransportUrl, metaTransportUrl, type, id, videoId } = useParams();
@@ -43,8 +45,9 @@ const NativePlayer = () => {
     const wantsSubtitles = getAudioPreference(id) === 'sub';
     // Legendas da mesma versão do vídeo primeiro (subtitleMatch): o player nativo fica com a
     // primeira da lista que baixar, e a de outra versão aparece adiantada ou atrasada o episódio
-    // inteiro. null = ainda procurando (até 4 s, junto com o vídeo carregando); até lá nenhuma
-    // vai para o player. Sem resposta, ficam as que o core trouxer, como antes.
+    // inteiro. Quando há uma régua (legenda de outra língua feita para esta versão), a do Brasil
+    // vai acertada por ela. null = ainda procurando (até 6 s, junto com o vídeo carregando); até
+    // lá nenhuma vai para o player. Sem resposta, ficam as que o core trouxer, como antes.
     const [matched, setMatched] = React.useState(null);
     const streamRef = React.useRef(selected);
     streamRef.current = selected;
@@ -165,7 +168,7 @@ const NativePlayer = () => {
                 const nextUrl = nativeStreamUrl(best, serverUrl);
                 if (typeof nextUrl !== 'string') return null;
                 // a legenda do próximo já vai escolhida pela versão da fonte dele
-                const nextSubtitles = wantsSubtitles ? matchSubtitles({ addons: profile.addons, type, videoId: next.id, stream: best }) : Promise.resolve([]);
+                const nextSubtitles = wantsSubtitles ? matchSubtitles({ addons: profile.addons, type, videoId: next.id, stream: best, budgetMs: NEXT_SUBTITLES_BUDGET_MS }) : Promise.resolve([]);
                 return nextSubtitles.then((matchedNext) => ({ best, rest, nextUrl, matchedNext }));
             }).then((found) => {
                 if (cancelled || found === null) return;

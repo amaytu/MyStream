@@ -291,7 +291,8 @@ public class TvBridge {
 
     /**
      * Legendas que chegaram depois que o player abriu (os addons de legenda respondem depois da
-     * fonte). JSON: [{ url, lang }]. O player tenta uma a uma até alguma funcionar.
+     * fonte). JSON: [{ url, lang, shift? }] (shift: acerto pela régua). O player tenta uma a uma
+     * até alguma funcionar.
      */
     @JavascriptInterface
     public void subtitles(String json) {
@@ -299,8 +300,8 @@ public class TvBridge {
             org.json.JSONArray list = new org.json.JSONArray(json);
             java.util.ArrayList<String> urls = new java.util.ArrayList<>();
             for (int i = 0; i < list.length(); i++) {
-                org.json.JSONObject item = list.optJSONObject(i);
-                if (item != null && item.optString("url", "").startsWith("http")) urls.add(item.optString("url"));
+                String url = SubtitleLoader.accept(list.optJSONObject(i));
+                if (url != null) urls.add(url);
             }
             if (!urls.isEmpty()) activity.runOnUiThread(() -> PlayerActivity.offerSubtitlesToCurrent(urls));
         } catch (org.json.JSONException error) {
