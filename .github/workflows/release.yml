@@ -70,7 +70,7 @@ jobs:
           # os dois na mesma pasta: com caminhos de pastas diferentes o artefato guarda as pastas
           # (dist/…, boost-server/dist/…) e a Release não acharia os arquivos em out/
           Copy-Item boost-server/dist/MyStream-Boost.exe dist/
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v7
         with:
           name: boost-windows
           path: |
@@ -106,7 +106,7 @@ jobs:
           cp LICENSE.md "$out/"
           chmod +x "$out"/*.sh "$out/node"
           tar -C dist -czf "dist/MyStream-Boost-${{ matrix.target }}.tar.gz" MyStream-Boost
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v7
         with:
           name: boost-${{ matrix.target }}
           path: dist/MyStream-Boost-${{ matrix.target }}.tar.gz
@@ -131,14 +131,14 @@ jobs:
           if [ -n "$ADDONS" ]; then printf '%s' "$ADDONS" > config/default-addons.json; fi
       - run: pnpm install
       - run: pnpm build
-      - uses: actions/setup-java@v5
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: 21
-      - uses: android-actions/setup-android@v3
+      - uses: android-actions/setup-android@v4
       - name: Android SDK + NDK r27c
         run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018"
-      - uses: actions/setup-go@v6
+      - uses: actions/setup-go@v7
         with:
           go-version: stable
       - name: Compilar o motor de torrent (Rivulet Engine, MIT) para armeabi-v7a
@@ -181,7 +181,7 @@ jobs:
           # só o APK assinado com a sua chave se chama MyStream.apk (o único nome que a Release publica)
           if [ "$SIGNED" = "true" ]; then apk=MyStream.apk; else apk=MyStream-debug.apk; fi
           cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/$apk"
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v7
         with:
           name: tv-apk
           path: MyStream*.apk
@@ -189,10 +189,14 @@ jobs:
   release:
     name: Publicar Release
     needs: [boost-windows, boost-unix, tv-apk]
-    if: startsWith(github.ref, 'refs/tags/v')
+    # O APK do CI é só reserva (a Release leva o assinado, enviado à mão): se ele falhar, os
+    # pacotes do PC Boost saem do mesmo jeito. Na v1.4.1 a falha do APK pulou a Release inteira.
+    if: >-
+      !cancelled() && startsWith(github.ref, 'refs/tags/v') &&
+      needs.boost-windows.result == 'success' && needs.boost-unix.result == 'success'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v5
+      - uses: actions/download-artifact@v8
         with:
           path: out
           merge-multiple: true

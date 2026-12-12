@@ -129,10 +129,16 @@ Rodar localmente: `pnpm install && pnpm start` → http://localhost:8080 (Node 2
 
 ## 9. Próximos passos
 
-1. Levantar os dados da TV via ADB (seção 7).
-2. App **Android TV**: WebView carregando o MyStream + **stremio-server-go** embutido como serviço.
-3. Tela de **Detalhes** no estilo Cinema: seletor **Dublado/Legendado** + Assistir, ligado ao `selectStreams`.
-4. Player: em caso de erro ou buffering > 8 s nos primeiros 15 s, trocar para a próxima fonte.
-5. Legendas PT-BR automáticas quando "Legendado"; lembrar a preferência por série.
-6. Implementar Início e Busca da direção Cinema com as regras de desempenho.
-7. Trocar logos/ícones do Stremio pela identidade do MyStream.
+O plano original está feito (situação em dezembro de 2026):
+
+| Passo | Como ficou |
+|---|---|
+| Levantar os dados da TV via ADB (seção 7) | Feito. A TV testada é uma Xiaomi MiTV de 32 bits (`armeabi-v7a`) com Android 11. |
+| App **Android TV**: WebView + servidor de torrents embutido | Feito. O motor embutido é o **Rivulet Engine** (MIT), no lugar do stremio-server-go: como compilar em `docs/INSTALAR-NA-TV.md`. |
+| Tela de **Detalhes** no estilo Cinema: **Dublado/Legendado** + Assistir | Feito (`src/routes/Details/AutoPlay`, que chama o `selectStreams`). |
+| Player troca de fonte quando a atual falha | Feito (`PlayerActivity`): no erro, ou sem imagem em 15 s (20 s nas reservas; até 45 s se a fonte já está recebendo dados), passa para a próxima fonte do mesmo áudio. |
+| Legendas PT-BR automáticas e preferência por série | Feito. A legenda é a da mesma versão do vídeo (`docs/AUTO-SOURCE.md`); Dublado/Legendado fica guardado por título (`audioPreference.js`). |
+| Início e Busca da direção Cinema | Feito (`docs/DESIGN-TV.md`, `docs/PERFIS-E-INICIO.md`). |
+| Identidade do MyStream no lugar do Stremio | Feito. |
+
+Ideias para depois: botão "Áudio e legendas" no player; cena do episódio no cartão focado do Continuar assistindo; botão "Assistir" no banner do Início; perfil infantil.
