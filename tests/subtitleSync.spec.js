@@ -112,6 +112,69 @@ describe('legenda contra a régua', () => {
         expect(accuracy(result, kept)).toBeGreaterThan(0.9);
     });
 
+    describe('filme de ~2 h (falas mais espaçadas)', () => {
+        // ~1100 falas em ~110 min
+        const FILM = (() => {
+            const next = random(41);
+            const times = [];
+            let time = 60000;
+            for (let index = 0; index < 1100; index++) {
+                time += 1500 + Math.round(next() * 9000);
+                times.push(time);
+            }
+            return times;
+        })();
+
+        test('degraus que se acumulam (1 s → 2,5 s → 4 s): o fim do filme também acerta', () => {
+            const offset = (time) => (time < 2400000 ? 1000 : time < 4800000 ? 2500 : 4000);
+            const { kept, times } = translate(FILM, 42, (time) => time - offset(time));
+            const result = alignCues(FILM, times);
+            expect(result.confident).toBe(true);
+            expect(accuracy(result, kept)).toBeGreaterThan(0.95);
+        });
+
+        test('degrau grande numa troca de rolo (6 s)', () => {
+            const { kept, times } = translate(FILM, 43, (time) => time - (time < 3600000 ? 1000 : 7000));
+            const result = alignCues(FILM, times);
+            expect(result.confident).toBe(true);
+            expect(accuracy(result, kept)).toBeGreaterThan(0.95);
+        });
+
+        test('25 quadros por segundo com degrau: a velocidade não vira escada', () => {
+            const { kept, times } = translate(FILM, 44, (time) => (time - (time < 3000000 ? 0 : 2000)) * 23.976 / 25);
+            const result = alignCues(FILM, times);
+            expect(result.confident).toBe(true);
+            expect(accuracy(result, kept)).toBeGreaterThan(0.95);
+        });
+
+        test('vinhetas de outra edição: 40 s adiantada, em 25 quadros por segundo', () => {
+            const { kept, times } = translate(FILM, 45, (time) => time * 23.976 / 25 - 40000);
+            const result = alignCues(FILM, times);
+            expect(result.confident).toBe(true);
+            expect(accuracy(result, kept)).toBeGreaterThan(0.95);
+        });
+
+        test('o mapa cabe no limite do player (400 marcas)', () => {
+            const { times } = translate(FILM, 46, (time) => time / 1.0018 - 2000);
+            const result = alignCues(FILM, times);
+            expect(result.confident).toBe(true);
+            expect(result.shift.length).toBeLessThanOrEqual(400);
+        });
+
+        test('legenda de outro filme não casa', () => {
+            for (const seed of [47, 48, 49]) {
+                const next = random(seed);
+                const other = [];
+                let time = 30000;
+                for (let index = 0; index < 900; index++) {
+                    time += 1500 + Math.round(next() * 8000);
+                    other.push(time);
+                }
+                expect(alignCues(FILM, other).confident).toBe(false);
+            }
+        });
+    });
+
     test('legenda de outro episódio não casa', () => {
         for (const seed of [11, 12, 13]) {
             const result = alignCues(TRUTH, timeline(seed, 420));
