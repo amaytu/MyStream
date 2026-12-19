@@ -213,7 +213,7 @@ jobs:
             echo "exists=false" >> "$GITHUB_OUTPUT"
           fi
       - name: Pacotes do PC Boost
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           files: |
             out/MyStream-Boost.exe
@@ -227,7 +227,7 @@ jobs:
       # Release (enviado à mão) fica: overwrite_files false.
       - name: APK da TV (só o assinado, sem trocar o que já está na Release)
         if: hashFiles('out/MyStream.apk') != ''
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           files: out/MyStream.apk
           overwrite_files: false
