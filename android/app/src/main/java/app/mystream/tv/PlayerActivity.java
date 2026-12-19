@@ -42,7 +42,8 @@ import org.json.JSONObject;
 
 /**
  * Player minimalista inspirado na Netflix:
- *  - carregando: fundo preto + logo do título (sem imagem de fundo);
+ *  - carregando: fundo preto + logo do título (sem imagem de fundo) e uma frase de cinema que
+ *    troca sozinha ("Calibrando o projetor…"); troca de fonte não aparece como erro;
  *  - tocando: só o vídeo; OK mostra a barra de tempo, OK de novo pausa/continua;
  *  - pausado: fica o quadro onde parou, com título (canto superior esquerdo) e barra (embaixo);
  *  - ◀/▶ segurado: anda 10 s, 20 s, 30 s… até 2 min por passo; o vídeo salta ao soltar;
@@ -104,6 +105,24 @@ public class PlayerActivity extends Activity {
     private static final long LAUNCH_GRACE_MS = 8000;
 
     private static final long OVERLAY_TIMEOUT_MS = 4000;
+    // frases da tela de carregamento: brincadeiras de cinema no lugar de avisos como "Fonte lenta.
+    // Trocando para outra…". O motivo da troca de fonte fica só no log.
+    private static final String[] LOADING_JOKES = {
+        "Calibrando o projetor…",
+        "Estourando a pipoca…",
+        "Apagando as luzes da sala…",
+        "Ajustando o foco…",
+        "Rebobinando a fita…",
+        "Pulando os trailers…",
+        "Acordando o projecionista…",
+        "Limpando a lente…",
+        "Pedindo silêncio na sala…",
+        "Arrumando as poltronas…",
+        "Batendo a claquete…",
+        "Afinando o som da sala…",
+    };
+    private static final long JOKE_MS = 2800;
+    private static final long JOKE_FADE_MS = 180;
     // passos ao segurar ◀▶ (segundos); sobe um degrau a cada segundo segurando
     private static final int[] SEEK_STEPS_S = { 10, 20, 30, 45, 60, 90, 120 };
     private static final long STEP_INTERVAL_MS = 350;
@@ -171,6 +190,7 @@ public class PlayerActivity extends Activity {
     // baixada e deixada de lado porque o vídeo já tem a do Brasil embutida; vale se a fonte trocar
     private SubtitleLoader.Result skippedSubtitle;
     private TextView loadingHint;
+    private int jokeIndex;
 
     // pular abertura/resumo e hora dos créditos (ms; -1 = sem dado)
     private long introStart = -1, introEnd = -1, recapStart = -1, recapEnd = -1, outroStart = -1;
@@ -429,7 +449,7 @@ public class PlayerActivity extends Activity {
         nextPrompted = false;
         nextDismissed = false;
         message.setVisibility(View.GONE);
-        loadingHint.setVisibility(View.GONE);
+        startJokes();
         fallbackUrls.clear();
         if (fallbacks != null) fallbackUrls.addAll(fallbacks);
         sourceReady = false;
@@ -507,6 +527,7 @@ public class PlayerActivity extends Activity {
         nextButton.setVisibility(View.GONE);
         buffering.setVisibility(View.GONE);
         loading.setVisibility(View.VISIBLE);
+        startJokes();
         // A página escolhe a fonte do próximo e manda por load(). Se ela não mandar (addon que
         // não responde, tela que não começou sozinha…), não fica carregando para sempre.
         handler.removeCallbacks(nextTimeout);
@@ -524,6 +545,42 @@ public class PlayerActivity extends Activity {
             timedOut = true;
             finish();
         }, 2500);
+    };
+
+    // ---------- frases da tela de carregamento ----------
+
+    /** Começa as frases, de um ponto sorteado, enquanto a tela de carregamento estiver na frente. */
+    private void startJokes() {
+        handler.removeCallbacks(rotateJoke);
+        jokeIndex = (int) (Math.random() * LOADING_JOKES.length);
+        loadingHint.animate().cancel();
+        loadingHint.setAlpha(1f);
+        loadingHint.setText(LOADING_JOKES[jokeIndex]);
+        loadingHint.setVisibility(View.VISIBLE);
+        handler.postDelayed(rotateJoke, JOKE_MS);
+    }
+
+    /** Trocou de fonte ou religou o servidor: passa já para a próxima frase, sem aviso de erro. */
+    private void nextJoke() {
+        handler.removeCallbacks(rotateJoke);
+        rotateJoke.run();
+    }
+
+    // próxima frase com fade (só opacidade); para sozinha quando o vídeo começa
+    private final Runnable rotateJoke = new Runnable() {
+        @Override
+        public void run() {
+            if (loading.getVisibility() != View.VISIBLE) return;
+            jokeIndex = (jokeIndex + 1) % LOADING_JOKES.length;
+            final String next = LOADING_JOKES[jokeIndex];
+            loadingHint.setVisibility(View.VISIBLE);
+            loadingHint.animate().cancel();
+            loadingHint.animate().alpha(0f).setDuration(JOKE_FADE_MS).withEndAction(() -> {
+                loadingHint.setText(next);
+                loadingHint.animate().alpha(1f).setDuration(JOKE_FADE_MS);
+            });
+            handler.postDelayed(this, JOKE_MS);
+        }
     };
 
     // ---------- troca automática de fonte / erros ----------
@@ -544,7 +601,7 @@ public class PlayerActivity extends Activity {
                     // vivo (peers/baixando): continua esperando — trocar recomeçaria do zero numa
                     // fonte quase sempre pior. Só troca torrent morto (sem peers e sem download).
                     if (alive) handler.postDelayed(this.startupWatchdog, PROGRESS_RECHECK_MS);
-                    else switchSource("Fonte sem conexões. Trocando para outra…");
+                    else switchSource("torrent sem conexões");
                 });
             }, "torrent-stats").start();
             return;
@@ -555,7 +612,7 @@ public class PlayerActivity extends Activity {
             handler.postDelayed(this.startupWatchdog, PROGRESS_RECHECK_MS);
             return;
         }
-        switchSource("Fonte lenta. Trocando para outra…");
+        switchSource("fonte lenta");
     };
 
     // peers conectados ou download andando segundo o servidor local
@@ -579,15 +636,14 @@ public class PlayerActivity extends Activity {
         }
     }
 
-    private void switchSource(String hint) {
+    private void switchSource(String reason) {
         String reserve = fallbackUrls.remove(0);
-        android.util.Log.i("MyStreamPlayer", "trocando para a reserva " + reserve);
+        android.util.Log.i("MyStreamPlayer", reason + "; trocando para a reserva " + reserve);
         url = reserve;
         sourceReady = false;
         sourceStartedAt = System.currentTimeMillis();
         long position = playStarted && player.getCurrentPosition() > 0 ? player.getCurrentPosition() : startMs;
-        loadingHint.setText(hint);
-        loadingHint.setVisibility(View.VISIBLE);
+        nextJoke();
         if (loading.getVisibility() != View.VISIBLE) buffering.setVisibility(View.VISIBLE);
         message.setVisibility(View.GONE);
         if (currentSubtitle == null && skippedSubtitle != null) {
@@ -613,15 +669,15 @@ public class PlayerActivity extends Activity {
         // o servidor de torrents local caiu: liga de novo e tenta a mesma fonte uma vez
         if (url != null && url.startsWith("http://127.0.0.1") && causedBy(exception, java.net.ConnectException.class) && !serverRetried) {
             serverRetried = true;
-            loadingHint.setText("Reiniciando o servidor de streaming…");
-            loadingHint.setVisibility(View.VISIBLE);
+            android.util.Log.i("MyStreamPlayer", "servidor de streaming caiu; ligando de novo");
+            nextJoke();
             startService(new Intent(this, StreamingServerService.class));
             final long position = playStarted ? player.getCurrentPosition() : startMs;
             handler.postDelayed(() -> prepare(currentSubtitle, position, playStarted || !showSubtitles), 3000);
             return;
         }
         if (!fallbackUrls.isEmpty()) {
-            switchSource("Fonte com problema. Trocando para outra…");
+            switchSource("erro na fonte");
             return;
         }
         showFatal("Não foi possível tocar este título agora. Tente de novo em instantes.");
@@ -654,7 +710,7 @@ public class PlayerActivity extends Activity {
         android.util.Log.w("MyStreamPlayer", "vídeo sem decodificador nesta TV: " + formats);
         error = "VIDEO_UNSUPPORTED";
         if (!fallbackUrls.isEmpty()) {
-            switchSource("Esta TV não toca o vídeo desta fonte. Trocando para outra…");
+            switchSource("vídeo sem decodificador nesta TV");
             return;
         }
         showFatal("Esta TV não consegue mostrar o vídeo desta fonte. Tente a outra opção de áudio.");
@@ -1294,6 +1350,9 @@ public class PlayerActivity extends Activity {
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(dp(56), dp(96), dp(56), dp(34));
+        // a barra entra meio marcador na margem (barParams abaixo). Sem isto o Android corta o que
+        // passa da margem, e a bolinha aparecia pela metade no 00:00 e no fim.
+        panel.setClipToPadding(false);
         panel.setBackground(new GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP,
                 new int[] { 0xF00C0D10, 0xB30C0D10, 0x000C0D10 }));
 
