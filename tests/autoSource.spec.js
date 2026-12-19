@@ -300,6 +300,18 @@ describe('pickNextEpisode', () => {
         // só escolhe: não cria torrent no servidor (quem aquece é o player, perto do fim)
         expect(fetchImpl.mock.calls.every(([url]) => url.startsWith('https://addon.test/'))).toBe(true);
     });
+
+    test('lembra de qual addon veio cada fonte (para abrir o player do próximo direto)', async () => {
+        const { streamOrigin } = require('../src/services/AutoSource/prewarmNext');
+        const fetchImpl = jest.fn(async () => ({
+            ok: true,
+            json: async () => ({ streams: [{ title: 'Serie.S01E02.1080p.DUAL PT-BR\n👤 50', infoHash: 'h1080' }] }),
+        }));
+        const [best] = await pickNextEpisode({ addons: [addon], type: 'series', videoId: 'tt1:1:2', audio: 'dub', device: TV_1080, fetchImpl });
+        expect(streamOrigin(best)).toBe('https://addon.test/manifest.json');
+        expect(streamOrigin({ infoHash: 'outra' })).toBeNull();
+        expect(streamOrigin(null)).toBeNull();
+    });
 });
 
 describe('MyStream PC Boost (servidor no computador)', () => {
