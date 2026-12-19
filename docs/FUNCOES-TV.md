@@ -32,6 +32,7 @@
 
 - Só: **pausar/continuar** e **avançar/voltar**. Sem troca de idioma ou legenda (o conteúdo já é PT-BR dublado ou legendado, escolhido antes de tocar).
 - Barra de progresso aparece ao apertar qualquer tecla e some em 3 s.
+- **Episódio na tela**: ao lado do nome da série aparece a etiqueta e o nome do episódio, "T1EP1 · Piloto" (em português quando o TMDB tem). Sem nome de verdade no addon ("Episode 1"), fica só "T1EP1". O nome vai num campo separado (`episodeTitle`): a etiqueta continua sendo a chave de qual episódio está tocando.
 - **Progresso salvo enquanto toca**: o player nativo manda o ponto atual para a página a cada 15 s e na hora em que o app sai da tela (Home, TV desligando). O Continuar assistindo não depende de o player fechar pelo Voltar. Logo depois do "Próximo episódio" o player já toca o seguinte: o tempo só é salvo no episódio que a página tem carregado (etiqueta "T2EP4"), nunca no anterior.
 - **Próximo episódio**: com a fonte já escolhida (30 s depois de começar), a página vai direto para o player do próximo, com a mesma fonte que o player nativo já está tocando. Sem fonte pronta, a tela do episódio escolhe e começa sozinha (mesmo sem Dublado/Legendado salvo para o título). Se em 45 s nada chegar, o player avisa e volta para a tela do episódio, com os botões para escolher.
 - Opções que podem ser adicionadas depois (só se o usuário pedir):

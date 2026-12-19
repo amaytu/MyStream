@@ -335,6 +335,22 @@ describe('etiqueta do episódio no player', () => {
         expect(videoFromHref(videos, '#/detail/series/tt1/tt1%3A2%3A4').id).toBe('tt1:2:4');
         expect(videoFromHref(videos, '#/detail/series/tt1?season=2')).toBeNull();
     });
+
+    const { episodeTitle } = require('../src/routes/Player/nativeStream');
+
+    it('nome do episódio ao lado da etiqueta, quando o addon tem um de verdade', () => {
+        expect(episodeTitle({ season: 1, episode: 1, title: '  Piloto ' })).toBe('Piloto');
+        expect(episodeTitle({ season: 1, episode: 1, name: 'O começo' })).toBe('O começo');
+        expect(episodeTitle({ season: 1, episode: 1, title: 'Episode 1: The Beginning' })).toBe('Episode 1: The Beginning');
+    });
+
+    it('sem nome de verdade fica só a etiqueta', () => {
+        ['Episode 1', 'Episódio 12', 'Ep. 3', 'E03', '7', 'T1EP1', '', null].forEach((title) => {
+            expect(episodeTitle({ season: 1, episode: 1, title })).toBe('');
+        });
+        expect(episodeTitle({ id: 'tt1', title: 'Filme' })).toBe('');
+        expect(episodeTitle(null)).toBe('');
+    });
 });
 
 describe('◀▶ sem item na mesma altura', () => {

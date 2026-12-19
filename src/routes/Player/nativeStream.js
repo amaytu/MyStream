@@ -70,6 +70,18 @@ const episodeTag = (video) => {
     return video.season === 0 ? `Especial EP${video.episode}` : `T${video.season}EP${video.episode}`;
 };
 
+// "Episode 3", "Episódio 3", "Ep. 3", "E03", "3": o addon não tem o nome de verdade
+const GENERIC_TITLE = /^(?:(?:episode|epis[oó]dio|cap[ií]tulo|ep\.?|e)\s*#?\s*)?\d+$/i;
+
+/** Nome do episódio para mostrar ao lado da etiqueta ("Piloto"); '' se não tiver um de verdade. */
+const episodeTitle = (video) => {
+    if (!video || typeof video.season !== 'number' || typeof video.episode !== 'number') return '';
+    const raw = typeof video.title === 'string' && video.title.trim().length > 0 ? video.title : video.name;
+    const title = typeof raw === 'string' ? raw.trim().replace(/\s+/g, ' ') : '';
+    if (title.length === 0 || GENERIC_TITLE.test(title) || title.toLowerCase() === episodeTag(video).toLowerCase()) return '';
+    return title;
+};
+
 /** Episódio a partir do link da tela dele (…/{id}/{videoId}). */
 const videoFromHref = (videos, href) => {
     if (!Array.isArray(videos) || typeof href !== 'string') return null;
@@ -104,4 +116,4 @@ const episodePath = ({ type, id, videoId }) => `/detail/${encodeURIComponent(typ
  */
 const sameEpisode = (detail, episode) => !detail || typeof detail.episode !== 'string' || detail.episode === episode;
 
-module.exports = { nativeStreamUrl, resumeTime, portugueseSubtitles, nextEpisode, episodeTag, videoFromHref, playerPath, episodePath, sameEpisode, BRAZILIAN };
+module.exports = { nativeStreamUrl, resumeTime, portugueseSubtitles, nextEpisode, episodeTag, episodeTitle, videoFromHref, playerPath, episodePath, sameEpisode, BRAZILIAN };

@@ -13,11 +13,12 @@ const { useGoBack } = require('stremio-router');
 const { useStreamingServer, withCoreSuspender } = require('stremio/common');
 const { useCore } = require('stremio/core');
 const useProfile = require('stremio/common/useProfile');
+const usePtMeta = require('stremio/services/PtBr/usePtMeta').default;
 const { getAudioPreference, fallbacksFor, rememberFallbacks, prewarmTorrent, pickNextEpisode, deviceCapabilities, streamOrigin } = require('stremio/services/AutoSource');
 const { fetchSkipTimes, lookupFor } = require('stremio/services/SkipTimes/skipTimes');
 const { audioLanguagesFor, fetchCountry } = require('./audioLanguage');
 const usePlayer = require('./usePlayer');
-const { nativeStreamUrl, resumeTime, portugueseSubtitles, nextEpisode, episodeTag, playerPath, episodePath, sameEpisode } = require('./nativeStream');
+const { nativeStreamUrl, resumeTime, portugueseSubtitles, nextEpisode, episodeTag, episodeTitle, playerPath, episodePath, sameEpisode } = require('./nativeStream');
 const { matchSubtitles } = require('./subtitleMatch');
 
 const DEVICE = 'MyStream TV';
@@ -78,6 +79,15 @@ const NativePlayer = () => {
     const episode = React.useMemo(() => (metaItem !== null ? episodeTag(metaItem.videos.find((video) => video.id === videoId)) : ''), [metaItem, videoId]);
     // o core já carregou o episódio desta rota? (na troca para o próximo, por um instante ele
     // ainda está no anterior: o tempo iria para o episódio errado)
+    // Nome do episódio ao lado da etiqueta ("T1EP1 · Piloto"), em português quando o TMDB tem
+    // (a tela do episódio já buscou: costuma vir na hora). A etiqueta continua sendo a chave do
+    // episódio para o progresso; o nome é só para mostrar.
+    const { meta: ptMeta } = usePtMeta(metaItem);
+    const titleOf = React.useCallback((id) => episodeTitle((ptMeta?.videos ?? []).find((video) => video.id === id)), [ptMeta]);
+    const titleOfRef = React.useRef(titleOf);
+    titleOfRef.current = titleOf;
+    const currentTitle = React.useMemo(() => titleOf(videoId), [titleOf, videoId]);
+    const sentTitleRef = React.useRef(null);
     const loadedRef = React.useRef(false);
     loadedRef.current = (player.selected?.streamRequest?.path?.id ?? null) === (videoId ?? null);
     // fontes reserva (mesmo áudio): o player troca sozinho se esta falhar ou demorar
@@ -116,6 +126,7 @@ const NativePlayer = () => {
             logo: metaItem?.logo ?? null,
             // "T2EP4" ao lado do nome, para saber qual episódio está tocando
             episode,
+            episodeTitle: currentTitle,
             // continua de onde parou só no mesmo vídeo; outro título/episódio começa do 0
             startMs: resumeTime(player),
             showSubtitles: wantsSubtitles,
@@ -125,10 +136,20 @@ const NativePlayer = () => {
             audioLanguages,
         }));
         sentAudioRef.current = audioLanguages.join(',');
+        sentTitleRef.current = `${episode}|${currentTitle}`;
         // a 1ª reserva já fica aquecida: se precisar trocar, ela começa rápido
         const reserve = selected !== null ? fallbacksFor(selected)[0] : null;
         if (reserve) prewarmTorrent(reserve, serverUrl);
-    }, [url, player, metaItem, episode, wantsSubtitles, matched, subtitles, next, fallbacks, selected, serverUrl, audioLanguages]);
+    }, [url, player, metaItem, episode, currentTitle, wantsSubtitles, matched, subtitles, next, fallbacks, selected, serverUrl, audioLanguages]);
+
+    // o nome traduzido chegou depois de o player abrir: troca só o texto (não abre player)
+    React.useEffect(() => {
+        if (openedRef.current === null || sentTitleRef.current === null || typeof window.MyStreamTV.episodeTitle !== 'function') return;
+        const key = `${episode}|${currentTitle}`;
+        if (key === sentTitleRef.current) return;
+        sentTitleRef.current = key;
+        window.MyStreamTV.episodeTitle(JSON.stringify({ episode, episodeTitle: currentTitle }));
+    }, [episode, currentTitle]);
 
     // o país de origem chegou depois de o vídeo abrir: troca para a faixa original
     React.useEffect(() => {
@@ -205,6 +226,7 @@ const NativePlayer = () => {
                     title: metaItem.name ?? '',
                     logo: metaItem.logo ?? null,
                     episode: episodeTag(next),
+                    episodeTitle: titleOfRef.current(next.id),
                     startMs: 0,
                     showSubtitles: wantsSubtitles,
                     subtitles: wantsSubtitles ? portugueseSubtitles([Array.isArray(best.subtitles) ? best.subtitles : [], matchedNext]) : [],

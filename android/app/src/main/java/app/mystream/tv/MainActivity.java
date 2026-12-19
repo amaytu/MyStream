@@ -162,17 +162,18 @@ public class MainActivity extends Activity {
         Intent intent = new Intent(this, PlayerActivity.class)
                 .putExtra(PlayerActivity.EXTRA_TITLE, request.title)
                 .putExtra(PlayerActivity.EXTRA_LOGO, request.logo)
-                .putExtra(PlayerActivity.EXTRA_EPISODE, request.episode);
+                .putExtra(PlayerActivity.EXTRA_EPISODE, request.episode)
+                .putExtra(PlayerActivity.EXTRA_EPISODE_TITLE, request.episodeTitle);
         PlayerActivity.launching(request);
         startActivityForResult(intent, PLAYER_REQUEST);
         overridePendingTransition(0, 0); // tela preta do player na hora, sem animação
     }
 
     /** Início automático: abre já a tela de carregamento do player; a fonte chega depois. */
-    void preparePlayer(String title, String logo, String episode) {
+    void preparePlayer(String title, String logo, String episode, String episodeTitle) {
         PlayerActivity open = PlayerActivity.currentActivity();
         if (open != null) {
-            open.setBrand(title, logo, episode);
+            open.setBrand(title, logo, episode, episodeTitle);
             return;
         }
         // Já mandou abrir e ele ainda não apareceu: um segundo startActivity empilhava outro
@@ -181,7 +182,8 @@ public class MainActivity extends Activity {
         Intent intent = new Intent(this, PlayerActivity.class)
                 .putExtra(PlayerActivity.EXTRA_TITLE, title)
                 .putExtra(PlayerActivity.EXTRA_LOGO, logo)
-                .putExtra(PlayerActivity.EXTRA_EPISODE, episode);
+                .putExtra(PlayerActivity.EXTRA_EPISODE, episode)
+                .putExtra(PlayerActivity.EXTRA_EPISODE_TITLE, episodeTitle);
         PlayerActivity.launching(null);
         startActivityForResult(intent, PLAYER_REQUEST);
         overridePendingTransition(0, 0);
