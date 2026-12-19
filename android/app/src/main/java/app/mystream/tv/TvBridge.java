@@ -182,9 +182,26 @@ public class TvBridge {
             String title = data.optString("title", "");
             String logo = data.isNull("logo") ? null : data.optString("logo", null);
             String episode = data.optString("episode", "");
-            activity.runOnUiThread(() -> activity.preparePlayer(title, logo, episode));
+            String episodeTitle = data.optString("episodeTitle", "");
+            activity.runOnUiThread(() -> activity.preparePlayer(title, logo, episode, episodeTitle));
         } catch (org.json.JSONException error) {
             android.util.Log.e("MyStreamTV", "prepare: JSON inválido", error);
+        }
+    }
+
+    /**
+     * Nome do episódio que está tocando, quando chega depois de abrir (tradução do TMDB).
+     * JSON: { episode: "T1EP1", episodeTitle: "Piloto" }. Não abre player.
+     */
+    @JavascriptInterface
+    public void episodeTitle(String json) {
+        try {
+            org.json.JSONObject data = new org.json.JSONObject(json);
+            String episode = data.optString("episode", "");
+            String episodeTitle = data.optString("episodeTitle", "");
+            activity.runOnUiThread(() -> PlayerActivity.setEpisodeTitleOnCurrent(episode, episodeTitle));
+        } catch (org.json.JSONException error) {
+            android.util.Log.e("MyStreamTV", "episodeTitle: JSON inválido", error);
         }
     }
 

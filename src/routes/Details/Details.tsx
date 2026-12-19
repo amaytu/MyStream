@@ -27,7 +27,7 @@ import Toolbar from './Actions/Toolbar';
 import Videos from './Videos';
 import type { ScrollMemory } from './Videos';
 import AutoPlay, { useAudioPreference } from './AutoPlay';
-import { episodeTag, videoFromHref } from 'stremio/routes/Player/nativeStream';
+import { episodeTag, episodeTitle, videoFromHref } from 'stremio/routes/Player/nativeStream';
 import type { Audio } from './AutoPlay';
 import Live from './Live';
 import Placeholder from './Placeholder';
@@ -153,13 +153,13 @@ const Details = () => {
     const brandLogo = metaItem?.logo ?? null;
     useLayoutEffect(() => {
         if (!autoStart || streamPath === null || typeof tvPlayer?.prepare !== 'function') return;
-        tvPlayer.prepare(JSON.stringify({ title: brandName, logo: brandLogo, episode: episodeTag(video) }));
+        tvPlayer.prepare(JSON.stringify({ title: brandName, logo: brandLogo, episode: episodeTag(video), episodeTitle: episodeTitle(video) }));
     }, [autoStart, streamPath, tvPlayer, brandName, brandLogo, video]);
     // clicar num episódio já abre a tela de carregamento, antes mesmo desta tela montar
     const openEpisodeFast = useCallback((href: string) => {
         if (isSeries && audioChosen && typeof tvPlayer?.prepare === 'function') {
-            const episode = episodeTag(videoFromHref(metaItem?.videos ?? [], href));
-            tvPlayer.prepare(JSON.stringify({ title: brandName, logo: brandLogo, episode }));
+            const target = videoFromHref(metaItem?.videos ?? [], href);
+            tvPlayer.prepare(JSON.stringify({ title: brandName, logo: brandLogo, episode: episodeTag(target), episodeTitle: episodeTitle(target) }));
         }
         openEpisode(href);
     }, [isSeries, audioChosen, tvPlayer, brandName, brandLogo, metaItem, openEpisode]);

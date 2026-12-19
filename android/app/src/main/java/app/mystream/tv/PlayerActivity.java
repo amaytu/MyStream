@@ -62,6 +62,8 @@ public class PlayerActivity extends Activity {
     public static final String EXTRA_HAS_NEXT = "hasNext";
     // "T2EP4": qual episódio está tocando (ao lado do nome / embaixo da logo)
     public static final String EXTRA_EPISODE = "episode";
+    // nome do episódio ("Piloto"): aparece depois da etiqueta, "T1EP1 · Piloto"
+    public static final String EXTRA_EPISODE_TITLE = "episodeTitle";
     // fontes reserva (mesmo áudio), em ordem
     public static final String EXTRA_FALLBACKS = "fallbacks";
     // idiomas de áudio preferidos: dublado = português; legendado = o original (anime: japonês)
@@ -336,7 +338,7 @@ public class PlayerActivity extends Activity {
                 Color.WHITE, Color.TRANSPARENT, Color.TRANSPARENT,
                 androidx.media3.ui.CaptionStyleCompat.EDGE_TYPE_DROP_SHADOW, Color.BLACK, Typeface.DEFAULT_BOLD));
         video.getSubtitleView().setFractionalTextSize(0.055f);
-        setBrand(title, logo, intent.getStringExtra(EXTRA_EPISODE));
+        setBrand(title, logo, intent.getStringExtra(EXTRA_EPISODE), intent.getStringExtra(EXTRA_EPISODE_TITLE));
         // Sem fonte: abriu só a tela de carregamento (início automático); a fonte chega por load()
         if (request != null) load(request);
         handler.post(ticker);
@@ -366,6 +368,16 @@ public class PlayerActivity extends Activity {
         return false;
     }
 
+    /**
+     * Ponte JS: o nome do episódio chegou (traduzido) depois de o player abrir. Só troca se ainda
+     * é o mesmo episódio; nunca abre um player.
+     */
+    static void setEpisodeTitleOnCurrent(String episode, String episodeTitle) {
+        PlayerActivity activity = currentActivity();
+        if (activity == null || activity.url == null || episode == null || !episode.equals(activity.currentEpisode)) return;
+        activity.setBrand(null, null, episode, episodeTitle);
+    }
+
     /** Ponte JS: o próximo episódio já escolhido (toca direto no "Próximo" / no fim deste). */
     static void queueNextOnCurrent(PlayRequest request) {
         PlayerActivity activity = currentActivity();
@@ -382,6 +394,8 @@ public class PlayerActivity extends Activity {
         if (playingQueued != null && playingQueued.equals(url) && request.episode.equals(currentEpisode)) {
             playingQueued = null;
             hasNext = request.hasNext;
+            // a página pode trazer o nome do episódio já traduzido
+            setBrand(request.title, request.logo, request.episode, request.episodeTitle);
             // a fonte que a página acabou de escolher (corrida recente) vira a 1ª reserva: a
             // pronta foi escolhida há muitos minutos e pode ter ficado sem conexões
             if (!sourceReady && !request.url.equals(url) && !fallbackUrls.contains(request.url)) fallbackUrls.add(0, request.url);
@@ -400,7 +414,7 @@ public class PlayerActivity extends Activity {
             return;
         }
         playingQueued = null;
-        load(request.url, request.title, request.logo, request.episode, request.startMs, request.showSubtitles,
+        load(request.url, request.title, request.logo, request.episode, request.episodeTitle, request.startMs, request.showSubtitles,
                 request.subtitles, request.hasNext, request.fallbacks, request.audioLanguages);
     }
 
@@ -422,14 +436,14 @@ public class PlayerActivity extends Activity {
     }
 
     /** Toca uma fonte. Chamado ao abrir e quando chega o próximo episódio (mesma tela). */
-    void load(String url, String title, String logo, String episode, long startMs, boolean showSubtitles, java.util.List<String> subtitles, boolean hasNext, java.util.List<String> fallbacks, java.util.List<String> audioLanguages) {
+    void load(String url, String title, String logo, String episode, String episodeTitle, long startMs, boolean showSubtitles, java.util.List<String> subtitles, boolean hasNext, java.util.List<String> fallbacks, java.util.List<String> audioLanguages) {
         if (player == null || url == null) return;
         android.util.Log.i("MyStreamPlayer", "abrindo " + url + " em " + startMs + " ms");
         generation++;
         handler.removeCallbacks(subtitleDeadline);
         handler.removeCallbacks(nextTimeout);
         lastProgressAt = System.currentTimeMillis();
-        setBrand(title, logo, episode);
+        setBrand(title, logo, episode, episodeTitle);
         this.url = url;
         currentEpisode = episode != null ? episode : "";
         queuedNext = null;
@@ -506,7 +520,7 @@ public class PlayerActivity extends Activity {
             loading.setVisibility(View.VISIBLE);
             player.stop();
             player.clearMediaItems();
-            load(ready.url, ready.title, ready.logo, ready.episode, 0, ready.showSubtitles,
+            load(ready.url, ready.title, ready.logo, ready.episode, ready.episodeTitle, 0, ready.showSubtitles,
                     ready.subtitles, ready.hasNext, ready.fallbacks, ready.audioLanguages);
             playingQueued = ready.url;
             return;
@@ -805,17 +819,27 @@ public class PlayerActivity extends Activity {
         MainActivity.dispatchEvent("mystream-native-progress", progress().toString());
     }
 
+    /** Etiqueta mostrada: "T1EP1 · Piloto" com o nome; só "T1EP1" sem ele (ou se o nome é a etiqueta). */
+    static String episodeLabel(String episode, String episodeTitle) {
+        String tag = episode != null ? episode.trim() : "";
+        String name = episodeTitle != null ? episodeTitle.trim() : "";
+        if (tag.isEmpty()) return name;
+        if (name.isEmpty() || name.equalsIgnoreCase(tag)) return tag;
+        return tag + " · " + name;
+    }
+
     /** Nome/logo da tela de carregamento e título da barra. */
-    void setBrand(String title, String logo, String episode) {
+    void setBrand(String title, String logo, String episode, String episodeTitle) {
         String name = title != null ? title : "";
         if (name.length() > 0 || brandName.getText().length() == 0) brandName.setText(name);
         if (episode != null) {
-            brandEpisode.setText(episode);
-            brandEpisode.setVisibility(episode.isEmpty() ? View.GONE : View.VISIBLE);
+            String label = episodeLabel(episode, episodeTitle);
+            brandEpisode.setText(label);
+            brandEpisode.setVisibility(label.isEmpty() ? View.GONE : View.VISIBLE);
         }
         String tag = brandEpisode.getVisibility() == View.VISIBLE ? brandEpisode.getText().toString() : "";
         String shown = name.length() > 0 ? name : overlayTitle.getText().toString().split("   ")[0];
-        // "Breaking Bad   T2EP4": o episódio em cinza, depois do nome
+        // "Breaking Bad   T2EP4 · Piloto": o episódio em cinza, depois do nome
         android.text.SpannableString text = new android.text.SpannableString(tag.isEmpty() ? shown : shown + "   " + tag);
         if (!tag.isEmpty()) {
             text.setSpan(new android.text.style.ForegroundColorSpan(MUTED), shown.length(), text.length(), 0);
@@ -1317,6 +1341,9 @@ public class PlayerActivity extends Activity {
         column.addView(brand, new LinearLayout.LayoutParams(dp(380), dp(140)));
         brandEpisode = text(22, MUTED, true);
         brandEpisode.setGravity(Gravity.CENTER);
+        // nome de episódio comprido: no máximo 2 linhas embaixo da logo
+        brandEpisode.setMaxLines(2);
+        brandEpisode.setEllipsize(android.text.TextUtils.TruncateAt.END);
         brandEpisode.setVisibility(View.GONE);
         LinearLayout.LayoutParams episodeParams = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         episodeParams.topMargin = dp(16);

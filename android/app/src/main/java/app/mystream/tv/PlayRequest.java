@@ -13,6 +13,8 @@ final class PlayRequest {
     final String title;
     final String logo;
     final String episode;
+    // nome do episódio ("Piloto"), só para mostrar; vazio quando o addon não tem
+    final String episodeTitle;
     final long startMs;
     final boolean showSubtitles;
     final ArrayList<String> subtitles = new ArrayList<>();
@@ -25,6 +27,7 @@ final class PlayRequest {
         title = data.optString("title", "");
         logo = data.isNull("logo") ? null : data.optString("logo", null);
         episode = data.optString("episode", "");
+        episodeTitle = data.optString("episodeTitle", "");
         startMs = data.optLong("startMs", 0);
         showSubtitles = data.optBoolean("showSubtitles", false);
         hasNext = data.optBoolean("hasNext", false);
