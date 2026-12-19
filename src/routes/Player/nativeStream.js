@@ -83,4 +83,25 @@ const videoFromHref = (videos, href) => {
     return videos.find((video) => video && video.id === id) ?? null;
 };
 
-module.exports = { nativeStreamUrl, resumeTime, portugueseSubtitles, nextEpisode, episodeTag, videoFromHref, BRAZILIAN };
+/**
+ * Rota do player para um episódio (o mesmo formato do deepLinks.player do core). Sem o addon da
+ * fonte ou o do título o core não sabe qual episódio está tocando (nem salva o progresso): null.
+ */
+const playerPath = ({ encodedStream, streamTransportUrl, metaTransportUrl, type, id, videoId }) => {
+    const parts = [encodedStream, streamTransportUrl, metaTransportUrl, type, id, videoId];
+    if (!parts.every((part) => typeof part === 'string' && part.length > 0)) return null;
+    return `/player/${parts.map((part) => encodeURIComponent(part)).join('/')}`;
+};
+
+/** Rota da tela de um episódio. */
+const episodePath = ({ type, id, videoId }) => `/detail/${encodeURIComponent(type)}/${encodeURIComponent(id)}/${encodeURIComponent(videoId)}`;
+
+/**
+ * O evento do player nativo é deste episódio? Ele manda a etiqueta ("T2EP4") do que está
+ * tocando: logo depois do "Próximo" ele já toca o seguinte enquanto a página ainda está no
+ * anterior, e o tempo de um episódio não pode ir parar no outro. Sem etiqueta (versão antiga do
+ * app), aceita.
+ */
+const sameEpisode = (detail, episode) => !detail || typeof detail.episode !== 'string' || detail.episode === episode;
+
+module.exports = { nativeStreamUrl, resumeTime, portugueseSubtitles, nextEpisode, episodeTag, videoFromHref, playerPath, episodePath, sameEpisode, BRAZILIAN };

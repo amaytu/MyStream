@@ -239,6 +239,36 @@ describe('próximo episódio', () => {
         expect(nextEpisode(videos, 's:0:1')).toBeNull();
         expect(nextEpisode([{ id: 'tt1' }], 'tt1')).toBeNull();
     });
+
+    const { playerPath, episodePath, sameEpisode } = require('../src/routes/Player/nativeStream');
+
+    it('abre o player do próximo direto, no formato do deepLinks.player do core', () => {
+        expect(playerPath({
+            encodedStream: 'eJx+a/b=',
+            streamTransportUrl: 'https://addon.test/manifest.json',
+            metaTransportUrl: 'https://meta.test/manifest.json',
+            type: 'series',
+            id: 'tt1',
+            videoId: 'tt1:1:2',
+        })).toBe('/player/eJx%2Ba%2Fb%3D/https%3A%2F%2Faddon.test%2Fmanifest.json/https%3A%2F%2Fmeta.test%2Fmanifest.json/series/tt1/tt1%3A1%3A2');
+    });
+
+    it('sem o addon da fonte não monta a rota (o core não salvaria o progresso)', () => {
+        expect(playerPath({ encodedStream: 'x', streamTransportUrl: null, metaTransportUrl: 'm', type: 'series', id: 'tt1', videoId: 'tt1:1:2' })).toBeNull();
+        expect(playerPath({ encodedStream: '', streamTransportUrl: 's', metaTransportUrl: 'm', type: 'series', id: 'tt1', videoId: 'tt1:1:2' })).toBeNull();
+    });
+
+    it('tela do episódio', () => {
+        expect(episodePath({ type: 'series', id: 'tt1', videoId: 'tt1:1:3' })).toBe('/detail/series/tt1/tt1%3A1%3A3');
+    });
+
+    it('o tempo de um episódio não vai para outro', () => {
+        expect(sameEpisode({ episode: 'T1EP2' }, 'T1EP2')).toBe(true);
+        expect(sameEpisode({ episode: 'T1EP3' }, 'T1EP2')).toBe(false);
+        // app antigo (sem etiqueta) e filmes (etiqueta vazia)
+        expect(sameEpisode({ timeMs: 1 }, 'T1EP2')).toBe(true);
+        expect(sameEpisode({ episode: '' }, '')).toBe(true);
+    });
 });
 
 describe('aquecer o torrent antes do Play', () => {

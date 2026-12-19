@@ -89,6 +89,13 @@ public class PlayerActivity extends Activity {
     public static final String RESULT_CANCELLED = "cancelled";
     // fechado pelo app (o início automático desistiu): não avisa a página
     public static final String RESULT_SILENT = "silent";
+    // o próximo episódio não chegou a tempo (a página não mandou a fonte)
+    public static final String RESULT_TIMED_OUT = "timedOut";
+    // progresso mandado para a página enquanto toca (Continuar assistindo), sem fechar o player:
+    // assim Home, desligar a TV ou o sistema matar o app não perdem o ponto onde parou
+    private static final long PROGRESS_EVERY_MS = 15000;
+    // "Próximo episódio" sem fonte pronta: espera a página escolher no máximo isto
+    private static final long NEXT_WAIT_MS = 45000;
 
     // player aberto agora (para receber as legendas que chegam depois pela ponte JS)
     private static java.lang.ref.WeakReference<PlayerActivity> current;
@@ -149,6 +156,8 @@ public class PlayerActivity extends Activity {
     // tocando o próximo que estava pronto (a página ainda vai mandar o mesmo episódio)
     private String playingQueued;
     private String currentEpisode = "";
+    private long lastProgressAt;
+    private boolean timedOut;
     private static final long WARM_NEXT_BEFORE_END_MS = 120000;
     private static final int WARM_HEAD_BYTES = 8 * 1024 * 1024;
     private static final int WARM_TAIL_BYTES = 2 * 1024 * 1024;
@@ -373,8 +382,17 @@ public class PlayerActivity extends Activity {
         if (playingQueued != null && playingQueued.equals(url) && request.episode.equals(currentEpisode)) {
             playingQueued = null;
             hasNext = request.hasNext;
+            // a fonte que a página acabou de escolher (corrida recente) vira a 1ª reserva: a
+            // pronta foi escolhida há muitos minutos e pode ter ficado sem conexões
+            if (!sourceReady && !request.url.equals(url) && !fallbackUrls.contains(request.url)) fallbackUrls.add(0, request.url);
             for (String reserve : request.fallbacks) {
                 if (!reserve.equals(url) && !fallbackUrls.contains(reserve)) fallbackUrls.add(reserve);
+            }
+            // ainda sem imagem e antes sem reservas (watchdog parado): vigia com o tempo que resta
+            if (!sourceReady && !fallbackUrls.isEmpty()) {
+                long left = STARTUP_TIMEOUT_MS - (System.currentTimeMillis() - sourceStartedAt);
+                handler.removeCallbacks(startupWatchdog);
+                handler.postDelayed(startupWatchdog, Math.max(0, left));
             }
             if (!request.audioLanguages.isEmpty()) setAudioLanguagesOnCurrent(request.audioLanguages);
             if (!request.subtitles.isEmpty()) offerSubtitles(request.subtitles);
@@ -409,6 +427,8 @@ public class PlayerActivity extends Activity {
         android.util.Log.i("MyStreamPlayer", "abrindo " + url + " em " + startMs + " ms");
         generation++;
         handler.removeCallbacks(subtitleDeadline);
+        handler.removeCallbacks(nextTimeout);
+        lastProgressAt = System.currentTimeMillis();
         setBrand(title, logo, episode);
         this.url = url;
         currentEpisode = episode != null ? episode : "";
@@ -468,14 +488,16 @@ public class PlayerActivity extends Activity {
      */
     private void startNext() {
         if (player == null) return;
+        PlayRequest ready = queuedNext;
         JSONObject detail = progress();
         try {
             detail.put("next", true);
+            // a página vai direto para o player do próximo (a fonte que ela mesma preparou)
+            detail.put("queued", ready != null);
         } catch (org.json.JSONException ignored) {
             // campo simples
         }
         MainActivity.dispatchPlayerEvent(detail);
-        PlayRequest ready = queuedNext;
         if (ready != null) {
             // já escolhido e aquecido: toca agora; a página alcança depois (load acima não reinicia)
             overlay.setVisibility(View.GONE);
@@ -506,7 +528,24 @@ public class PlayerActivity extends Activity {
         buffering.setVisibility(View.GONE);
         loading.setVisibility(View.VISIBLE);
         startJokes();
+        // A página escolhe a fonte do próximo e manda por load(). Se ela não mandar (addon que
+        // não responde, tela que não começou sozinha…), não fica carregando para sempre.
+        handler.removeCallbacks(nextTimeout);
+        handler.postDelayed(nextTimeout, NEXT_WAIT_MS);
     }
+
+    // a fonte do próximo episódio não chegou: avisa e volta para a tela do episódio
+    private final Runnable nextTimeout = () -> {
+        if (url != null || isFinishing()) return;
+        android.util.Log.w("MyStreamPlayer", "próximo episódio sem fonte depois de " + NEXT_WAIT_MS + " ms");
+        message.setText("Não foi possível abrir o próximo episódio agora.");
+        message.setVisibility(View.VISIBLE);
+        handler.postDelayed(() -> {
+            if (url != null || isFinishing()) return; // a fonte chegou nesse meio-tempo
+            timedOut = true;
+            finish();
+        }, 2500);
+    };
 
     // ---------- frases da tela de carregamento ----------
 
@@ -751,10 +790,19 @@ public class PlayerActivity extends Activity {
             detail.put("timeMs", player != null ? player.getCurrentPosition() : 0);
             detail.put("durationMs", player != null ? Math.max(0, player.getDuration()) : 0);
             detail.put("ended", ended);
+            // a página só salva o tempo no episódio certo (o player pode já estar no próximo)
+            detail.put("episode", currentEpisode);
         } catch (org.json.JSONException ignored) {
             // campos simples
         }
         return detail;
+    }
+
+    /** Ponto atual para a página salvar (Continuar assistindo) sem fechar o player. */
+    private void reportProgress() {
+        if (player == null || url == null || !playStarted || player.getCurrentPosition() <= 0) return;
+        lastProgressAt = System.currentTimeMillis();
+        MainActivity.dispatchEvent("mystream-native-progress", progress().toString());
     }
 
     /** Nome/logo da tela de carregamento e título da barra. */
@@ -1217,6 +1265,7 @@ public class PlayerActivity extends Activity {
             updateNext();
             updateSkip();
             warmNextIfNearEnd();
+            if (player != null && player.isPlaying() && System.currentTimeMillis() - lastProgressAt >= PROGRESS_EVERY_MS) reportProgress();
             if (overlay.getVisibility() == View.VISIBLE) refresh();
             handler.postDelayed(this, 500);
         }
@@ -1436,10 +1485,18 @@ public class PlayerActivity extends Activity {
         result.putExtra(RESULT_NEXT, goNext);
         result.putExtra(RESULT_CANCELLED, url == null);
         result.putExtra(RESULT_SILENT, silent);
+        result.putExtra(RESULT_TIMED_OUT, timedOut);
         if (error != null) result.putExtra(RESULT_ERROR, error);
         setResult(RESULT_OK, result);
         super.finish();
         overridePendingTransition(0, 0); // volta sem animação: a tela anterior aparece na hora
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        // Home, desligar a TV, outro app por cima: salva já (o sistema pode matar o app depois)
+        if (!isFinishing()) reportProgress();
     }
 
     @Override

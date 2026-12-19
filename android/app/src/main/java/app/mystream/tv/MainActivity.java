@@ -223,6 +223,7 @@ public class MainActivity extends Activity {
                 detail.put("ended", data != null && data.getBooleanExtra(PlayerActivity.RESULT_ENDED, false));
                 detail.put("next", data != null && data.getBooleanExtra(PlayerActivity.RESULT_NEXT, false));
                 detail.put("cancelled", data != null && data.getBooleanExtra(PlayerActivity.RESULT_CANCELLED, false));
+                detail.put("timedOut", data != null && data.getBooleanExtra(PlayerActivity.RESULT_TIMED_OUT, false));
                 String error = data != null ? data.getStringExtra(PlayerActivity.RESULT_ERROR) : null;
                 if (error != null) detail.put("error", error);
             } catch (org.json.JSONException ignored) {

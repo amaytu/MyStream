@@ -33,6 +33,9 @@ type Props = {
 // Começo automático: espera a lista final (todos os addons + medição). Se algum addon demora,
 // não segura o usuário: depois deste tempo com uma fonte boa em mãos, já começa com ela.
 const PROVISIONAL_WAIT_MS = 2500;
+// Prazo do começo automático: passado isto com uma fonte tocável, começa com ela sem esperar a
+// lista final nem a corrida (um addon que não responde não pode segurar o player carregando).
+const START_DEADLINE_MS = 10000;
 
 type ChoiceProps = {
     audio: Audio,
@@ -72,7 +75,10 @@ const useRace = (source: AutoSourceState, enabled: boolean): Race => {
             cancelled = true;
         };
     }, [enabled, serverUrl, key]);
-    const done = result !== null && result.key === key;
+    // sem servidor local ou sem fontes não há corrida: terminada (antes ficava "correndo" para
+    // sempre e o começo automático nunca abria o player)
+    const raceable = serverUrl !== null && key !== '';
+    const done = !raceable || (result !== null && result.key === key);
     const winnerStream = done ? result.winner : null;
     const winner = winnerStream !== null ? ranked.find(({ stream }) => sameStream(stream, winnerStream)) ?? null : null;
     return { done, winner };
@@ -130,15 +136,18 @@ const AutoStarter = ({ audio, source, video, canMarkWatched, onChoose }: Starter
     const race = useRace(source, listReady);
     const { href, canPlay, choose, chosen } = useChoice(audio, source, race, video, canMarkWatched, onChoose);
 
-    // Voltar na tela de carregamento do player (antes de a fonte chegar): volta para onde estava
+    // Voltar na tela de carregamento do player (antes de a fonte chegar): volta para onde estava.
+    // O player desistiu de esperar (timedOut): fica nesta tela, com os botões para escolher.
     useEffect(() => {
         const onClosed = (event: Event) => {
-            const detail = (event as CustomEvent<{ cancelled?: boolean }>).detail;
-            if (detail?.cancelled === true) goBack();
+            const detail = (event as CustomEvent<{ cancelled?: boolean, timedOut?: boolean }>).detail;
+            if (detail?.cancelled !== true) return;
+            if (detail.timedOut === true) onChoose(audio);
+            else goBack();
         };
         window.addEventListener('mystream-native-player', onClosed);
         return () => window.removeEventListener('mystream-native-player', onClosed);
-    }, [goBack]);
+    }, [goBack, onChoose, audio]);
     // aquece já a fonte escolhida: o player abre em seguida
     usePrewarm(chosen, true);
 
@@ -148,16 +157,22 @@ const AutoStarter = ({ audio, source, video, canMarkWatched, onChoose }: Starter
         const timer = setTimeout(() => setGraceOver(true), PROVISIONAL_WAIT_MS);
         return () => clearTimeout(timer);
     }, [hasBest]);
+    const [deadlineOver, setDeadlineOver] = useState(false);
+    useEffect(() => {
+        const timer = setTimeout(() => setDeadlineOver(true), START_DEADLINE_MS);
+        return () => clearTimeout(timer);
+    }, []);
     const startedRef = useRef(false);
     useEffect(() => {
         if (!canPlay || startedRef.current || typeof href !== 'string') return;
-        // espera a lista e o fim da corrida (no máximo 6 s; sem corrida termina na hora)
-        if (!listReady || !race.done) return;
+        // espera a lista e o fim da corrida (no máximo 6 s; sem corrida termina na hora); passado
+        // o prazo, vai com a melhor que tem
+        if (!deadlineOver && (!listReady || !race.done)) return;
         startedRef.current = true;
         choose();
         // o player substitui esta tela no histórico: Voltar no player volta para onde o usuário estava
         navigate(href.startsWith('#') ? href.slice(1) : href, { replace: true });
-    }, [canPlay, href, listReady, race.done, choose, navigate]);
+    }, [canPlay, href, listReady, race.done, deadlineOver, choose, navigate]);
 
     return (
         <div className={styles['starting']} role={'status'}>
