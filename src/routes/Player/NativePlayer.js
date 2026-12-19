@@ -4,17 +4,20 @@
 // WebView não toca, e tem a interface minimalista. Esta rota só prepara a fonte, abre o player
 // nativo e, quando ele fecha, salva o progresso no core (Continuar assistindo) e volta — ou, se o
 // usuário pediu o próximo episódio, abre o próximo (que começa sozinho no mesmo áudio).
+// Enquanto toca, o player nativo manda o ponto atual a cada 15 s (mystream-native-progress): o
+// Continuar assistindo não depende de o player fechar direito.
 
 const React = require('react');
 const { useParams, useNavigate } = require('react-router');
 const { useGoBack } = require('stremio-router');
 const { useStreamingServer, withCoreSuspender } = require('stremio/common');
+const { useCore } = require('stremio/core');
 const useProfile = require('stremio/common/useProfile');
-const { getAudioPreference, fallbacksFor, rememberFallbacks, prewarmTorrent, pickNextEpisode, deviceCapabilities } = require('stremio/services/AutoSource');
+const { getAudioPreference, fallbacksFor, rememberFallbacks, prewarmTorrent, pickNextEpisode, deviceCapabilities, streamOrigin } = require('stremio/services/AutoSource');
 const { fetchSkipTimes, lookupFor } = require('stremio/services/SkipTimes/skipTimes');
 const { audioLanguagesFor, fetchCountry } = require('./audioLanguage');
 const usePlayer = require('./usePlayer');
-const { nativeStreamUrl, resumeTime, portugueseSubtitles, nextEpisode, episodeTag } = require('./nativeStream');
+const { nativeStreamUrl, resumeTime, portugueseSubtitles, nextEpisode, episodeTag, playerPath, episodePath, sameEpisode } = require('./nativeStream');
 const { matchSubtitles } = require('./subtitleMatch');
 
 const DEVICE = 'MyStream TV';
@@ -34,7 +37,10 @@ const NativePlayer = () => {
     const profile = useProfile();
     const goBack = useGoBack();
     const navigate = useNavigate();
+    const core = useCore();
     const openedRef = React.useRef(null);
+    // rota do player do próximo episódio, com a fonte entregue ao player nativo (prepareNext)
+    const nextRouteRef = React.useRef(null);
     const sentSubtitlesRef = React.useRef(new Set());
 
     const serverUrl = streamingServer.selected?.transportUrl ?? 'http://127.0.0.1:11470/';
@@ -70,6 +76,10 @@ const NativePlayer = () => {
         Array.isArray(player.subtitles) ? player.subtitles : [],
     ]), [player.selected, player.subtitles, matched]);
     const episode = React.useMemo(() => (metaItem !== null ? episodeTag(metaItem.videos.find((video) => video.id === videoId)) : ''), [metaItem, videoId]);
+    // o core já carregou o episódio desta rota? (na troca para o próximo, por um instante ele
+    // ainda está no anterior: o tempo iria para o episódio errado)
+    const loadedRef = React.useRef(false);
+    loadedRef.current = (player.selected?.streamRequest?.path?.id ?? null) === (videoId ?? null);
     // fontes reserva (mesmo áudio): o player troca sozinho se esta falhar ou demorar
     const fallbacks = React.useMemo(() => (selected !== null ?
         fallbacksFor(selected).map((stream) => nativeStreamUrl(stream, serverUrl)).filter((value) => typeof value === 'string' && value !== url)
@@ -173,6 +183,21 @@ const NativePlayer = () => {
             }).then((found) => {
                 if (cancelled || found === null) return;
                 const { best, rest, nextUrl, matchedNext } = found;
+                // No "Próximo", a página vai direto para o player do próximo com esta mesma fonte
+                // (o player nativo já está tocando ela). Antes passava pela tela do episódio, que
+                // escolhia tudo de novo e às vezes não chegava ao player: ficava carregando para
+                // sempre e o progresso do episódio novo não era salvo.
+                Promise.resolve(core.transport.encodeStream(best)).then((encodedStream) => {
+                    const path = playerPath({
+                        encodedStream,
+                        streamTransportUrl: streamOrigin(best),
+                        metaTransportUrl,
+                        type,
+                        id,
+                        videoId: next.id,
+                    });
+                    if (!cancelled && path !== null) nextRouteRef.current = { videoId: next.id, path };
+                }).catch(() => null);
                 // a tela do próximo episódio, quando abrir, encontra as mesmas reservas
                 rememberFallbacks(best, rest.slice(0, NEXT_FALLBACKS));
                 window.MyStreamTV.prepareNext(JSON.stringify({
@@ -193,7 +218,7 @@ const NativePlayer = () => {
             cancelled = true;
             clearTimeout(timer);
         };
-    }, [url, next, metaItem, profile.addons, type, id, serverUrl, wantsSubtitles, audioLanguages]);
+    }, [url, next, metaItem, profile.addons, type, id, serverUrl, wantsSubtitles, audioLanguages, core, metaTransportUrl]);
 
     // Legendas que chegaram depois que o player abriu: manda para o player nativo (as da mesma
     // versão vão na frente; por isso espera a busca terminar)
@@ -205,24 +230,46 @@ const NativePlayer = () => {
         window.MyStreamTV.subtitles(JSON.stringify(fresh));
     }, [wantsSubtitles, matched, subtitles, url]);
 
+    // Progresso enquanto toca (a cada 15 s, e na hora em que o app sai da tela: Home, TV
+    // desligando). Só do episódio desta página: logo depois do "Próximo" o player já toca o outro.
+    React.useEffect(() => {
+        const onProgress = (event) => {
+            const { timeMs = 0, durationMs = 0 } = event.detail ?? {};
+            if (openedRef.current === null || !loadedRef.current || !sameEpisode(event.detail, episode)) return;
+            if (timeMs > 0) timeChanged(timeMs, durationMs, DEVICE);
+        };
+        window.addEventListener('mystream-native-progress', onProgress);
+        return () => window.removeEventListener('mystream-native-progress', onProgress);
+    }, [timeChanged, episode]);
+
     // o player nativo fechou: salva o progresso e volta (ou segue para o próximo episódio)
     React.useEffect(() => {
         const onClosed = (event) => {
             const { timeMs = 0, durationMs = 0, ended: finished = false, next: wantsNext = false } = event.detail ?? {};
             if (event.detail?.next === true && openedRef.current === null) return; // não é deste episódio
-            if (timeMs > 0) timeChanged(timeMs, durationMs, DEVICE);
-            if (finished) ended();
+            if (loadedRef.current && sameEpisode(event.detail, episode)) {
+                if (timeMs > 0) timeChanged(timeMs, durationMs, DEVICE);
+                if (finished) ended();
+            }
             if (wantsNext && next !== null) {
-                // O player continua aberto (carregando). Por trás, a tela do próximo episódio
-                // substitui esta, escolhe a fonte no mesmo áudio e manda para o player.
-                navigate(`/detail/${encodeURIComponent(type)}/${encodeURIComponent(id)}/${encodeURIComponent(next.id)}`, { replace: true });
+                const route = nextRouteRef.current;
+                if (route !== null && route.videoId === next.id) {
+                    // a fonte do próximo já foi entregue ao player nativo: esta página vira o
+                    // player dele na hora (o nativo reconhece o episódio e não reinicia o vídeo)
+                    navigate(route.path, { replace: true });
+                    return;
+                }
+                // Sem fonte pronta: o player continua aberto (carregando). Por trás, a tela do
+                // próximo episódio substitui esta, escolhe a fonte no mesmo áudio e manda para o
+                // player — mesmo que o título ainda não tenha Dublado/Legendado salvo (autoNext).
+                navigate(episodePath({ type, id, videoId: next.id }), { replace: true, state: { autoNext: true } });
                 return;
             }
             goBack();
         };
         window.addEventListener('mystream-native-player', onClosed);
         return () => window.removeEventListener('mystream-native-player', onClosed);
-    }, [timeChanged, ended, goBack, navigate, next, type, id]);
+    }, [timeChanged, ended, goBack, navigate, next, type, id, episode]);
 
     return <div style={BLACK} />;
 };

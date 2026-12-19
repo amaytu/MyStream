@@ -32,6 +32,8 @@
 
 - Só: **pausar/continuar** e **avançar/voltar**. Sem troca de idioma ou legenda (o conteúdo já é PT-BR dublado ou legendado, escolhido antes de tocar).
 - Barra de progresso aparece ao apertar qualquer tecla e some em 3 s.
+- **Progresso salvo enquanto toca**: o player nativo manda o ponto atual para a página a cada 15 s e na hora em que o app sai da tela (Home, TV desligando). O Continuar assistindo não depende de o player fechar pelo Voltar. Logo depois do "Próximo episódio" o player já toca o seguinte: o tempo só é salvo no episódio que a página tem carregado (etiqueta "T2EP4"), nunca no anterior.
+- **Próximo episódio**: com a fonte já escolhida (30 s depois de começar), a página vai direto para o player do próximo, com a mesma fonte que o player nativo já está tocando. Sem fonte pronta, a tela do episódio escolhe e começa sozinha (mesmo sem Dublado/Legendado salvo para o título). Se em 45 s nada chegar, o player avisa e volta para a tela do episódio, com os botões para escolher.
 - Opções que podem ser adicionadas depois (só se o usuário pedir):
   - **Próximo episódio** automático nos créditos (com "Pular" de 10 s);
   - **Pular abertura** (quando houver marcação);

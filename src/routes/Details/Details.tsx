@@ -95,7 +95,11 @@ const Details = () => {
     // ainda tem o anterior, e o início automático tocaria o episódio errado
     // a chave do histórico se repete quando uma tela substitui outra: marca também o episódio
     const playedKey = `${location.key}|${location.pathname}`;
-    const autoStart = isSeries && audioChosen && !PLAYED_ENTRIES.has(playedKey) &&
+    // veio do "Próximo episódio" do player: o player já está aberto esperando a fonte, então
+    // começa sozinho mesmo se o título ainda não tem Dublado/Legendado salvo (usa o áudio de
+    // sempre). Antes a tela ficava parada nos botões, escondida atrás do player carregando.
+    const autoNext = (location.state as { autoNext?: boolean } | null)?.autoNext === true;
+    const autoStart = isSeries && (audioChosen || autoNext) && !PLAYED_ENTRIES.has(playedKey) &&
         /^\/(detail|metadetails)\//.test(location.pathname) &&
         typeof videoId === 'string' && details.selected?.streamPath?.id === videoId;
     const onAudioSelect = useCallback((selected: Audio) => {

@@ -13,6 +13,13 @@ const { supportsStreams, streamUrl } = require('../AudioBadges/audioBadges');
 const TIMEOUT_MS = 8000;
 const MAX_STREAMS_PER_ADDON = 80;
 
+// De qual addon veio cada fonte (transportUrl): com ele o player do próximo episódio abre direto,
+// sem passar pela tela do episódio (o core precisa dele para saber qual episódio está tocando).
+const origins = new WeakMap();
+
+/** transportUrl do addon que devolveu esta fonte em pickNextEpisode (ou null). */
+const streamOrigin = (stream) => (stream && typeof stream === 'object' ? origins.get(stream) ?? null : null);
+
 // onLimited: o addon respondeu 429 (cota esgotada)
 const fetchJson = async (url, fetchImpl, onLimited) => {
     const controller = new AbortController();
@@ -38,6 +45,9 @@ const pickNextEpisode = async ({ addons, type, videoId, audio, device, fetchImpl
     const groups = await Promise.all(usable.map(async (addon) => {
         const json = await fetchJson(streamUrl(addon.transportUrl, type, videoId), fetchImpl, () => pauseAddon(addon));
         const streams = json && Array.isArray(json.streams) ? json.streams.slice(0, MAX_STREAMS_PER_ADDON) : [];
+        streams.forEach((stream) => {
+            if (stream && typeof stream === 'object' && typeof addon.transportUrl === 'string') origins.set(stream, addon.transportUrl);
+        });
         return { addon: { name: addon.manifest.name, id: addon.manifest.id }, streams };
     }));
     const ranked = await selectStreams(groups, { audio, device, probe: false, fetchImpl });
@@ -54,4 +64,4 @@ const prewarmNextEpisode = async ({ serverUrl, fetchImpl = globalThis.fetch, ...
     return best;
 };
 
-module.exports = { pickNextEpisode, prewarmNextEpisode };
+module.exports = { pickNextEpisode, prewarmNextEpisode, streamOrigin };
