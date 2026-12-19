@@ -20,8 +20,9 @@
 const BIN_MS = 20;
 // duas falas "casam" quando começam a até isto uma da outra
 const TOLERANCE_MS = 150;
-// o quanto uma legenda pode estar adiantada ou atrasada em relação à régua
-const MAX_SHIFT_MS = 15000;
+// o quanto uma legenda pode estar adiantada ou atrasada em relação à régua. Filme passa fácil de
+// 15 s: cada edição (DVD, Blu-ray de outro país, remaster) abre com vinhetas de estúdio diferentes.
+const MAX_SHIFT_MS = 60000;
 // falas empilhadas (duas linhas no mesmo instante) contam uma vez
 const MIN_GAP_MS = 40;
 // pico vizinho a menos disto é o mesmo pico
@@ -42,13 +43,21 @@ const SCALES = [1]
 // outra velocidade só vence a normal com folga (senão é ruído)
 const SCALE_MARGIN = 1.04;
 
-// Por trechos: janelas de 2 min, a cada 1 min, procurando até 2,5 s em volta da medida geral.
+// Por trechos: janelas de 2 min, a cada 1 min, procurando até 2,5 s em volta da medida do trecho
+// vizinho (os degraus se acumulam: num filme, o fim pode estar 4 s longe do começo). Trecho que
+// nem assim casa tenta uma busca larga, com exigência maior (degrau grande numa troca de rolo).
 const WINDOW_MS = 120000;
 const WINDOW_STEP_MS = 60000;
 const LOCAL_RANGE_MS = 2500;
+const WIDE_RANGE_MS = 12000;
 const MIN_LOCAL_MATCHES = 8;
 const MIN_LOCAL_RATIO = 0.3;
 const MIN_LOCAL_SEPARATION = 1.3;
+const MIN_WIDE_SEPARATION = 2;
+// O player nativo recusa mapa com mais de 400 marcas (SubtitleShift.java): marcas que caem na reta
+// das vizinhas saem (até TRIM_MS de erro, dobrando enquanto passar do limite).
+const MAX_POINTS = 400;
+const TRIM_MS = 10;
 // os trechos só substituem a medida geral se casarem claramente mais falas
 const PIECEWISE_GAIN = 1.04;
 // e se a maior parte dos trechos tiver medida própria
@@ -191,44 +200,91 @@ const linearShift = (candidate, linear) => {
     return linear.scale === 1 || first === last ? [[first, Math.round(linear.delta)]] : [[first, at(first)], [last, at(last)]];
 };
 
-// Deslocamento de cada trecho em volta da medida geral. Trecho sem falas suficientes que casam
-// fica sem medida própria; a mediana de 3 vizinhos tira o trecho fora da curva.
+// Deslocamento de cada trecho, além da reta geral (o "extra": 0 = a reta). Cada trecho procura
+// perto do vizinho já medido, ida e volta, para seguir os degraus que se acumulam; trecho sem
+// medida tenta uma busca larga. Trecho sem falas suficientes que casam fica sem medida própria;
+// a mediana de 3 vizinhos tira o trecho fora da curva.
 const localShift = (reference, candidate, linear) => {
-    const rangeBins = Math.round(LOCAL_RANGE_MS / BIN_MS);
-    const points = [];
-    let windows = 0;
+    const parts = [];
     const last = candidate[candidate.length - 1];
     for (let start = candidate[0]; start <= last; start += WINDOW_STEP_MS) {
         const part = candidate.filter((time) => time >= start && time < start + WINDOW_MS);
-        if (part.length < MIN_LOCAL_MATCHES) continue;
-        windows++;
-        const peak = peakFor(reference, part, linear.scale, rangeBins, linear.delta);
-        if (peak.score < MIN_LOCAL_MATCHES || peak.score < part.length * MIN_LOCAL_RATIO || peak.score < peak.second * MIN_LOCAL_SEPARATION) continue;
-        const residuals = residualsOf(reference, part.map((time) => time * linear.scale + peak.delta));
-        if (residuals.length < MIN_LOCAL_MATCHES) continue;
-        const center = median(part);
-        points.push([Math.round(center), Math.round(center * linear.scale + peak.delta + median(residuals) - center)]);
+        if (part.length >= MIN_LOCAL_MATCHES) parts.push(part);
     }
-    const coverage = windows > 0 ? points.length / windows : 0;
+    // extra do trecho procurando até rangeMs em volta de `around`; null se não casar com clareza
+    const measure = (part, around, rangeMs, minSeparation) => {
+        const peak = peakFor(reference, part, linear.scale, Math.round(rangeMs / BIN_MS), linear.delta + around);
+        if (peak.score < MIN_LOCAL_MATCHES || peak.score < part.length * MIN_LOCAL_RATIO || peak.score < peak.second * minSeparation) return null;
+        const residuals = residualsOf(reference, part.map((time) => time * linear.scale + peak.delta));
+        if (residuals.length < MIN_LOCAL_MATCHES) return null;
+        return peak.delta - linear.delta + median(residuals);
+    };
+    const extras = parts.map(() => null);
+    const track = (order) => {
+        let around = null;
+        order.forEach((index) => {
+            if (extras[index] === null && around !== null) extras[index] = measure(parts[index], around, LOCAL_RANGE_MS, MIN_LOCAL_SEPARATION);
+            if (extras[index] !== null) around = extras[index];
+        });
+    };
+    const forward = parts.map((_, index) => index);
+    const backward = forward.slice().reverse();
+    // começa pela reta geral e segue o vizinho, para frente e para trás
+    let around = 0;
+    forward.forEach((index) => {
+        extras[index] = measure(parts[index], around, LOCAL_RANGE_MS, MIN_LOCAL_SEPARATION);
+        if (extras[index] !== null) around = extras[index];
+    });
+    track(backward);
+    // o que sobrou: busca larga em volta do vizinho medido mais próximo (ou da reta), e segue dali
+    if (extras.some((extra) => extra === null)) {
+        const nearest = (index) => {
+            for (let distance = 1; distance < parts.length; distance++) {
+                if (index - distance >= 0 && extras[index - distance] !== null) return extras[index - distance];
+                if (index + distance < parts.length && extras[index + distance] !== null) return extras[index + distance];
+            }
+            return 0;
+        };
+        const centers = extras.map((extra, index) => (extra === null ? nearest(index) : null));
+        centers.forEach((center, index) => {
+            if (center !== null) extras[index] = measure(parts[index], center, WIDE_RANGE_MS, MIN_WIDE_SEPARATION);
+        });
+        track(forward);
+        track(backward);
+    }
+    const points = [];
+    parts.forEach((part, index) => {
+        if (extras[index] === null) return;
+        const center = median(part);
+        points.push([center, extras[index]]);
+    });
+    const coverage = parts.length > 0 ? points.length / parts.length : 0;
     if (points.length < 3) return { points: null, coverage };
     return {
-        points: points.map(([at], index) => [at, Math.round(median(points.slice(Math.max(0, index - 1), index + 2).map(([, delta]) => delta)))]),
+        // [instante, extra] (o extra soma à reta geral)
+        points: points.map(([at], index) => [
+            Math.round(at),
+            Math.round(median(points.slice(Math.max(0, index - 1), index + 2).map(([, extra]) => extra))),
+        ]),
         coverage,
     };
 };
 
 // Entre dois trechos com deslocamentos diferentes, o degrau vai para a pausa entre falas que
-// casa mais falas (em vez de uma rampa de 1 min no meio das falas).
-const sharpenSteps = (reference, candidate, points) => {
+// casa mais falas (em vez de uma rampa de 1 min no meio das falas). Tudo medido além da reta
+// geral: numa legenda de outra velocidade (PAL 25 × 23,976) o deslocamento cresce sozinho a cada
+// minuto, e isso não é degrau. Devolve o mapa de acerto [[instante, ms a somar], ...].
+const sharpenSteps = (reference, candidate, points, linear) => {
+    const lineAt = (time) => time * linear.scale + linear.delta;
+    const fits = (time, extra) => (Math.abs(nearestDiff(reference, lineAt(time) + extra)) <= TOLERANCE_MS ? 1 : 0);
     const out = [points[0]];
     for (let index = 1; index < points.length; index++) {
-        const [leftAt, leftDelta] = points[index - 1];
-        const [rightAt, rightDelta] = points[index];
-        if (Math.abs(rightDelta - leftDelta) > TOLERANCE_MS) {
+        const [leftAt, leftExtra] = points[index - 1];
+        const [rightAt, rightExtra] = points[index];
+        if (Math.abs(rightExtra - leftExtra) > TOLERANCE_MS) {
             const between = candidate.filter((time) => time > leftAt && time < rightAt);
-            const fits = (time, delta) => (Math.abs(nearestDiff(reference, time + delta)) <= TOLERANCE_MS ? 1 : 0);
-            const left = between.map((time) => fits(time, leftDelta));
-            const right = between.map((time) => fits(time, rightDelta));
+            const left = between.map((time) => fits(time, leftExtra));
+            const right = between.map((time) => fits(time, rightExtra));
             let total = right.reduce((sum, value) => sum + value, 0);
             let best = { total, split: 0, gap: between.length > 0 ? between[0] - leftAt : 0 };
             for (let split = 1; split <= between.length; split++) {
@@ -238,15 +294,39 @@ const sharpenSteps = (reference, candidate, points) => {
             }
             const before = best.split > 0 ? between[best.split - 1] : leftAt;
             const after = best.split < between.length ? between[best.split] : rightAt;
-            if (before > leftAt) out.push([before, leftDelta]);
-            if (after < rightAt) out.push([after, rightDelta]);
+            if (before > leftAt) out.push([before, leftExtra]);
+            if (after < rightAt) out.push([after, rightExtra]);
         }
         out.push(points[index]);
     }
     // patamar: só a primeira e a última marca
-    return out.filter(([, delta], index) => (
-        index === 0 || index === out.length - 1 || delta !== out[index - 1][1] || delta !== out[index + 1][1]
+    const kept = out.filter(([, extra], index) => (
+        index === 0 || index === out.length - 1 || extra !== out[index - 1][1] || extra !== out[index + 1][1]
     ));
+    return trimPoints(kept.map(([at, extra]) => [at, Math.round(lineAt(at) + extra - at)]));
+};
+
+// Tira as marcas que a interpolação entre as vizinhas já dá (até `tolerance` ms de erro em
+// qualquer marca tirada), para o mapa caber no limite do player.
+const trimPoints = (shift) => {
+    for (let tolerance = TRIM_MS; ; tolerance *= 2) {
+        const out = [shift[0]];
+        let anchor = 0;
+        for (let index = 1; index < shift.length - 1; index++) {
+            const [nextAt, nextDelta] = shift[index + 1];
+            const [anchorAt, anchorDelta] = shift[anchor];
+            const onLine = shift.slice(anchor + 1, index + 1).every(([at, delta]) => (
+                nextAt === anchorAt ||
+                Math.abs(anchorDelta + (nextDelta - anchorDelta) * (at - anchorAt) / (nextAt - anchorAt) - delta) <= tolerance
+            ));
+            if (!onLine) {
+                out.push(shift[index]);
+                anchor = index;
+            }
+        }
+        if (shift.length > 1) out.push(shift[shift.length - 1]);
+        if (out.length <= MAX_POINTS) return out;
+    }
 };
 
 /**
@@ -266,7 +346,7 @@ const alignCues = (reference, candidate) => {
     let coverage = 1;
     const local = localShift(reference, candidate, linear);
     if (local.points !== null) {
-        const pieces = sharpenSteps(reference, candidate, local.points);
+        const pieces = sharpenSteps(reference, candidate, local.points, linear);
         const piecesMatches = countMatches(reference, applyShift(pieces, candidate));
         if (piecesMatches >= matches * PIECEWISE_GAIN + 2) {
             shift = pieces;
