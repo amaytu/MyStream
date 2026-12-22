@@ -103,3 +103,22 @@ describe('pedido de legendas aos addons', () => {
         }
     });
 });
+
+describe('lançamento só com legenda de Portugal (I Play Rocky, dez/2026)', () => {
+    test('escolhe a de Portugal da mesma versão do vídeo', async () => {
+        const release = (id, lang, name) => ({ id, lang, m: 'i', url: `https://subs.test/${id}`, movieReleaseName: name, subtitleFileName: `${name}.srt` });
+        const subtitles = [
+            release('en', 'eng', 'I.Play.Rocky.2026.1080p.AMZN.WEB-DL.DD_5.1.H.264-playWEB'),
+            release('atmos', 'por', 'I.Play.Rocky.2026.1080p.AMZN.WEB-DL.DDP5.1.Atmos.H.264'),
+            release('playweb', 'por', 'I.Play.Rocky.2026.1080p.AMZN.WEB-DL.DD_5.1.H.264-playWEB'),
+        ];
+        const list = await matchSubtitles({
+            addons: [{ transportUrl: 'https://os.test/manifest.json', manifest: { resources: ['subtitles'], types: ['movie'], idPrefixes: ['tt'] } }],
+            type: 'movie',
+            videoId: 'tt11995650',
+            stream: { title: 'I Play Rocky 2026 1080p AMZN WEB-DL DD 5 1 H 264-playWEB' },
+            fetchImpl: async () => ({ ok: true, json: async () => ({ subtitles }), text: async () => '' }),
+        });
+        expect(ids(list)).toEqual(['playweb', 'atmos']);
+    });
+});

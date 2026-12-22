@@ -20,7 +20,7 @@
         { "name": "OpenSubtitles PRO", "transportUrl": "", "note": "Exige login OpenSubtitles" },
         { "name": "SubDL Subtitles", "transportUrl": "", "note": "Exige chave da API SubDL" },
         { "name": "SubSource Subtitles", "transportUrl": "" },
-        { "name": "SubSense", "transportUrl": "" },
+        { "name": "SubSense", "transportUrl": "", "note": "Reúne SubSource e SubDL: em https://subsense.nepiraw.com/configure escolha Portuguese (Brazil) e cole a chave grátis do SubSource (subsource.net/api)" },
         { "name": "Stremio Community Subtitles", "transportUrl": "" },
         { "name": "SubMaker", "transportUrl": "" },
         { "name": "Subtito", "transportUrl": "" }

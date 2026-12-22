@@ -28,9 +28,16 @@ const resumeTime = (player) => {
     return Math.max(0, item.state.timeOffset || 0);
 };
 
-// Só legendas do Brasil. "por"/"pt" é português de Portugal (no OpenSubtitles o do Brasil é
-// "pob"). O player nativo tenta uma por uma e fica com a primeira que baixar e for válida.
-const BRAZILIAN = /^(pob|pb|pt[-_]?br|ptbr|brazil)/i;
+// Legendas do Brasil. "por"/"pt" é português de Portugal (no OpenSubtitles o do Brasil é "pob"):
+// só entra quando não existe nenhuma do Brasil (comum em lançamento), para não ficar sem legenda.
+// O player nativo tenta uma por uma e fica com a primeira que baixar e for válida.
+const BRAZILIAN = /^(pob|pb|pt[-_]?br|ptbr|bra[sz]il|portugu.*(bra[sz]il|\bbr\b))/i;
+const PORTUGUESE = /^(por|pt)/i;
+const inPortuguese = (subtitles) => {
+    const having = (pattern) => subtitles.filter((subtitle) => pattern.test(String((subtitle && subtitle.lang) || '')));
+    const brazilian = having(BRAZILIAN);
+    return brazilian.length > 0 ? brazilian : having(PORTUGUESE);
+};
 const MAX_SUBTITLES = 8;
 
 // O acerto medido pela régua (subtitleMatch/subtitleSync) vai junto: o player desloca a legenda
@@ -38,10 +45,9 @@ const MAX_SUBTITLES = 8;
 const portugueseSubtitles = (lists) => {
     const seen = new Set();
     const ranked = [];
-    for (const subtitle of lists.flat()) {
+    for (const subtitle of inPortuguese(lists.flat())) {
         if (!subtitle || typeof subtitle.url !== 'string' || subtitle.url.length === 0 || seen.has(subtitle.url)) continue;
-        const lang = String(subtitle.lang || '');
-        if (!BRAZILIAN.test(lang)) continue;
+        const lang = String(subtitle.lang);
         seen.add(subtitle.url);
         ranked.push(Array.isArray(subtitle.shift) && subtitle.shift.length > 0 ? { url: subtitle.url, lang, shift: subtitle.shift } : { url: subtitle.url, lang });
     }
@@ -124,4 +130,4 @@ const episodePath = ({ type, id, videoId }) => `/detail/${encodeURIComponent(typ
  */
 const sameEpisode = (detail, episode) => !detail || typeof detail.episode !== 'string' || detail.episode === episode;
 
-module.exports = { nativeStreamUrl, resumeTime, portugueseSubtitles, nextEpisode, episodeTag, episodeTitle, videoFromHref, playerPath, episodePath, sameEpisode, BRAZILIAN };
+module.exports = { nativeStreamUrl, resumeTime, portugueseSubtitles, nextEpisode, episodeTag, episodeTitle, videoFromHref, playerPath, episodePath, sameEpisode, inPortuguese };

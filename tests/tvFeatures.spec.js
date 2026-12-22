@@ -408,6 +408,13 @@ describe('legendas do player nativo', () => {
         expect(list.map((subtitle) => subtitle.url)).toEqual(['u2', 'u4']);
     });
 
+    it('sem nenhuma do Brasil, usa as de Portugal em vez de ficar sem legenda', () => {
+        const por = [{ url: 'u1', lang: 'por' }, { url: 'u2', lang: 'eng' }, { url: 'u3', lang: 'pt-PT' }];
+        expect(portugueseSubtitles([por]).map(({ url }) => url)).toEqual(['u1', 'u3']);
+        expect(portugueseSubtitles([por, [{ url: 'u4', lang: 'Portuguese (Brazil)' }]]).map(({ url }) => url)).toEqual(['u4']);
+        expect(portugueseSubtitles([[{ url: 'u2', lang: 'eng' }, null]])).toEqual([]);
+    });
+
     it('leva o acerto pela régua junto (e só ele)', () => {
         const list = portugueseSubtitles([[
             { url: 'u1', lang: 'pob', shift: [[1000, 1500]], releaseFormat: 'HDTV' },

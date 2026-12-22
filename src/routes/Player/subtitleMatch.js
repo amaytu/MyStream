@@ -15,7 +15,7 @@
 // legenda em qualquer língua feita para a versão do vídeo mede quanto cada legenda do Brasil tem de
 // andar, e a escolhida vai para o player com o acerto ("shift").
 
-const { BRAZILIAN } = require('./nativeStream');
+const { inPortuguese } = require('./nativeStream');
 const { parseCueStarts, alignCues, sameTiming } = require('./subtitleSync');
 
 const TIMEOUT_MS = 4000;
@@ -290,7 +290,7 @@ const syncToReference = ({ ranked, all, video, deadline, fetchImpl }) => {
 };
 
 /**
- * Legendas do Brasil para este vídeo, da mesma versão primeiro, acertadas pela régua quando dá
+ * Legendas do Brasil (sem nenhuma, as de Portugal) para este vídeo, da mesma versão primeiro, acertadas pela régua quando dá
  * (campo `shift`). Nunca falha: sem resposta dos addons no tempo, devolve [] e o player fica com
  * as que o core trouxer.
  * @param {number} budgetMs tempo máximo até a lista acertada (sem tempo para a régua, vai sem acerto)
@@ -304,7 +304,7 @@ const matchSubtitles = ({ addons, type, videoId, stream, timeoutMs = TIMEOUT_MS,
     return Promise.all(sources.map((addon) => fetchSubtitles(subtitlesUrl(addon.transportUrl, type, videoId, video), timeoutMs, doFetch)))
         .then((lists) => {
             const all = lists.flat().filter((subtitle) => subtitle && typeof subtitle.url === 'string');
-            const ranked = rankSubtitles(all.filter((subtitle) => BRAZILIAN.test(String(subtitle.lang || ''))), video);
+            const ranked = rankSubtitles(inPortuguese(all), video);
             return syncToReference({ ranked, all, video, deadline, fetchImpl: doFetch });
         })
         .catch(() => []);

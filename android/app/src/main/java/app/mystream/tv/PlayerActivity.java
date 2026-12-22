@@ -83,6 +83,8 @@ public class PlayerActivity extends Activity {
     // Legendado: o vídeo já carrega enquanto a legenda baixa; só dá play sem legenda depois disso
     private static final long SUBTITLE_WAIT_MS = 7000;
     private static final long SUBTITLE_LOAD_MS = 8000;
+    // tocando há um tempo e nada de legenda: avisa (antes o filme seguia sem ela, calado)
+    private static final long MISSING_SUBTITLE_MS = 20000;
     // marca a legenda baixada nas faixas do player (para não confundir com a embutida no arquivo)
     private static final String DOWNLOADED_SUBTITLE_ID = "mystream-baixada";
     // últimos 60 s do episódio: o botão "Próximo episódio" aparece sozinho, já selecionado
@@ -222,6 +224,7 @@ public class PlayerActivity extends Activity {
     private boolean showSubtitles;
     private boolean playStarted;
     private boolean subtitleApplied;
+    private boolean allowPortugal; // passou da espera sem nenhuma do Brasil: a de Portugal serve
     private boolean subtitlesChosen; // a pessoa escolheu a legenda no painel
     private boolean loadingSubtitles;
     private final java.util.ArrayList<String> subtitleQueue = new java.util.ArrayList<>();
@@ -468,6 +471,7 @@ public class PlayerActivity extends Activity {
         android.util.Log.i("MyStreamPlayer", "abrindo " + url + " em " + startMs + " ms");
         generation++;
         handler.removeCallbacks(subtitleDeadline);
+        handler.removeCallbacks(missingSubtitle);
         handler.removeCallbacks(nextTimeout);
         lastProgressAt = System.currentTimeMillis();
         setBrand(title, logo, episode, episodeTitle);
@@ -483,6 +487,7 @@ public class PlayerActivity extends Activity {
         error = null;
         playStarted = false;
         subtitleApplied = false;
+        allowPortugal = false;
         subtitlesChosen = false;
         loadingSubtitles = false;
         subtitleQueue.clear();
@@ -523,6 +528,7 @@ public class PlayerActivity extends Activity {
         prepare(null, startMs, !showSubtitles);
         if (showSubtitles) {
             handler.postDelayed(subtitleDeadline, SUBTITLE_WAIT_MS);
+            handler.postDelayed(missingSubtitle, MISSING_SUBTITLE_MS);
             if (subtitles != null) offerSubtitles(subtitles);
         }
         updateNext();
@@ -560,6 +566,7 @@ public class PlayerActivity extends Activity {
         url = null;
         generation++;
         handler.removeCallbacks(subtitleDeadline);
+        handler.removeCallbacks(missingSubtitle);
         handler.removeCallbacks(hideOverlay);
         handler.removeCallbacks(startupWatchdog);
         skipButton.setVisibility(View.GONE);
@@ -1157,7 +1164,10 @@ public class PlayerActivity extends Activity {
                 || label.contains("brasil") || label.contains("brazil") || label.contains("pt-br");
     }
 
-    /** Legenda embutida de Portugal selecionada: troca por uma do Brasil ou desliga. */
+    /**
+     * Legenda embutida de Portugal selecionada: troca por uma do Brasil. Sem nenhuma do Brasil no
+     * arquivo, desliga enquanto a busca corre; se a busca não achar, ela volta (subtitleDeadline).
+     */
     private void avoidPortugalSubtitle(androidx.media3.common.Tracks tracks) {
         if (player == null || !showSubtitles || subtitlesChosen) return;
         androidx.media3.common.Tracks.Group brazil = null;
@@ -1168,13 +1178,13 @@ public class PlayerActivity extends Activity {
             for (int i = 0; i < group.length; i++) {
                 androidx.media3.common.Format format = group.getTrackFormat(i);
                 if (group.isTrackSelected(i) && isPortugalSubtitle(format)) portugalSelected = true;
-                if (brazil == null && group.isTrackSupported(i) && isBrazilSubtitle(format)) {
+                if (brazil == null && group.isTrackSupported(i) && isBrazilSubtitle(format) && !isForcedSubtitle(format)) {
                     brazil = group;
                     brazilIndex = i;
                 }
             }
         }
-        if (!portugalSelected) return;
+        if (!portugalSelected || (brazil == null && allowPortugal)) return;
         android.util.Log.i("MyStreamPlayer", "legenda de Portugal evitada" + (brazil != null ? "; usando a do Brasil" : ""));
         androidx.media3.common.TrackSelectionParameters.Builder params = player.getTrackSelectionParameters().buildUpon();
         if (brazil != null) {
@@ -1225,7 +1235,20 @@ public class PlayerActivity extends Activity {
         if (player == null || !showSubtitles || subtitlesChosen || embeddedChecked) return;
         if (!tracks.containsType(androidx.media3.common.C.TRACK_TYPE_VIDEO)) return; // faixas do vídeo ainda não chegaram
         embeddedChecked = true;
-        useEmbeddedBrazil(tracks);
+        if (!useEmbeddedBrazil(tracks) && currentSubtitle != null) useDownloaded(tracks);
+    }
+
+    // O arquivo só tem a "forçada" do Brasil: sem isto o ExoPlayer podia ficar com ela (só placas)
+    // no lugar da baixada, e o filme parecia estar sem legenda.
+    private void useDownloaded(androidx.media3.common.Tracks tracks) {
+        for (androidx.media3.common.Tracks.Group group : tracks.getGroups()) {
+            if (group.getType() != androidx.media3.common.C.TRACK_TYPE_TEXT || group.length == 0) continue;
+            if (!isDownloadedSubtitle(group.getTrackFormat(0)) || group.isTrackSelected(0)) continue;
+            player.setTrackSelectionParameters(player.getTrackSelectionParameters().buildUpon()
+                    .setOverrideForType(new androidx.media3.common.TrackSelectionOverride(group.getMediaTrackGroup(), 0))
+                    .build());
+            return;
+        }
     }
 
     // diagnóstico: qual legenda está na tela (embutida ou baixada)
@@ -1296,8 +1319,30 @@ public class PlayerActivity extends Activity {
 
     // a legenda demorou demais: começa sem; se ela chegar depois, entra no mesmo ponto
     private final Runnable subtitleDeadline = () -> {
-        if (player != null && !playStarted) startPlaying();
+        if (player == null) return;
+        if (showSubtitles && !subtitleApplied) {
+            // nenhuma do Brasil a tempo: a de Portugal embutida é melhor que nada (uma baixada que
+            // chegue depois ainda entra no lugar dela)
+            allowPortugal = true;
+            player.setTrackSelectionParameters(player.getTrackSelectionParameters().buildUpon()
+                    .setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_TEXT, false)
+                    .build());
+        }
+        if (!playStarted) startPlaying();
     };
+
+    private final Runnable missingSubtitle = this::checkMissingSubtitle;
+
+    private void checkMissingSubtitle() {
+        if (player == null || !showSubtitles || subtitlesChosen) return;
+        if (!player.isPlaying() || loadingSubtitles) { // ainda carregando: confere depois
+            handler.postDelayed(missingSubtitle, 5000);
+            return;
+        }
+        if (player.getCurrentTracks().isTypeSelected(androidx.media3.common.C.TRACK_TYPE_TEXT)) return;
+        android.util.Log.w("MyStreamPlayer", "nenhuma legenda em português");
+        android.widget.Toast.makeText(this, "Ainda não há legenda em português para este vídeo.", android.widget.Toast.LENGTH_LONG).show();
+    }
 
     /** Dá o play, a não ser que o app esteja fora da frente (aí começa na volta: onStart). */
     private void startPlaying() {
