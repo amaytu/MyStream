@@ -18,7 +18,9 @@ name: Release
 #     enviado com "gh release create", que tem os seus add-ons e o login do Google).
 #
 # Segredos opcionais (Settings > Secrets and variables > Actions):
-#   MYSTREAM_DEFAULT_ADDONS_JSON  conteúdo do seu config/default-addons.json (URLs com token)
+#   MYSTREAM_DEFAULT_ADDONS_JSON  conteúdo do seu config/default-addons.json. CUIDADO: a Release é
+#                                 pública e as URLs vão dentro do APK. Qualquer pessoa que baixar
+#                                 consegue ler os tokens: aqui, só URLs sem token de debrid/conta.
 #   ANDROID_KEYSTORE_BASE64       keystore de release em base64 (sem ela o APK sai com chave de
 #   ANDROID_KEYSTORE_PASSWORD     debug, que NÃO atualiza por cima de um app já assinado com a sua)
 #   ANDROID_KEY_ALIAS
@@ -128,7 +130,10 @@ jobs:
         env:
           ADDONS: ${{ secrets.MYSTREAM_DEFAULT_ADDONS_JSON }}
         run: |
-          if [ -n "$ADDONS" ]; then printf '%s' "$ADDONS" > config/default-addons.json; fi
+          if [ -n "$ADDONS" ]; then
+            printf '%s' "$ADDONS" > config/default-addons.json
+            echo "::warning::As URLs de MYSTREAM_DEFAULT_ADDONS_JSON vão dentro do APK. Se ele for para uma Release pública, qualquer pessoa lê os tokens delas."
+          fi
       - run: pnpm install
       - run: pnpm build
       - uses: actions/setup-java@v6
@@ -140,18 +145,27 @@ jobs:
         run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018"
       - uses: actions/setup-go@v7
         with:
-          go-version: stable
-      - name: Compilar o motor de torrent (Rivulet Engine, MIT) para armeabi-v7a
+          go-version: "1.27.5"
+      # Commit fixo: o motor vai dentro do APK, então só muda quando alguém trocar esta linha e
+      # testar. 32 bits (a maioria das TVs) e 64 bits (Shield, Chromecast novo…).
+      - name: Compilar o motor de torrent (Rivulet Engine, MIT)
+        env:
+          RIVULET_COMMIT: ed7e3323a36ce051d0d62f7235d7b938b585b23c
         run: |
-          git clone --depth 1 https://github.com/rivulet-kodi/rivulet-engine.git /tmp/rivulet
+          git init -q /tmp/rivulet
+          git -C /tmp/rivulet fetch -q --depth 1 https://github.com/rivulet-kodi/rivulet-engine.git "$RIVULET_COMMIT"
+          git -C /tmp/rivulet checkout -q FETCH_HEAD
           NDK_BIN="$ANDROID_SDK_ROOT/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin"
           cd /tmp/rivulet
-          CGO_ENABLED=1 GOOS=android GOARCH=arm GOARM=7 \
-          CC="$NDK_BIN/armv7a-linux-androideabi24-clang" CXX="$NDK_BIN/armv7a-linux-androideabi24-clang++" \
-            go build -trimpath -ldflags '-s -w -checklinkname=0 -linkmode=external -extldflags "-pie -lm -static-libstdc++"' \
-            -o libstremioserver.so ./cmd/rivulet-engine
-          mkdir -p "$GITHUB_WORKSPACE/android/app/src/main/jniLibs/armeabi-v7a"
-          cp libstremioserver.so "$GITHUB_WORKSPACE/android/app/src/main/jniLibs/armeabi-v7a/"
+          build() { # abi, GOARCH, compilador do NDK
+            out="$GITHUB_WORKSPACE/android/app/src/main/jniLibs/$1"
+            mkdir -p "$out"
+            CGO_ENABLED=1 GOOS=android GOARCH=$2 GOARM=7 CC="$NDK_BIN/$3-clang" CXX="$NDK_BIN/$3-clang++" \
+              go build -trimpath -ldflags '-s -w -checklinkname=0 -linkmode=external -extldflags "-pie -lm -static-libstdc++"' \
+              -o "$out/libstremioserver.so" ./cmd/rivulet-engine
+          }
+          build armeabi-v7a arm armv7a-linux-androideabi24
+          build arm64-v8a arm64 aarch64-linux-android24
       - name: Chave de assinatura (segredo opcional)
         id: keystore
         env:
@@ -176,6 +190,7 @@ jobs:
           GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
           SIGNED: ${{ steps.keystore.outputs.signed }}
         run: |
+          if [ -z "$GOOGLE_CLIENT_ID" ]; then echo "::warning::Sem GOOGLE_CLIENT_ID: o app sai sem login do Google (docs/CONTA-GOOGLE.md)."; fi
           chmod +x gradlew
           ./gradlew assembleRelease --no-daemon
           # só o APK assinado com a sua chave se chama MyStream.apk (o único nome que a Release publica)
@@ -231,3 +246,12 @@ jobs:
         with:
           files: out/MyStream.apk
           overwrite_files: false
+      # as TVs procuram o MyStream.apk na última Release: sem ele, ninguém recebe a atualização
+      - name: A Release tem o APK da TV?
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | grep -qx MyStream.apk; then
+            echo "::error::A Release $GITHUB_REF_NAME saiu sem MyStream.apk. Cadastre ANDROID_KEYSTORE_BASE64 (a mesma chave das versões anteriores) ou envie o APK: gh release upload $GITHUB_REF_NAME MyStream.apk"
+            exit 1
+          fi

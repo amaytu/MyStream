@@ -38,6 +38,12 @@ jobs:
         run: pnpm install
       - name: Build
         run: pnpm build
+      # o job do Android empacota este mesmo build
+      - uses: actions/upload-artifact@v7
+        with:
+          name: web-build
+          path: build
+          retention-days: 1
       - name: Test
         run: pnpm test
       - name: Lint
@@ -48,6 +54,32 @@ jobs:
         run: |
           npm ci || (sleep 15 && npm ci)
           npm test
+
+  android:
+    name: App da TV (compila + testes)
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: web-build
+          path: build
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+      - uses: android-actions/setup-android@v4
+      - name: Android SDK
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      # sem o motor de torrents (só o Release compila): aqui importa se o código Java está certo
+      - name: Testes e APK de debug
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew testDebugUnitTest assembleDebug --no-daemon
 
   boost-exe:
     name: PC Boost .exe (Windows)
