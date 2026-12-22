@@ -18,4 +18,23 @@ const toReplace = (manifestId, installed, defaultUrls, installedByApp) => {
     return outdated.length === same.length ? outdated : null;
 };
 
-module.exports = { toReplace };
+// Fontes que funcionam sem conta nem chave: vêm em todo build, além das de
+// config/default-addons.json. Testadas em dez/2026 (docs/AUTO-SOURCE.md diz as que ficaram de fora).
+const BUILT_IN = [
+    { name: 'Torrentio', transportUrl: 'https://torrentio.strem.fun/manifest.json' },
+    { name: 'TorrentsDB', transportUrl: 'https://torrentsdb.com/manifest.json' },
+    { name: 'FenixFlix', transportUrl: 'https://fenixflix.fenixhub.online/manifest.json' },
+    { name: 'Mico-Leão Dublado', transportUrl: 'https://27a5b2bfe3c0-stremio-brazilian-addon.baby-beamup.club/manifest.json' },
+    { name: 'OpenSubtitles v3', transportUrl: 'https://opensubtitles-v3.strem.io/manifest.json' },
+];
+
+// Mesmo addon com outra configuração ("torrentio.strem.fun/<opções>/manifest.json").
+const hostOf = (url) => (/^https?:\/\/([^/]+)/i.exec(String(url)) || [])[1] || String(url);
+
+/** Lista do build + as embutidas; a configurada pela pessoa vale mais que a embutida. */
+const withBuiltIn = (list) => {
+    const hosts = new Set(list.map(({ transportUrl }) => hostOf(transportUrl)));
+    return list.concat(BUILT_IN.filter(({ transportUrl }) => !hosts.has(hostOf(transportUrl))));
+};
+
+module.exports = { toReplace, withBuiltIn, BUILT_IN };

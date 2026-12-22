@@ -5,21 +5,24 @@
 
 const parseStream = require('./parseStream');
 const scoreStream = require('./scoreStream');
+const { withoutCinema } = require('./inCinemas');
 
 /**
  * @param {Array<{ addon: object, streams: object[] }>} groups streams agrupados por addon
  * @param {object} device capacidades da TV (deviceCapabilities)
- * @returns {{ dub: boolean, sub: boolean }}
+ * @returns {{ dub: boolean, sub: boolean, subbed: boolean }} subbed: alguma legendada já traz a
+ *   legenda em português (as outras dependem dos addons de legenda)
  */
 const availableAudio = (groups, device) => {
-    const result = { dub: false, sub: false };
-    for (const { addon, streams } of groups) {
-        for (const stream of streams || []) {
-            const parsed = parseStream(stream, addon);
-            if (!result.dub && scoreStream(parsed, { audio: 'dub', device }) !== -Infinity) result.dub = true;
-            if (!result.sub && scoreStream(parsed, { audio: 'sub', device }) !== -Infinity) result.sub = true;
-            if (result.dub && result.sub) return result;
+    const result = { dub: false, sub: false, subbed: false };
+    const all = groups.flatMap(({ addon, streams }) => (streams || []).map((stream) => parseStream(stream, addon)));
+    for (const parsed of withoutCinema(all)) {
+        if (!result.dub && scoreStream(parsed, { audio: 'dub', device }) !== -Infinity) result.dub = true;
+        if (!result.subbed && (!result.sub || parsed.subbedPt) && scoreStream(parsed, { audio: 'sub', device }) !== -Infinity) {
+            result.sub = true;
+            result.subbed = parsed.subbedPt;
         }
+        if (result.dub && result.subbed) break;
     }
     return result;
 };

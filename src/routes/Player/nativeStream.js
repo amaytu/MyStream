@@ -2,6 +2,8 @@
 
 // Funções puras do player nativo (testáveis sem DOM).
 
+const { isAccountSubtitle } = require('./accountSubtitles');
+
 /**
  * URL que o player nativo abre. HTTP/debrid: a própria URL. Torrent: o streaming server local
  * (Rivulet) em /{infoHash}/{fileIdx}, com os trackers do addon para achar fontes mais rápido.
@@ -30,13 +32,15 @@ const resumeTime = (player) => {
 
 // Legendas do Brasil. "por"/"pt" é português de Portugal (no OpenSubtitles o do Brasil é "pob"):
 // só entra quando não existe nenhuma do Brasil (comum em lançamento), para não ficar sem legenda.
-// O player nativo tenta uma por uma e fica com a primeira que baixar e for válida.
+// O player nativo tenta uma por uma e fica com a primeira que baixar e for válida. As de conta
+// (Legendas.net, SubSource) têm limite por dia: se só há delas, as de Portugal vão de reserva.
 const BRAZILIAN = /^(pob|pb|pt[-_]?br|ptbr|bra[sz]il|portugu.*(bra[sz]il|\bbr\b))/i;
 const PORTUGUESE = /^(por|pt)/i;
+const speaks = (pattern) => (subtitle) => pattern.test(String((subtitle && subtitle.lang) || ''));
+const isBrazilian = speaks(BRAZILIAN);
 const inPortuguese = (subtitles) => {
-    const having = (pattern) => subtitles.filter((subtitle) => pattern.test(String((subtitle && subtitle.lang) || '')));
-    const brazilian = having(BRAZILIAN);
-    return brazilian.length > 0 ? brazilian : having(PORTUGUESE);
+    const brazilian = subtitles.filter(isBrazilian);
+    return brazilian.every(isAccountSubtitle) ? brazilian.concat(subtitles.filter((subtitle) => speaks(PORTUGUESE)(subtitle) && !isBrazilian(subtitle))) : brazilian;
 };
 const MAX_SUBTITLES = 8;
 
@@ -130,4 +134,4 @@ const episodePath = ({ type, id, videoId }) => `/detail/${encodeURIComponent(typ
  */
 const sameEpisode = (detail, episode) => !detail || typeof detail.episode !== 'string' || detail.episode === episode;
 
-module.exports = { nativeStreamUrl, resumeTime, portugueseSubtitles, nextEpisode, episodeTag, episodeTitle, videoFromHref, playerPath, episodePath, sameEpisode, inPortuguese };
+module.exports = { nativeStreamUrl, resumeTime, portugueseSubtitles, nextEpisode, episodeTag, episodeTitle, videoFromHref, playerPath, episodePath, sameEpisode, inPortuguese, isBrazilian };

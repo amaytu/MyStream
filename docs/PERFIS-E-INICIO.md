@@ -27,6 +27,8 @@ O menu fica à esquerda (◀ abre, ▶ volta para o conteúdo) e o Início tem, 
 - **Filmes recentes** e **Séries recentes**: lançamentos do ano (e do anterior, no começo do ano), pelo Cinemeta.
 - **Animes recentes**: os animes em exibição (Kitsu).
 
+Todas as fileiras, menos "Continuar assistindo", só mostram o que dá para assistir em português ([AUTO-SOURCE.md](AUTO-SOURCE.md)); na primeira vez elas vão se completando aos poucos.
+
 Banner e lançamentos ficam guardados por 6 h (`services/HomeCatalogs`). Com algo guardado, o Início abre na hora e atualiza por trás para a próxima visita (nada troca enquanto você navega).
 
 ### Em português

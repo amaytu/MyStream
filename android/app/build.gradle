@@ -86,6 +86,8 @@ dependencies {
     // QR code da tela "Entrar com Google" (só o codificador, sem câmera)
     implementation 'com.google.zxing:core:3.5.3'
     testImplementation 'junit:junit:4.13.2'
+    // o org.json do android.jar é só um esqueleto fora do aparelho
+    testImplementation 'org.json:json:20240303'
 }
 
 // Copia o build web (pnpm build, pasta ../../build) para os assets do APK.

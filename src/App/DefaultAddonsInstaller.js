@@ -6,7 +6,7 @@
 const React = require('react');
 const { useCore } = require('stremio/core');
 const { useProfile } = require('stremio/common');
-const { toReplace } = require('./defaultAddonRules');
+const { toReplace, withBuiltIn } = require('./defaultAddonRules');
 
 const STORAGE_KEY = 'mystream.defaultAddons.attempted';
 const FETCH_TIMEOUT_MS = 8000;
@@ -24,7 +24,7 @@ const readDefaults = () => {
         list = [];
     }
     const tvApp = typeof window !== 'undefined' && window.MyStreamTV !== undefined;
-    return tvApp ? [PC_BOOST, ...list] : list;
+    return withBuiltIn(tvApp ? [PC_BOOST, ...list] : list);
 };
 
 const readAttempted = () => {

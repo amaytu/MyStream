@@ -1,21 +1,33 @@
 // Copyright (C) 2026 MyStream contributors — GPL-2.0
 
-// Selo "dub" / "leg" / "dub/leg" nos cartões. Para saber, é preciso perguntar aos addons de
+// Selo "dub" / "leg" / "dub/leg" nos cartões, e a regra de só mostrar o que dá para assistir em
+// português (src/services/Watchable). Para saber, é preciso perguntar aos addons de
 // conteúdo quais fontes existem — o que custa rede e CPU numa TV fraca. Por isso:
-//   - só cartões visíveis pedem (quem chama usa IntersectionObserver);
-//   - uma consulta por vez, só com o controle parado, cada uma com limite de 6 s, num Web Worker;
-//   - resultado guardado em memória e no localStorage por 12 h (no máximo 400 títulos);
+//   - quem chama pede aos poucos (o que está na tela e um pouco adiante);
+//   - três consultas por vez, só com o controle parado, cada uma com limite de 6 s, num Web Worker;
+//   - resultado guardado em memória e no localStorage (12 h a 7 dias, no máximo 1500 títulos);
 //   - addons de cota pequena (Brazuca) ficam de fora: a cota é do episódio que a pessoa abre.
 
 const { computeBadgeReport } = require('./compute');
 const { backgroundAddons, pauseAddon } = require('../AutoSource/limitedAddons');
+const { supportsSubtitles, subtitlesUrl } = require('../../routes/Player/subtitleMatch');
+const { searchAccountSubtitles, hasAccounts } = require('../../routes/Player/accountSubtitles');
 
-const STORAGE_KEY = 'mystream.audioBadges';
-const TTL_MS = 12 * 60 * 60 * 1000;
-const MAX_ENTRIES = 400;
+const STORAGE_KEY = 'mystream.audioBadges.v2';
+// até a 1.5.0: "leg" não conferia a legenda e o dublado do BluDV/Comando não contava
+const OLD_STORAGE_KEY = 'mystream.audioBadges';
+const HOUR_MS = 60 * 60 * 1000;
+// com as duas versões não há mais o que aparecer; com uma, a outra pode sair
+const TTL_BOTH_MS = 7 * 24 * HOUR_MS;
+const TTL_ONE_MS = 48 * HOUR_MS;
+const TTL_NONE_MS = 12 * HOUR_MS;
+const MAX_ENTRIES = 1500;
+const SAVE_DELAY_MS = 1000;
 // addon fora do ar: o selo do que respondeu vale por pouco tempo e não vai para o localStorage
 const RETRY_FAILED_MS = 10 * 60 * 1000;
-const CONCURRENCY = 1;
+const CONCURRENCY = 3;
+const ACCOUNT_INTERVAL_MS = 4000;
+const MAX_ACCOUNT_QUEUE = 60;
 // selos são "extra": só trabalham com o controle parado, para não disputar CPU com a navegação
 const IDLE_AFTER_KEY_MS = 700;
 
@@ -40,46 +52,70 @@ const streamUrl = (transportUrl, type, id) => (
 );
 
 // Série: o selo vale pelo 1º episódio (o idioma costuma ser o mesmo na temporada).
-const streamIdFor = (type, id) => (type === 'series' ? `${id}:1:1` : id);
+const streamIdFor = (type, id) => {
+    if (type !== 'series') return id;
+    return id.startsWith('kitsu:') ? `${id}:1` : `${id}:1:1`;
+};
 
 // ---------- cache ----------
 
-const memory = new Map();
+const memory = new Map(); // key -> { badge, until, unknown? }
+let loadedFrom = null;
+let saveTimer = null;
 
+const storage = () => {
+    try {
+        return typeof localStorage !== 'undefined' ? localStorage : null;
+    } catch (_) {
+        return null;
+    }
+};
+
+// O localStorage é lido uma vez só: o filtro das telas pergunta por centenas de títulos.
 const loadStored = () => {
+    const target = storage();
+    if (target === null || target === loadedFrom) return;
+    loadedFrom = target;
     try {
-        const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY));
-        return parsed && typeof parsed === 'object' ? parsed : {};
+        target.removeItem(OLD_STORAGE_KEY);
+        const parsed = JSON.parse(target.getItem(STORAGE_KEY));
+        Object.keys(parsed || {}).forEach((key) => {
+            const { b, u } = parsed[key] || {};
+            if (typeof u === 'number' && !memory.has(key)) memory.set(key, { badge: b ?? null, until: u, saved: true });
+        });
     } catch (_) {
-        return {};
+        // guardado estragado: calcula de novo
     }
 };
 
-const saveStored = (key, badge, now) => {
-    try {
-        const stored = loadStored();
-        delete stored[key];
-        stored[key] = { b: badge, t: now };
-        const keys = Object.keys(stored);
-        keys.slice(0, Math.max(0, keys.length - MAX_ENTRIES)).forEach((old) => delete stored[old]);
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(stored));
-    } catch (_) {
-        // sem storage: fica só na memória
-    }
+const saveStored = () => {
+    if (saveTimer !== null) return;
+    saveTimer = setTimeout(() => {
+        saveTimer = null;
+        const target = storage();
+        if (target === null) return;
+        const now = Date.now();
+        const entries = [...memory].filter(([, entry]) => entry.saved && entry.until > now).slice(-MAX_ENTRIES);
+        try {
+            target.setItem(STORAGE_KEY, JSON.stringify(Object.fromEntries(entries.map(([key, { badge, until }]) => [key, { b: badge, u: until }]))));
+        } catch (_) {
+            // sem espaço: fica só na memória
+        }
+    }, SAVE_DELAY_MS);
+    // nos testes (Node) o relógio não pode segurar o processo aberto
+    if (typeof saveTimer === 'object' && typeof saveTimer.unref === 'function') saveTimer.unref();
 };
 
+/** { badge, unknown } do que já foi conferido, ou null. unknown: nenhum addon respondeu. */
 const cached = (key, now = Date.now()) => {
-    if (memory.has(key)) {
-        const { badge, until } = memory.get(key);
-        if (now < until) return { badge };
+    loadStored();
+    const entry = memory.get(key);
+    if (entry === undefined) return null;
+    if (now >= entry.until) {
         memory.delete(key);
+        return null;
     }
-    const entry = loadStored()[key];
-    if (entry && now - entry.t < TTL_MS) {
-        memory.set(key, { badge: entry.b, until: entry.t + TTL_MS });
-        return { badge: entry.b };
-    }
-    return null;
+    return { badge: entry.badge, unknown: entry.unknown === true };
 };
 
 // ---------- fila ----------
@@ -128,10 +164,10 @@ const getWorker = () => {
     try {
         worker = new Worker(`${process.env.COMMIT_HASH}/scripts/badges-worker.js`);
         worker.addEventListener('message', (event) => {
-            const { id, badge, limited, failed } = event.data || {};
+            const { id, badge, limited, failed, unknown, missingSubtitles } = event.data || {};
             const callback = workerCallbacks.get(id);
             workerCallbacks.delete(id);
-            if (callback) callback({ badge: badge ?? null, limited: Array.isArray(limited) ? limited : [], failed: failed === true });
+            if (callback) callback({ badge: badge ?? null, limited: Array.isArray(limited) ? limited : [], failed: failed === true, unknown: unknown === true, missingSubtitles: missingSubtitles === true });
         });
         // script não carregou ou o worker caiu: responde o que estava esperando (senão a fila de
         // selos parava para sempre) e cria outro na próxima
@@ -140,7 +176,7 @@ const getWorker = () => {
             worker = null;
             const waiting = [...workerCallbacks.values()];
             workerCallbacks.clear();
-            waiting.forEach((callback) => callback({ badge: null, limited: [], failed: true }));
+            waiting.forEach((callback) => callback({ badge: null, limited: [], failed: true, unknown: true }));
         });
     } catch (_) {
         worker = null;
@@ -148,14 +184,45 @@ const getWorker = () => {
     return worker;
 };
 
-// resolve com { badge, limited, failed } (limited: addons que responderam 429)
-const runBadgeJob = (sources, fetchImpl) => {
+// Endereço das legendas de um título em cada addon de legenda que o atende.
+const subtitleUrlsFor = (addons, type, videoId) => (Array.isArray(addons) ? addons : [])
+    .filter((addon) => supportsSubtitles(addon, type, videoId))
+    .map((addon) => subtitlesUrl(addon.transportUrl, type, videoId, { filename: null, videoHash: null, videoSize: null }));
+
+// Só falta a legenda: ela pode estar no Legendas.net ou no SubSource. As contas têm limite por
+// minuto, que é do player, então é uma consulta a cada 4 s, fora da fila dos selos. Se achar, o
+// título passa a aparecer da próxima vez que a tela abrir.
+const accountQueue = [];
+let accountTimer = null;
+const nextAccount = () => {
+    accountTimer = null;
+    const job = accountQueue.shift();
+    if (job === undefined) return;
+    accountTimer = setTimeout(nextAccount, ACCOUNT_INTERVAL_MS);
+    if (typeof accountTimer === 'object' && typeof accountTimer.unref === 'function') accountTimer.unref();
+    job();
+};
+const tryAccounts = (key, videoId, searchAccounts) => {
+    if (accountQueue.length >= MAX_ACCOUNT_QUEUE) return;
+    accountQueue.push(async () => {
+        const found = (await searchAccounts(videoId)).length > 0;
+        const entry = memory.get(key);
+        if (!found || entry === undefined) return;
+        const badge = entry.badge === 'dub' ? 'dub/leg' : 'leg';
+        memory.set(key, { ...entry, badge, until: Date.now() + (badge === 'leg' ? TTL_ONE_MS : TTL_BOTH_MS) });
+        saveStored();
+    });
+    if (accountTimer === null) nextAccount();
+};
+
+// resolve com o relatório de compute.js
+const runBadgeJob = (sources, subtitleUrls, fetchImpl) => {
     const target = fetchImpl === globalThis.fetch ? getWorker() : null;
-    if (target === null) return computeBadgeReport(sources, fetchImpl);
+    if (target === null) return computeBadgeReport(sources, fetchImpl, subtitleUrls);
     return new Promise((resolve) => {
         const id = ++workerJobs;
         workerCallbacks.set(id, resolve);
-        target.postMessage({ id, sources });
+        target.postMessage({ id, sources, subtitleUrls });
     });
 };
 
@@ -163,7 +230,7 @@ const runBadgeJob = (sources, fetchImpl) => {
  * Selo de um título. Resolve com 'dub' | 'leg' | 'dub/leg' | null.
  * @param {Array<{ transportUrl: string, manifest: object }>} addons addons instalados
  */
-const requestBadge = (addons, type, id, fetchImpl = globalThis.fetch) => {
+const requestBadge = (addons, type, id, fetchImpl = globalThis.fetch, searchAccounts = hasAccounts() ? searchAccountSubtitles : null) => {
     const key = `${type}:${id}`;
     const hit = cached(key);
     if (hit !== null) return Promise.resolve(hit.badge);
@@ -177,11 +244,14 @@ const requestBadge = (addons, type, id, fetchImpl = globalThis.fetch) => {
     if (sources.length === 0) return Promise.resolve(null);
     const promise = new Promise((resolve) => {
         queue.push(async () => {
-            const { badge, limited, failed } = await runBadgeJob(sources, fetchImpl);
-            limited.forEach((addon) => pauseAddon(addon));
-            const now = Date.now();
-            memory.set(key, { badge, until: now + (failed ? RETRY_FAILED_MS : TTL_MS) });
-            if (!failed) saveStored(key, badge, now);
+            const report = await runBadgeJob(sources, subtitleUrlsFor(addons, type, streamId), fetchImpl);
+            report.limited.forEach((addon) => pauseAddon(addon));
+            const { badge } = report;
+            const ttl = badge === 'dub/leg' ? TTL_BOTH_MS : badge !== null ? TTL_ONE_MS : TTL_NONE_MS;
+            memory.delete(key); // volta para o fim: os mais antigos saem primeiro
+            memory.set(key, { badge, until: Date.now() + (report.failed ? RETRY_FAILED_MS : ttl), unknown: report.unknown, saved: !report.failed });
+            if (!report.failed) saveStored();
+            if (report.missingSubtitles && searchAccounts !== null) tryAccounts(key, streamId, searchAccounts);
             pending.delete(key);
             resolve(badge);
         });
@@ -190,6 +260,10 @@ const requestBadge = (addons, type, id, fetchImpl = globalThis.fetch) => {
     pending.set(key, promise);
     return promise;
 };
+
+/** Dá para conferir este título com os addons instalados? (sem nenhum, não se esconde nada) */
+const checkable = (addons, type, id) => (type === 'movie' || type === 'series') && typeof id === 'string' && id.length > 0
+    && backgroundAddons(addons).some((addon) => supportsStreams(addon.manifest, type, streamIdFor(type, id)));
 
 /** Ajustes: apaga os selos guardados (são calculados de novo aos poucos). */
 const clearBadges = () => {
@@ -201,4 +275,4 @@ const clearBadges = () => {
     }
 };
 
-module.exports = { requestBadge, supportsStreams, streamUrl, streamIdFor, cached, clearBadges };
+module.exports = { subtitleUrlsFor, checkable, requestBadge, supportsStreams, streamUrl, streamIdFor, cached, clearBadges };

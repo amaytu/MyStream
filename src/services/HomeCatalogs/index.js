@@ -14,11 +14,15 @@ const { loadPt } = require('../PtBr');
 const CINEMETA = 'https://v3-cinemeta.strem.io';
 const KITSU = 'https://anime-kitsu.strem.fun';
 // v2: os slides passaram a vir com nome, sinopse e logo em português
-const STORAGE_KEY = 'mystream.home.v2';
+// v3: listas maiores (a tela só mostra o que dá para assistir em português)
+const STORAGE_KEY = 'mystream.home.v3';
 const TTL_MS = 6 * 60 * 60 * 1000;
 const TIMEOUT_MS = 8000;
-const MAX_ROW = 20;
-const MAX_FEATURED = 8;
+// Candidatos guardados; a tela filtra (services/Watchable) e mostra até ROW_SIZE / BANNER_SIZE
+const MAX_ROW = 60;
+const MAX_FEATURED = 14;
+const ROW_SIZE = 20;
+const BANNER_SIZE = 8;
 const MIN_RECENT = 10;
 
 const GENRE_LABELS = GENRES.reduce((labels, { value, label }) => ({ ...labels, [value]: label }), {
@@ -149,7 +153,7 @@ const fetchMetas = async (url, fetchImpl) => {
     }
 };
 
-const MAX_RECOMMENDED = 20;
+const MAX_RECOMMENDED = 60;
 
 /**
  * "Recomendado pra você": o que se parece com o que você viu por último (as duas listas
@@ -231,4 +235,4 @@ const loadHome = ({ fetchImpl = globalThis.fetch, storage = defaultStorage(), ye
     return pending;
 };
 
-module.exports = { cachedHome, loadHome, recommendedFor, pickFeatured, pickPopular, pickRecent, toCard, toSlide };
+module.exports = { ROW_SIZE, BANNER_SIZE, cachedHome, loadHome, recommendedFor, pickFeatured, pickPopular, pickRecent, toCard, toSlide };

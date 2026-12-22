@@ -14,6 +14,7 @@ import Panel from '../Panel';
 import useEpisodeNavigation from '../useEpisodeNavigation';
 import useStreamPlay from '../Streams/useStreamPlay';
 import useAutoSource from './useAutoSource';
+import useSubtitlesMissing from './useSubtitlesMissing';
 import type { Audio, AutoSourceState, RankedStream } from './useAutoSource';
 import Spinner from 'stremio/components/Spinner';
 import strings from './strings';
@@ -21,6 +22,9 @@ import styles from './AutoPlay.less';
 
 type Props = {
     streams: MetaDetails['streams'],
+    // o que está sendo pedido aos addons (filme ou episódio)
+    type: string,
+    videoId: string,
     video: Video | null,
     canMarkWatched: boolean,
     // áudio preferido: o botão dele vem primeiro e recebe o foco
@@ -79,7 +83,7 @@ const useRace = (source: AutoSourceState, enabled: boolean): Race => {
     // sempre e o começo automático nunca abria o player)
     const raceable = serverUrl !== null && key !== '';
     const done = !raceable || (result !== null && result.key === key);
-    const winnerStream = done ? result.winner : null;
+    const winnerStream = done ? result?.winner ?? null : null;
     const winner = winnerStream !== null ? ranked.find(({ stream }) => sameStream(stream, winnerStream)) ?? null : null;
     return { done, winner };
 };
@@ -222,14 +226,16 @@ const PlayChoice = ({ audio, source, video, canMarkWatched, autoFocus, preferred
     );
 };
 
-const AutoPlay = ({ streams, video, canMarkWatched, audio, onAudioSelect, autoStart = false }: Props) => {
+const AutoPlay = ({ streams, type, videoId, video, canMarkWatched, audio, onAudioSelect, autoStart = false }: Props) => {
     const goBack = useGoBack();
     const { openVideos } = useEpisodeNavigation();
     const dub = useAutoSource(streams, 'dub');
     const sub = useAutoSource(streams, 'sub');
     const sources: Record<Audio, AutoSourceState> = { dub, sub };
     const complete = dub.complete;
-    const available = dub.available;
+    // "legendado" sem legenda em português não é opção
+    const subtitlesMissing = useSubtitlesMissing(type, videoId, dub.available.sub && !dub.available.subbed);
+    const available = { dub: dub.available.dub, sub: dub.available.sub && !subtitlesMissing };
 
     const onEpisodes = useCallback(() => {
         if (video !== null && typeof video.deepLinks.metaDetailsVideos === 'string') {
@@ -258,7 +264,7 @@ const AutoPlay = ({ streams, video, canMarkWatched, audio, onAudioSelect, autoSt
     // Ordem: o áudio preferido primeiro. Some o botão de uma versão que não existe; enquanto
     // os addons ainda respondem, mostra os dois ("Procurando…") para nada pular de lugar.
     const order: Audio[] = audio === 'dub' ? ['dub', 'sub'] : ['sub', 'dub'];
-    const visible = order.filter((option) => available[option] || !complete);
+    const visible = order.filter((option) => available[option] || (!complete && !(option === 'sub' && subtitlesMissing)));
     const first = visible[0];
 
     // Início automático que não vai acontecer (sem o áudio escolhido / sem fontes): fecha a tela de

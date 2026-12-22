@@ -15,7 +15,8 @@
 // legenda em qualquer língua feita para a versão do vídeo mede quanto cada legenda do Brasil tem de
 // andar, e a escolhida vai para o player com o acerto ("shift").
 
-const { inPortuguese } = require('./nativeStream');
+const { inPortuguese, isBrazilian } = require('./nativeStream');
+const { searchAccountSubtitles } = require('./accountSubtitles');
 const { parseCueStarts, alignCues, sameTiming } = require('./subtitleSync');
 
 const TIMEOUT_MS = 4000;
@@ -27,6 +28,8 @@ const MIN_SYNC_MS = 800;
 // quantas réguas e quantas legendas do Brasil baixar (arquivos de ~40 KB, em paralelo)
 const MAX_REFERENCES = 3;
 const MAX_CANDIDATES = 4;
+// legendas de conta que vão para o player (cada download gasta o limite do dia)
+const MAX_ACCOUNT = 4;
 // legenda com menos falas que isto não serve para medir
 const MIN_CUES = 20;
 // duas réguas da mesma família "concordam" se a diferença não passa disto em nenhum trecho
@@ -295,17 +298,29 @@ const syncToReference = ({ ranked, all, video, deadline, fetchImpl }) => {
  * as que o core trouxer.
  * @param {number} budgetMs tempo máximo até a lista acertada (sem tempo para a régua, vai sem acerto)
  */
-const matchSubtitles = ({ addons, type, videoId, stream, timeoutMs = TIMEOUT_MS, budgetMs = SYNC_BUDGET_MS, fetchImpl }) => {
+const matchSubtitles = ({ addons, type, videoId, stream, timeoutMs = TIMEOUT_MS, budgetMs = SYNC_BUDGET_MS, fetchImpl, searchAccounts = searchAccountSubtitles }) => {
     const doFetch = fetchImpl || (typeof fetch === 'function' ? fetch : null);
     if (doFetch === null || typeof type !== 'string' || typeof videoId !== 'string') return Promise.resolve([]);
     const deadline = Date.now() + budgetMs;
     const video = videoRelease(stream);
     const sources = (Array.isArray(addons) ? addons : []).filter((addon) => supportsSubtitles(addon, type, videoId));
-    return Promise.all(sources.map((addon) => fetchSubtitles(subtitlesUrl(addon.transportUrl, type, videoId, video), timeoutMs, doFetch)))
-        .then((lists) => {
+    return Promise.all([
+        Promise.all(sources.map((addon) => fetchSubtitles(subtitlesUrl(addon.transportUrl, type, videoId, video), timeoutMs, doFetch))),
+        searchAccounts(videoId).catch(() => []),
+    ])
+        .then(([lists, found]) => {
             const all = lists.flat().filter((subtitle) => subtitle && typeof subtitle.url === 'string');
             const ranked = rankSubtitles(inPortuguese(all), video);
-            return syncToReference({ ranked, all, video, deadline, fetchImpl: doFetch });
+            const accounts = rankSubtitles(found, video).slice(0, MAX_ACCOUNT);
+            const sync = () => syncToReference({ ranked, all, video, deadline, fetchImpl: doFetch });
+            if (accounts.length === 0) return sync();
+            // só há de Portugal nos addons: a do Brasil vai antes, seja de que versão for
+            if (ranked.length === 0 || !isBrazilian(ranked[0])) return accounts.concat(ranked);
+            const mixed = rankSubtitles(ranked.concat(accounts), video);
+            if (referenceTrust(mixed[0], video) === 'exact') return mixed;
+            // As de conta não são baixadas para medir (gastaria o limite). Se a régua acertou uma
+            // dos addons, ela ganha de uma de conta feita para outra versão.
+            return sync().then((synced) => (synced === ranked ? mixed : synced.concat(accounts)));
         })
         .catch(() => []);
 };

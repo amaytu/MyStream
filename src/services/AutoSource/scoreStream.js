@@ -61,6 +61,9 @@ const speedPoints = (p, device) => {
 
 const compatibilityPoints = (p, device) => {
     let points = 0;
+    // gravação de cinema nunca entra (arquivo do próprio PC é escolha da pessoa)
+    if (p.fake) return -Infinity;
+    if (p.cam && p.local !== 'file') return -Infinity;
     if (p.hevc && !device.hevc) return -Infinity;
     if (p.av1 && !device.av1) return -Infinity;
     // HEVC 10-bit (HDR é sempre 10-bit) num decodificador só 8-bit: toca o áudio com a tela preta
@@ -74,7 +77,6 @@ const compatibilityPoints = (p, device) => {
     // áudio que o player desta TV não decodifica (ex.: AC3/DTS no navegador) = vídeo mudo
     if (p.audioCodec && device.audio && device.audio[p.audioCodec] === false) return -Infinity;
     if (p.hdr && !device.hdr) points -= 20; // toca, mas com cores lavadas
-    if (p.cam) points -= 300;
     if (p.sizeMb !== null && p.sizeMb > 20 * 1024) points -= 20; // arquivos gigantes demoram para bufferizar
     return points;
 };

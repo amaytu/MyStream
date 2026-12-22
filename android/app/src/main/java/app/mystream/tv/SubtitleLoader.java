@@ -74,7 +74,7 @@ final class SubtitleLoader {
     static String accept(JSONObject item) {
         if (item == null) return null;
         String url = item.optString("url", "");
-        if (!url.startsWith("http")) return null;
+        if (!url.startsWith("http") && !SubtitleProviders.handles(url)) return null;
         long[] shift = parseShift(item.optJSONArray("shift"));
         if (shift != null) SHIFTS.put(url, shift);
         else SHIFTS.remove(url);
@@ -113,7 +113,7 @@ final class SubtitleLoader {
             Result found = null;
             for (int i = 0; i < urls.size() && found == null && !delivered.get(); i++) {
                 try {
-                    found = load(urls.get(i), new File(dir, "sub" + i + ".txt"));
+                    found = load(context, urls.get(i), new File(dir, "sub" + i + ".txt"));
                     if (found == null) Log.w(TAG, "legenda inválida, tentando a próxima: " + urls.get(i));
                 } catch (Exception error) {
                     Log.w(TAG, "legenda falhou, tentando a próxima: " + urls.get(i), error);
@@ -126,18 +126,8 @@ final class SubtitleLoader {
         }, "subtitle-loader").start();
     }
 
-    private static Result load(String url, File target) throws Exception {
-        HttpURLConnection connection = (HttpURLConnection) new URL(url).openConnection();
-        connection.setConnectTimeout(4000);
-        connection.setReadTimeout(4000);
-        connection.setInstanceFollowRedirects(true);
-        byte[] bytes;
-        try (InputStream raw = connection.getInputStream()) {
-            InputStream input = "gzip".equalsIgnoreCase(connection.getContentEncoding()) || url.endsWith(".gz") ? new GZIPInputStream(raw) : raw;
-            bytes = readAll(input);
-        } finally {
-            connection.disconnect();
-        }
+    private static Result load(Context context, String url, File target) throws Exception {
+        byte[] bytes = SubtitleProviders.handles(url) ? SubtitleAccounts.get(context).download(url) : fetch(url);
         if (bytes.length < 16) return null;
 
         String text = decode(bytes);
@@ -158,6 +148,19 @@ final class SubtitleLoader {
             out.write(text.getBytes(StandardCharsets.UTF_8));
         }
         return new Result(target, mimeType);
+    }
+
+    private static byte[] fetch(String url) throws Exception {
+        HttpURLConnection connection = (HttpURLConnection) new URL(url).openConnection();
+        connection.setConnectTimeout(4000);
+        connection.setReadTimeout(4000);
+        connection.setInstanceFollowRedirects(true);
+        try (InputStream raw = connection.getInputStream()) {
+            InputStream input = "gzip".equalsIgnoreCase(connection.getContentEncoding()) || url.endsWith(".gz") ? new GZIPInputStream(raw) : raw;
+            return readAll(input);
+        } finally {
+            connection.disconnect();
+        }
     }
 
     private static byte[] readAll(InputStream input) throws Exception {

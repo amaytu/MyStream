@@ -28,7 +28,8 @@ export type AutoSourceState = {
     // havia torrents, mas sem streaming server eles não tocam
     needsServer: boolean,
     // versões que existem e tocam nesta TV (parcial enquanto os addons respondem)
-    available: { dub: boolean, sub: boolean },
+    // (subbed: alguma legendada já traz a legenda em português)
+    available: { dub: boolean, sub: boolean, subbed: boolean },
     // todos os addons já responderam
     complete: boolean,
 };

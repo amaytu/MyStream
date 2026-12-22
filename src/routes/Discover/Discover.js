@@ -26,9 +26,14 @@ const { default: DaySelector } = require('./Guide/DaySelector');
 const { default: ProgramPreview } = require('./Guide/ProgramPreview');
 const { default: useLiveTvGuide } = require('./useLiveTvGuide');
 const { default: TopTen } = require('./TopTen');
+const { default: useWatchable } = require('stremio/services/Watchable');
 const styles = require('./styles');
 
 const SCROLL_TO_BOTTOM_THRESHOLD = 400;
+const NO_ITEMS = [];
+// títulos conferidos por vez: a primeira tela e um pouco adiante; rolando até perto do fim, mais
+const WATCHABLE_STEP = 40;
+const NOTHING_TO_WATCH = 'Nada dublado nem legendado em português por aqui.';
 
 const Discover = () => {
     const { type, transportUrl, catalogId } = useParams();
@@ -65,10 +70,14 @@ const Discover = () => {
 
     const compactEpgDate = useMediaQuery(`(max-width: ${screenSizes.xsmall}) and (max-height: ${screenSizes['phone-landscape-size']}) and (orientation: landscape)`);
 
-    const selectedMetaItem = React.useMemo(() => {
-        return discover.catalog?.content.type === 'Ready' &&
-            discover.catalog.content.content[selectedMetaItemIndex] || null;
-    }, [discover.catalog, selectedMetaItemIndex]);
+    // MyStream: a grade só mostra o que dá para assistir em português
+    const [watchableLimit, setWatchableLimit] = React.useState(WATCHABLE_STEP);
+    const catalogItems = discover.catalog?.content.type === 'Ready' ? discover.catalog.content.content : NO_ITEMS;
+    const watchable = useWatchable(catalogItems, watchableLimit);
+    React.useEffect(() => {
+        setWatchableLimit(WATCHABLE_STEP);
+    }, [discover.selected]);
+    const selectedMetaItem = watchable.items[selectedMetaItemIndex] ?? null;
 
     const metasContainerRef = React.useRef();
     const previousCatalogSizeRef = React.useRef(0);
@@ -113,7 +122,8 @@ const Discover = () => {
         }
     }, [discover.catalog, isEpgLayout]);
     React.useEffect(() => {
-        if (!isEpgLayout && discover.catalog?.content.type === 'Ready') {
+        // ainda conferindo os títulos: a grade vai crescer sem precisar de outra página
+        if (!isEpgLayout && discover.catalog?.content.type === 'Ready' && !watchable.pending) {
             const catalogSize = discover.catalog.content.content.length;
             const hasNewItems = catalogSize > previousCatalogSizeRef.current;
             previousCatalogSizeRef.current = catalogSize;
@@ -127,7 +137,7 @@ const Discover = () => {
                 loadNextPage();
             }
         }
-    }, [discover.catalog, isEpgLayout, hasNextPage, loadNextPage]);
+    }, [discover.catalog, isEpgLayout, hasNextPage, loadNextPage, watchable.pending]);
     const addToLibrary = React.useCallback(() => {
         if (selectedMetaItem === null) {
             return;
@@ -215,10 +225,13 @@ const Discover = () => {
         }
     }, [isMobile, selectedEpg, onEpgProgramFocus, openMobilePreview, navigateWithOrigin]);
     const onScrollToBottom = React.useCallback(() => {
-        if (hasNextPage) {
+        if (watchable.pending) return;
+        if (watchable.items.length >= watchableLimit) {
+            setWatchableLimit(watchable.items.length + WATCHABLE_STEP);
+        } else if (hasNextPage) {
             loadNextPage();
         }
-    }, [hasNextPage, loadNextPage]);
+    }, [hasNextPage, loadNextPage, watchable, watchableLimit]);
     const onScroll = useOnScrollToBottom(onScrollToBottom, SCROLL_TO_BOTTOM_THRESHOLD);
     React.useEffect(() => {
         if (!isMobile) closeFilters();
@@ -274,6 +287,8 @@ const Discover = () => {
             );
         }
 
+        if (watchable.items.length === 0 && !watchable.pending && !hasNextPage) return renderErrorState(NOTHING_TO_WATCH);
+
         return (
             <div ref={metasContainerRef} className={classnames(styles['meta-items-container'], 'animation-fade-in')} onScroll={onScroll} onFocusCapture={metaItemsOnFocusCapture}>
                 {/* MyStream: Top 10 da categoria/tema (mais gente semeando agora) antes da grade */}
@@ -284,7 +299,7 @@ const Discover = () => {
                     catalogId={catalogId}
                     genre={catalogQueryParams.get('genre')}
                 />
-                {discover.catalog.content.content.map((metaItem, index) => (
+                {watchable.items.map((metaItem, index) => (
                     <MetaItem
                         key={index}
                         className={classnames({ 'selected': selectedMetaItemIndex === index })}

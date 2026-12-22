@@ -9,11 +9,11 @@ const { computeBadgeReport } = require('./compute');
 // "limited": addons que responderam 429; a página tira esses das próximas consultas (o worker
 // não tem localStorage)
 self.addEventListener('message', async (event) => {
-    const { id, sources } = event.data || {};
+    const { id, sources, subtitleUrls } = event.data || {};
     try {
-        const { badge, limited, failed } = await computeBadgeReport(sources || [], self.fetch.bind(self));
-        self.postMessage({ id, badge, limited, failed });
+        const report = await computeBadgeReport(sources || [], self.fetch.bind(self), subtitleUrls || []);
+        self.postMessage({ id, ...report });
     } catch (_) {
-        self.postMessage({ id, badge: null, limited: [], failed: true });
+        self.postMessage({ id, badge: null, limited: [], failed: true, unknown: true });
     }
 });

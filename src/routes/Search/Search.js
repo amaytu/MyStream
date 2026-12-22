@@ -5,14 +5,16 @@ const classnames = require('classnames');
 const useTranslate = require('stremio/common/useTranslate');
 const { default: useVisibleCatalogs } = require('stremio/common/useVisibleCatalogs');
 const { withCoreSuspender } = require('stremio/common');
-const { Image, MainNavBars, MetaItem, MetaRow } = require('stremio/components');
+const { Image, MainNavBars, MetaRow } = require('stremio/components');
 const useSearch = require('./useSearch');
 const styles = require('./styles');
 const { useSearchParams } = require('react-router-dom');
 const { default: TvKeyboard } = require('./TvKeyboard');
+const { default: SearchRow } = require('./SearchRow');
 const { default: useRowNavigation } = require('stremio/common/useRowNavigation');
 
 const SEARCH_HINT = 'Digite o nome de um filme, série ou ator.';
+const NOTHING_TO_WATCH = 'Nada dublado nem legendado em português com esse nome.';
 
 const Search = () => {
     const [queryParams, setQueryParams] = useSearchParams();
@@ -39,6 +41,16 @@ const Search = () => {
         loadRange: loadSearchRows,
     });
     useRowNavigation(scrollContainerRef);
+    // MyStream: só aparece o que dá para assistir em português; fileira sem nada some
+    const [emptyRows, setEmptyRows] = React.useState(() => new Set());
+    const onEmptyRow = React.useCallback((index, empty) => setEmptyRows((rows) => {
+        if (rows.has(index) === empty) return rows;
+        const next = new Set(rows);
+        if (empty) next.add(index);
+        else next.delete(index);
+        return next;
+    }), []);
+    const nothingToWatch = catalogRows.length > 0 && catalogRows.every(({ catalog, index }) => catalog.content?.type === 'Ready' && emptyRows.has(index));
     return (
         <MainNavBars className={styles['search-container']} route={'search'} query={query}>
             <div className={styles['search-layout']}>
@@ -64,11 +76,14 @@ const Search = () => {
                                     switch (catalog.content?.type) {
                                         case 'Ready': {
                                             return (
-                                                <MetaRow
+                                                <SearchRow
                                                     key={index}
+                                                    index={index}
                                                     className={classnames(styles['search-row'], styles[`search-row-${catalog.content.content[0].posterShape}`], 'animation-fade-in')}
+                                                    placeholderClassName={classnames(styles['search-row'], styles['search-row-poster'])}
+                                                    title={t.catalogTitle(catalog)}
                                                     catalog={catalog}
-                                                    itemComponent={MetaItem}
+                                                    onEmpty={onEmptyRow}
                                                 />
                                             );
                                         }
@@ -97,6 +112,14 @@ const Search = () => {
                                         }
                                     }
                                 })
+                    }
+                    {
+                        query !== null && nothingToWatch ?
+                            <div className={classnames(styles['search-hints-wrapper'], 'animation-fade-in')}>
+                                <div className={styles['search-hints-title']}>{NOTHING_TO_WATCH}</div>
+                            </div>
+                            :
+                            null
                     }
                 </div>
             </div>

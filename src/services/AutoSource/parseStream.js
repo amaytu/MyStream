@@ -17,7 +17,22 @@ const RESOLUTIONS = [
 ];
 
 // Addons de lançamentos brasileiros (neles, DUAL = português + áudio original).
-const BRAZILIAN_ADDONS = /brazuca|mico|dublad|fenix|iracema|cinetorrent|frost/i;
+const BRAZILIAN_ADDONS = /brazuca|brazilian|mico|dublad|fenix|iracema|cinetorrent|frost/i;
+// Sites brasileiros dentro do Torrentio ("⚙️ BluDV"): o título diz só "DUAL".
+const BRAZILIAN_SITES = /^(comando|bludv|mico)/i;
+
+// Gravação de cinema (CAM, telesync, telecine) e cópia de divulgação (screener).
+const CINEMA = /\b((hd|hq)?[ -]?cam([ -]?rip)?|(hd|hq)[ -]?t[sc]([ -]?rip)?|t[sc]([ -]?rip)?|telesync|telecine|pre[ -]?dvd([ -]?rip)?|(dvd|bd|web|hd)?[ -]?scr|screener|workprint)\b/;
+// Versão de casa escrita por extenso. "WEB" sozinho não vale: é o que os arquivos falsos usam.
+const HOME_RELEASE = /\b(web[ ._-]?(dl|rip)|blu[ ._-]?ray|bd[ ._-]?(rip|remux)|br[ ._-]?rip|dvd[ ._-]?rip|remux)\b/;
+// torrent-isca: o "vídeo" se chama readme.mkv
+const FAKE = /\breadme\.(mkv|mp4|avi)\b/;
+const YEAR = /\b(19|20)\d{2}\b/;
+// Só o que vem depois do ano descreve a versão: o filme "Cam" (2018) não é gravação de cinema.
+const isCinema = (text) => text.split('\n').some((line) => {
+    const year = YEAR.exec(line);
+    return CINEMA.test((year ? line.slice(year.index + 4) : line).replace(/[._]/g, ' '));
+});
 
 // MyStream PC Boost (servidor no computador, pasta boost-server/). O add-on dele marca no título
 // se a fonte é um arquivo completo no disco do PC ou um torrent que o PC baixa e repassa.
@@ -76,8 +91,9 @@ const parseStream = (stream, addon = {}) => {
     const addonId = addon.id || (addon.manifest && addon.manifest.id) || null;
     const local = pcSource(addonId, text);
     // fonte do PC: o nome do addon de origem vem no texto ("⚙️ Brazuca Torrents")
-    const upstream = local === 'boost' ? (/⚙️\s*([^\n🖥]+)/u.exec(text) || [])[1] || '' : '';
-    const brazilianAddon = BRAZILIAN_ADDONS.test(addonName) || BRAZILIAN_ADDONS.test(upstream);
+    const origin = (/⚙️\s*([^\n🖥]+)/u.exec(text) || [])[1] || '';
+    const upstream = local === 'boost' ? origin : '';
+    const brazilianAddon = BRAZILIAN_ADDONS.test(addonName) || BRAZILIAN_ADDONS.test(upstream) || BRAZILIAN_SITES.test(origin);
     const dubWord = /\bdub\b/.test(text) && (dubHint || brazilianAddon);
     const dubbed = dubExplicit || dubWord || (dual && (dubHint || brazilianAddon)) || (dubHint && !subbedPt);
 
@@ -97,7 +113,9 @@ const parseStream = (stream, addon = {}) => {
         dual,
         subbedPt,
         cached: /\[(rd|ad|pm|tb|dl|ed|oc|pk)\+\]|⚡|\bcached\b|\binstant\b/.test(text),
-        cam: /\b(cam|camrip|hdcam|ts|telesync|hdts|tc|telecine)\b/.test(normalize(withoutTsExtension(stream))),
+        cam: isCinema(normalize(withoutTsExtension(stream))),
+        homeRelease: HOME_RELEASE.test(text),
+        fake: FAKE.test(text),
         hevc: /\b(x265|h\.?265|hevc)\b/.test(text),
         av1: /\bav1\b/.test(text),
         hdr: /\b(hdr10\+?|hdr|dolby ?vision|dovi|dv)\b/.test(text),

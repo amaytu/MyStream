@@ -5,6 +5,7 @@
 
 const parseStream = require('./parseStream');
 const scoreStream = require('./scoreStream');
+const { withoutCinema } = require('./inCinemas');
 
 // fonte que não responde em 1,5 s já é lenta demais para começar rápido
 const DEFAULT_PROBE = { candidates: 3, timeoutMs: 1500 };
@@ -49,17 +50,18 @@ const latencyPoints = (ms) => {
  */
 const selectStreams = async (groups, { audio, device, probe = DEFAULT_PROBE, fetchImpl = globalThis.fetch }) => {
     const seen = new Set();
-    const ranked = [];
+    const all = [];
     for (const { addon, streams } of groups) {
         for (const stream of streams || []) {
             const key = stream.infoHash ? `${stream.infoHash}:${stream.fileIdx ?? ''}` : stream.url;
             if (!key || seen.has(key)) continue; // vários addons devolvem o mesmo torrent
             seen.add(key);
-            const parsed = parseStream(stream, addon);
-            const score = scoreStream(parsed, { audio, device });
-            if (score !== -Infinity) ranked.push({ ...parsed, score });
+            all.push(parseStream(stream, addon));
         }
     }
+    const ranked = withoutCinema(all)
+        .map((parsed) => ({ ...parsed, score: scoreStream(parsed, { audio, device }) }))
+        .filter(({ score }) => score !== -Infinity);
     ranked.sort((a, b) => b.score - a.score);
 
     if (probe && typeof fetchImpl === 'function') {

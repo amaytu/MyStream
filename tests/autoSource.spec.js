@@ -142,13 +142,13 @@ describe('availableAudio / audioBadge', () => {
 
     test('só dublado', () => {
         const available = availableAudio(group('Filme 1080p DUBLADO'), TV_1080);
-        expect(available).toEqual({ dub: true, sub: false });
+        expect(available).toEqual({ dub: true, sub: false, subbed: false });
         expect(audioBadge(available)).toBe('dub');
     });
 
     test('só legendado', () => {
         const available = availableAudio(group('Filme 1080p LEGENDADO'), TV_1080);
-        expect(available).toEqual({ dub: false, sub: true });
+        expect(available).toEqual({ dub: false, sub: true, subbed: true });
         expect(audioBadge(available)).toBe('leg');
     });
 
@@ -158,7 +158,7 @@ describe('availableAudio / audioBadge', () => {
 
     test('torrent sem servidor não conta', () => {
         const groups = [{ addon: {}, streams: [{ title: 'Filme DUBLADO 👤 50', infoHash: 'x' }] }];
-        expect(availableAudio(groups, TV_NO_SERVER)).toEqual({ dub: false, sub: false });
+        expect(availableAudio(groups, TV_NO_SERVER)).toEqual({ dub: false, sub: false, subbed: false });
         expect(audioBadge({ dub: false, sub: false })).toBeNull();
     });
 });

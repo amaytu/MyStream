@@ -13,7 +13,8 @@ const { default: useRowNavigation } = require('stremio/common/useRowNavigation')
 const styles = require('./styles');
 const { default: StreamingServerWarning } = require('./StreamingServerWarning');
 const { default: RemoteNotification } = require('stremio/components/RemoteNotification');
-const { useBecauseYouWatched, useHomeCatalogs, recommendedFor } = require('./useHomeRows');
+const { useBecauseYouWatched, useHomeCatalogs, recommendedFor, ROW_SIZE, BANNER_SIZE } = require('./useHomeRows');
+const { default: useWatchable } = require('stremio/services/Watchable');
 
 // MyStream: Início em fileiras fixas, nesta ordem (pedido do usuário):
 //   banner → Recomendado pra você → Continuar assistindo → Filmes, Séries e Animes recentes.
@@ -37,14 +38,20 @@ const Board = () => {
     const profile = useProfile();
     const home = useHomeCatalogs();
     const becauseYouWatched = useBecauseYouWatched(continueWatchingPreview.items);
-    const recommended = React.useMemo(() => ({
-        items: recommendedFor(becauseYouWatched.map((row) => row.items), home.popular, continueWatchingPreview.items),
-    }), [becauseYouWatched, home.popular, continueWatchingPreview.items]);
+    const suggestions = React.useMemo(() => (
+        recommendedFor(becauseYouWatched.map((row) => row.items), home.popular, continueWatchingPreview.items)
+    ), [becauseYouWatched, home.popular, continueWatchingPreview.items]);
+    // MyStream: só o que dá para assistir em português ("Continuar assistindo" fica inteiro)
+    const { items: featured } = useWatchable(home.featured, BANNER_SIZE);
+    const recommended = useWatchable(suggestions, ROW_SIZE);
+    const movies = useWatchable(home.movies, ROW_SIZE);
+    const series = useWatchable(home.series, ROW_SIZE);
+    const animes = useWatchable(home.animes, ROW_SIZE);
     const rows = React.useMemo(() => [
-        { id: 'movies', title: HOME_TEXT.movies, items: home.movies },
-        { id: 'series', title: HOME_TEXT.series, items: home.series },
-        { id: 'animes', title: HOME_TEXT.animes, items: home.animes },
-    ].filter((row) => row.items.length > 0), [home.movies, home.series, home.animes]);
+        { id: 'movies', title: HOME_TEXT.movies, items: movies.items },
+        { id: 'series', title: HOME_TEXT.series, items: series.items },
+        { id: 'animes', title: HOME_TEXT.animes, items: animes.items },
+    ].filter((row) => row.items.length > 0), [movies.items, series.items, animes.items]);
     const showStreamingServerWarning = React.useMemo(() => {
         // MyStream: o servidor vem embutido no app da TV; sem ele o AutoSource usa HTTP/debrid.
         // O aviso (com link para instalar o servidor do Stremio) não faz sentido aqui.
@@ -64,7 +71,7 @@ const Board = () => {
             <RemoteNotification catalogs={board.catalogs} watching={continueWatchingPreview.items} />
             <MainNavBars className={styles['board-content-container']} route={'board'}>
                 <div ref={scrollContainerRef} className={styles['board-content']}>
-                    <Banner className={styles['board-banner']} slides={home.featured} onFocus={onBannerFocus} />
+                    <Banner className={styles['board-banner']} slides={featured} onFocus={onBannerFocus} />
                     {
                         recommended.items.length > 0 ?
                             <MetaRow

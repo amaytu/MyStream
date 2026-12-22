@@ -333,6 +333,32 @@ public class TvBridge {
     }
 
     /**
+     * Contas de legenda (Ajustes). JSON: { legendas: { state: off|checking|on|error, account,
+     * error, limited }, subsource: { state, error, limited } }
+     */
+    @JavascriptInterface
+    public String subtitleAccounts() {
+        return SubtitleAccounts.get(context).statusJson();
+    }
+
+    /** Abre a janela para digitar a conta ("legendas" ou "subsource"); a senha não passa pela página. */
+    @JavascriptInterface
+    public void subtitleAccountLogin(String name) {
+        activity.runOnUiThread(() -> SubtitleAccounts.get(context).openDialog(activity, name));
+    }
+
+    @JavascriptInterface
+    public void subtitleAccountRemove(String name) {
+        SubtitleAccounts.get(context).remove(name);
+    }
+
+    /** Procura nas contas; responde com o evento mystream-account-subtitles { requestId, subtitles }. */
+    @JavascriptInterface
+    public void searchAccountSubtitles(int requestId, String videoId) {
+        SubtitleAccounts.get(context).search(requestId, videoId);
+    }
+
+    /**
      * Vídeo que esta TV decodifica no hardware (o que o player nativo usa). A WebView responde
      * canPlayType de outro jeito, então o AutoSource pergunta aqui.
      * @return JSON { hevc, hevc10, av1, dolbyVision }

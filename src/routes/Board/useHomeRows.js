@@ -8,7 +8,7 @@
 
 const React = require('react');
 const { recommendationsFor, cachedRecommendations } = require('stremio/services/Recommendations');
-const { cachedHome, loadHome, recommendedFor } = require('stremio/services/HomeCatalogs');
+const { cachedHome, loadHome, recommendedFor, ROW_SIZE, BANNER_SIZE } = require('stremio/services/HomeCatalogs');
 
 const MAX_SEEDS = 2;
 
@@ -52,4 +52,4 @@ const useHomeCatalogs = () => {
     return home;
 };
 
-module.exports = { useBecauseYouWatched, useHomeCatalogs, recommendedFor };
+module.exports = { ROW_SIZE, BANNER_SIZE, useBecauseYouWatched, useHomeCatalogs, recommendedFor };

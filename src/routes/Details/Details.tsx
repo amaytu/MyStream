@@ -273,6 +273,8 @@ const Details = () => {
                         <AutoPlay
                             key={`${episodeId}:${location.key}`}
                             streams={streams}
+                            type={streamPath.type}
+                            videoId={streamPath.id}
                             video={video}
                             canMarkWatched={canMarkWatched}
                             audio={audio}

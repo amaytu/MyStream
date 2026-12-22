@@ -9,6 +9,7 @@ import { clearBadges } from 'stremio/services/AudioBadges/audioBadges';
 import PcBoost from './PcBoost';
 import { bridge as updateBridge, readStatus as readUpdate, describe as describeUpdate } from 'stremio/services/AppUpdate';
 import GoogleAccount from './GoogleAccount';
+import SubtitleAccounts from './SubtitleAccounts';
 import { listProfiles, initialOf } from 'stremio/services/Profiles';
 import styles from './MyStreamSettings.less';
 
@@ -176,6 +177,7 @@ const MyStreamSettings = () => {
                 }
                 <GoogleAccount />
                 <PcBoost />
+                <SubtitleAccounts />
                 <section className={styles['row']}>
                     <div className={styles['text']}>
                         <h2 className={styles['row-title']}>{TEXT.dataTitle}</h2>

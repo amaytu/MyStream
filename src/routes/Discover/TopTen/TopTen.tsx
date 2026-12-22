@@ -3,11 +3,12 @@
 // Fileira "Top 10" no topo de Filmes, Séries, Animes e de cada Tema: os 10 títulos do catálogo
 // com mais gente semeando agora (src/services/TopTen). Números grandes ao lado da capa.
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Button from 'stremio/components/Button';
 import { useProfile } from 'stremio/common';
 import getMetaDetailsHref from 'stremio/common/getMetaDetailsHref';
 import { computeTopTen, cachedTopTen } from 'stremio/services/TopTen';
+import useWatchable from 'stremio/services/Watchable';
 import { supportsTopTen } from 'stremio/services/TopTen/score';
 import { topTenTitle } from './title';
 import styles from './TopTen.less';
@@ -49,12 +50,18 @@ const TopTen = ({ items, transportUrl, type, catalogId, genre }: Props) => {
         computeTopTen({ key, items: candidates, addons: profile.addons, metaBase });
     }, [key, supported, candidates, metaBase]); // eslint-disable-line react-hooks/exhaustive-deps
 
-    const top = useMemo(() => (ids ?? [])
+    const ranked = useMemo(() => (ids ?? [])
         .map((id) => items.find((item) => item.id === id))
         .filter((item): item is Item => item !== undefined), [ids, items]);
 
+    // Só o que dá para assistir em português. Falta conferir algum? A fileira fica para a próxima
+    // visita ao catálogo, pelo mesmo motivo: não pode surgir no meio da navegação.
+    const { items: top, pending } = useWatchable(ranked);
+    const skippedRef = useRef<string | null>(null);
+    if (pending) skippedRef.current = key;
+
     // só aparece pronta: enquanto calcula (1ª visita) ou sem seeds suficientes, não ocupa espaço
-    if (!supported || ids === null || top.length === 0) return null;
+    if (!supported || ids === null || top.length === 0 || skippedRef.current === key) return null;
 
     const title = topTenTitle({ type, catalogId, genre });
 

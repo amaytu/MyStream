@@ -1,0 +1,135 @@
+// Copyright (C) 2026 MyStream contributors — GPL-2.0
+
+// Só aparece o que dá para assistir em português, e nada gravado no cinema.
+
+const { splitWatchable, LOOKAHEAD } = require('../src/services/Watchable/watchable');
+const { computeBadgeReport } = require('../src/services/AudioBadges/compute');
+const { requestBadge, cached, checkable } = require('../src/services/AudioBadges/audioBadges');
+const { availableAudio, selectStreams, parseStream } = require('../src/services/AutoSource');
+const { withBuiltIn, BUILT_IN } = require('../src/App/defaultAddonRules');
+
+const TV = { maxResolution: 1080, hevc: true, hevc10: true, av1: true, hdr: true, torrents: true, nativePlayer: true, audio: {} };
+let hash = 0;
+const torrent = (title, name = 'Torrentio\n1080p') => ({ name, title, infoHash: `h${hash += 1}` });
+
+describe('lista da tela', () => {
+    const items = ['a', 'b', 'c', 'd'].map((id) => ({ id, type: 'movie' }));
+    const ids = (list) => list.map(({ id }) => id);
+
+    test('esconde o que não dá para assistir e para no primeiro que falta conferir', () => {
+        const known = { a: true, b: false, d: true };
+        const result = splitWatchable(items, ({ id }) => known[id]);
+        expect(ids(result.items)).toEqual(['a']); // "d" espera "c": nada entra no meio depois
+        expect(ids(result.next)).toEqual(['c']);
+        expect(result.pending).toBe(true);
+        expect(ids(splitWatchable(items, ({ id }) => ({ ...known, c: true })[id]).items)).toEqual(['a', 'c', 'd']);
+    });
+
+    test('com a tela cheia não consulta mais nada; pede poucos por vez', () => {
+        expect(splitWatchable(items, () => true, 2)).toEqual({ items: items.slice(0, 2), next: [], pending: false });
+        const many = Array.from({ length: 50 }, (_, index) => ({ id: `${index}`, type: 'movie' }));
+        expect(splitWatchable(many, () => undefined).next).toHaveLength(LOOKAHEAD);
+        expect(splitWatchable(null, () => true)).toEqual({ items: [], next: [], pending: false });
+    });
+});
+
+describe('gravação de cinema não entra', () => {
+    const cams = Array.from({ length: 12 }, () => torrent('Avengers Doomsday 2026 1080p HDTS x264', 'Torrentio\nTeleSync'));
+
+    test('etiquetas de gravação, inclusive juntas ou com ponto', () => {
+        ['HDCAM', 'CAMRip', 'HQ CAM', 'HD-TS', 'TELESYNC', 'HDTC', 'PreDVD', 'DVDScr', 'New.CAM.V2'].forEach((tag) => {
+            expect([tag, parseStream({ title: `Filme 2026 1080p ${tag} x264` }).cam]).toEqual([tag, true]);
+        });
+        ['WEB-DL', 'BluRay DTS-HD MA', 'WEBRip TrueHD', 'HDTV'].forEach((tag) => {
+            expect([tag, parseStream({ title: `Filme 2026 1080p ${tag} x264` }).cam]).toEqual([tag, false]);
+        });
+        // o filme "Cam", de 2018
+        expect(parseStream({ title: 'Cam.2018.1080p.WEB-DL.x264' }).cam).toBe(false);
+    });
+
+    test('gravação sem etiqueta também sai, enquanto o filme só está no cinema', async () => {
+        const groups = [
+            { addon: { name: 'Torrentio' }, streams: [...cams, torrent('Avengers Doomsday (2026) (1080P) - V2'), torrent('Avengers.2026.1080p.WEB.h264\nreadme/readme.mkv')] },
+            { addon: { name: 'FenixFlix' }, streams: [{ name: 'FenixFlix 1080p', title: 'Vingadores\n🇧🇷 Dublado', url: 'https://x/1' }] },
+        ];
+        expect(availableAudio(groups, TV)).toEqual({ dub: false, sub: false, subbed: false });
+        await expect(selectStreams(groups, { audio: 'dub', device: TV, probe: false })).resolves.toEqual([]);
+    });
+
+    test('um CAM perdido não esconde filme antigo', () => {
+        const groups = [{ addon: { name: 'Torrentio' }, streams: [cams[0], torrent('Filme Antigo 720p Dublado')] }];
+        expect(availableAudio(groups, TV).dub).toBe(true);
+    });
+
+    test('saiu a versão de casa: ela entra e as gravações continuam fora', async () => {
+        const groups = [{ addon: { name: 'Torrentio' }, streams: [...cams, torrent('Avengers.Doomsday.2026.1080p.WEB-DL.x264-A'), torrent('Avengers.Doomsday.2026.1080p.BluRay.x264-B')] }];
+        const ranked = await selectStreams(groups, { audio: 'sub', device: TV, probe: false });
+        expect(ranked).toHaveLength(2);
+        expect(ranked.every(({ cam }) => !cam)).toBe(true);
+    });
+});
+
+describe('dublado e legendado de verdade', () => {
+    const dual = torrent('Oppenheimer 2023 BluRay 1080p x264 DUAL 5.1\n👤 16 💾 4.13 GB ⚙️ BluDV\nDual Audio / 🇬🇧 / 🇵🇹');
+    const original = torrent('Filme.2025.1080p.WEB-DL.x264-GRP\n👤 90 ⚙️ 1337x');
+    const addon = (id, resource) => ({ transportUrl: `https://${id}.test/manifest.json`, manifest: { id, name: id, resources: [resource], types: ['movie', 'series'], idPrefixes: ['tt'] } });
+    const answer = (streams, subtitles) => jest.fn(async (url) => ({ ok: subtitles !== null || !url.includes('/subtitles/'), status: 200, json: async () => (url.includes('/subtitles/') ? { subtitles } : { streams }) }));
+    const report = (streams, subtitles) => computeBadgeReport([{ url: 'https://t.test/stream/movie/tt1.json', addon: {} }], answer(streams, subtitles), ['https://s.test/subtitles/movie/tt1.json']);
+
+    test('BluDV e Comando dentro do Torrentio: "DUAL" é dublado, mesmo no fim de uma lista grande', async () => {
+        expect(parseStream(dual, { name: 'Torrentio' })).toMatchObject({ dubbed: true, dual: true });
+        expect(parseStream(torrent('Filme 2023 1080p DUAL\n⚙️ Rutor'), { name: 'Torrentio' }).dubbed).toBe(false);
+        const long = Array.from({ length: 300 }, () => original);
+        expect((await report([...long, dual], [{ lang: 'pob' }])).badge).toBe('dub/leg');
+    });
+
+    test('áudio original sem legenda em português: não é "legendado"', async () => {
+        expect(await report([original], [{ lang: 'eng' }])).toMatchObject({ badge: null, missingSubtitles: true, failed: false });
+        expect((await report([original], [{ lang: 'eng' }, { lang: 'por' }])).badge).toBe('leg');
+        expect((await report([original, torrent('Filme 2025 1080p WEB-DL DUBLADO')], [])).badge).toBe('dub');
+    });
+
+    test('a própria fonte é legendada: nem pergunta aos addons de legenda', async () => {
+        const fetchImpl = answer([{ name: 'FenixFlix 1080p', title: 'Eu Sou o Rocky\n🇺🇸 Legendado', url: 'https://x/1' }], []);
+        const result = await computeBadgeReport([{ url: 'https://f.test/stream/movie/tt1.json', addon: { name: 'FenixFlix' } }], fetchImpl, ['https://s.test/subtitles/movie/tt1.json']);
+        expect(result.badge).toBe('leg');
+        expect(fetchImpl).toHaveBeenCalledTimes(1);
+    });
+
+    test('addon de legenda fora do ar não esconde o título', async () => {
+        expect(await report([original], null)).toMatchObject({ badge: 'leg', failed: true });
+    });
+
+    test('nenhum addon respondeu: fica como "não sei", e a tela mostra', async () => {
+        await requestBadge([addon('fora', 'stream')], 'movie', 'tt900', async () => ({ ok: false, status: 503 }));
+        expect(cached('movie:tt900')).toEqual({ badge: null, unknown: true });
+        await requestBadge([addon('vazio', 'stream')], 'movie', 'tt901', answer([], []));
+        expect(cached('movie:tt901')).toEqual({ badge: null, unknown: false });
+    });
+
+    test('legenda só nas contas: não segura a fila, e o título aparece na próxima vez', async () => {
+        const search = jest.fn(async () => [{ lang: 'pob' }]);
+        const addons = [addon('fontes', 'stream'), addon('legendas', 'subtitles')];
+        await expect(requestBadge(addons, 'movie', 'tt902', answer([original], [{ lang: 'eng' }]), search)).resolves.toBeNull();
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        expect(search).toHaveBeenCalledWith('tt902');
+        expect(cached('movie:tt902').badge).toBe('leg');
+    });
+
+    test('sem addon para perguntar, ou canal: não dá para conferir', () => {
+        expect(checkable([addon('x', 'stream')], 'movie', 'tt1')).toBe(true);
+        expect(checkable([addon('x', 'stream')], 'tv', 'tt1')).toBe(false);
+        expect(checkable([addon('x', 'subtitles')], 'movie', 'tt1')).toBe(false);
+    });
+});
+
+describe('addons embutidos', () => {
+    test('completam a lista do build; a configuração da pessoa vale mais', () => {
+        expect(withBuiltIn([])).toEqual(BUILT_IN);
+        const mine = { name: 'Torrentio', transportUrl: 'https://torrentio.strem.fun/sort=seeders/manifest.json' };
+        const list = withBuiltIn([mine]);
+        expect(list[0]).toBe(mine);
+        expect(list.filter(({ name }) => name === 'Torrentio')).toHaveLength(1);
+        expect(list).toHaveLength(BUILT_IN.length);
+    });
+});
