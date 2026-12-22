@@ -48,8 +48,9 @@ O app da TV funciona sozinho (motor de torrent embutido). Quando o **MyStream PC
 
 | Arquivo | Papel |
 |---|---|
-| `src/server.js` | Rotas HTTP, proteção "só LAN", CORS, inicialização |
-| `src/addon.js` | Manifest + handler (stremio-addon-sdk). Marca fontes com `[pc-file]` / `[pc-boost]` |
+| `src/server.js` | Rotas HTTP, proteção "só LAN", chave da TV, CORS (só a página do app), inicialização |
+| `src/pairing.js` | Código de 6 números, chave da TV e prova HMAC |
+| `src/addon.js` | Manifest + handler (JS puro, sem o SDK do Stremio). Marca fontes com `[pc-file]` / `[pc-boost]` |
 | `src/library.js` | Varre pastas (`fs.watch` + varredura periódica), acha o IMDb no Cinemeta, índice em `data/library.json` |
 | `src/engine.js` | WebTorrent: `deselect` + arquivo único + sequencial + peças críticas no começo/fim, cache com limite (LRU) |
 | `src/rangeStream.js` | `Range: bytes=a-b`, `bytes=a-`, `bytes=-n` → 206 / 416, HEAD |
@@ -61,11 +62,12 @@ Instalação e configuração: [`boost-server/README.md`](../boost-server/README
 
 ## 3. Integração no app da TV
 
-Ponte nativa (`window.MyStreamTV`): `boostStatus()`, `boostLink({name,url})`, `setBoostServer(endereço)`, `boostUnlink()`, `boostRescan()`, `boostWatch()`, `boostUpstreams([urls])`.
+Ponte nativa (`window.MyStreamTV`): `boostStatus()`, `boostLink({name,url})`, `setBoostServer(endereço)`, `boostPair(código)`, `boostUnlink()`, `boostRescan()`, `boostWatch()`, `boostUpstreams([urls])`.
 
 | Requisito | Como foi feito |
 |---|---|
 | **Descoberta** sem configurar IP | `LocalBoost.java` usa `NsdManager` (mDNS `_mystream._tcp`, com `MulticastLock`). O último PC achado fica salvo e é testado já na abertura. Rede que bloqueia multicast: `MyStreamTV.setBoostServer('192.168.0.10:7000')`. |
+| **Pareamento** | O PC mostra um código de 6 números (novo a cada início); a TV troca o código por uma chave (`POST /pair`) e a manda em todo pedido. Antes de mandar a chave ou os add-ons, a TV confere se quem respondeu é mesmo o PC pareado: `GET /health?nonce=…` devolve `HMAC-SHA256(chave, nonce)`. O tráfego é HTTP comum na rede de casa: a chave impede outros aparelhos e sites de abrir os seus arquivos, mas não protege contra alguém que esteja espionando a rede. |
 | **Endereço estável** para o core | O add-on instalado é sempre `http://127.0.0.1:11471/manifest.json` (instalado em silêncio pelo `DefaultAddonsInstaller`). Trocou o IP do PC? Nada muda no core. |
 | **Timeout curto / falha silenciosa** | Conexão com o PC: 1000 ms. Saúde a cada 20 s. Depois de uma falha, 10 s respondendo vazio sem nem tentar. Resposta vazia é `200 {"streams":[]}`: o core trata como "add-on sem fontes", sem erro na tela. |
 | **Priorização** | `parseStream` lê `[pc-file]`/`[pc-boost]` (campo `local`); `scoreStream` dá +200 a arquivo do PC e +70+seeds a torrent via PC; `selectStreams` não mede latência das fontes do PC (estão na LAN). |

@@ -38,14 +38,14 @@ Prints da interface atual: [README](../README.md#como-funciona).
 
 | Token | Valor |
 |---|---|
-| Fundo | `#0B0B0D` |
-| Superfícies | `#16161A` / `#1C1C21` |
-| Texto | `#F5F5F7` |
-| Texto secundário | `#A0A0AA` |
-| Destaque (marca) | `#7B61FF` |
+| Fundo | `#0C0D10` |
+| Superfícies | `#14161A` / `#1E2128` |
+| Texto | `#F4F4F6` |
+| Texto secundário | `#8E929F` |
+| Destaque | `#D8D2C7` (champagne) |
 | Foco | `#FFFFFF` |
-| Fonte de títulos | Bebas Neue |
-| Fonte de texto | Inter (mínimo 20 px a 1080p) |
+| Fonte de títulos | Bricolage Grotesque |
+| Fonte de texto | Plus Jakarta Sans (mínimo 20 px a 1080p) |
 
 Layout base 1920×1080, escalando pela `font-size` da raiz. Área segura: 96 px nas laterais, 54 px em cima e embaixo.
 
@@ -136,7 +136,7 @@ O plano original está feito (situação em dezembro de 2026):
 | Levantar os dados da TV via ADB (seção 7) | Feito. A TV testada é uma Xiaomi MiTV de 32 bits (`armeabi-v7a`) com Android 11. |
 | App **Android TV**: WebView + servidor de torrents embutido | Feito. O motor embutido é o **Rivulet Engine** (MIT), no lugar do stremio-server-go: como compilar em `docs/INSTALAR-NA-TV.md`. |
 | Tela de **Detalhes** no estilo Cinema: **Dublado/Legendado** + Assistir | Feito (`src/routes/Details/AutoPlay`, que chama o `selectStreams`). |
-| Player troca de fonte quando a atual falha | Feito (`PlayerActivity`): no erro, ou sem imagem em 15 s (20 s nas reservas; até 45 s se a fonte já está recebendo dados), passa para a próxima fonte do mesmo áudio. |
+| Player troca de fonte quando a atual falha | Feito (`PlayerActivity`): no erro, ou sem imagem em 15 s (20 s nas reservas; até 45 s, ou 90 s em torrent, se a fonte já está recebendo dados), passa para a próxima fonte do mesmo áudio. |
 | Legendas PT-BR automáticas e preferência por série | Feito. A legenda é a da mesma versão do vídeo (`docs/AUTO-SOURCE.md`); Dublado/Legendado fica guardado por título (`audioPreference.js`). |
 | Início e Busca da direção Cinema | Feito (`docs/DESIGN-TV.md`, `docs/PERFIS-E-INICIO.md`). |
 | Identidade do MyStream no lugar do Stremio | Feito. |

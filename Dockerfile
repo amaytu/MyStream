@@ -10,7 +10,7 @@ RUN corepack enable
 RUN apk add --no-cache git
 
 # Meta
-LABEL Description="MyStream" Vendor="amaytu" Version="1.0.0"
+LABEL Description="MyStream" Vendor="amaytu" Version="1.5.0"
 
 RUN mkdir -p /var/www/mystream
 WORKDIR /var/www/mystream

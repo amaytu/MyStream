@@ -11,7 +11,7 @@ Detalhes ──► [Dublado | Legendado] ──► Episódio / Assistir
                          │
          parseStream → scoreStream → filtra/ordena
                          │
-         probe: mede latência real dos 3 melhores (HTTP Range 0-0, 2,5 s)
+         probe: mede latência real dos 3 melhores (HTTP Range 0-0, 1,5 s; sem CORS, mede de novo em no-cors)
                          │
          toca o 1º ──falhou/travou──► próximo da lista (fallback silencioso)
                          │
@@ -50,7 +50,7 @@ O resultado é uma **lista ordenada**: o primeiro toca, os demais ficam prontos 
 ## Integração com o app (feita)
 
 1. Tela de Detalhes (TV): seletor Dublado/Legendado + botão Assistir chamam `selectStreams` com os streams do `MetaDetails` (`src/routes/Details/AutoPlay/useAutoSource.ts`).
-2. Player: no erro, ou sem imagem em 15 s (20 s nas reservas; até 45 s se a fonte já está recebendo dados), troca para o próximo stream do mesmo áudio (`PlayerActivity`).
+2. Player: no erro, ou sem imagem em 15 s (20 s nas reservas; até 45 s, ou 90 s em torrent, se a fonte já está recebendo dados), troca para o próximo stream do mesmo áudio (`PlayerActivity`). Travou no meio: troca depois de 45 s sem receber nada, ou 2 min parado.
 3. Legendas: a PT-BR da mesma versão do vídeo, pelo nome do release e pelo hash; sem ela, a PT-BR acertada por uma régua de outra língua (seção "Legenda da mesma versão do vídeo").
 4. A preferência Dublado/Legendado fica guardada por título (`src/services/AutoSource/audioPreference.js`).
 

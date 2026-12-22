@@ -21,9 +21,9 @@ Com a conta Google, todos os perfis sincronizam (arquivo da nuvem v2; o formato 
 
 O menu fica à esquerda (◀ abre, ▶ volta para o conteúdo) e o Início tem, nesta ordem:
 
-- **Banner de destaques**: os populares do momento (filmes e séries intercalados). ◀ ▶ trocam de destaque, o próximo aparece à direita e OK abre o título.
+- **Banner de destaques**: os populares do momento (filmes e séries intercalados). ◀ ▶ trocam de destaque, o próximo aparece à direita e **Assistir** (OK) abre o título, com Dublado/Legendado em foco.
 - **Recomendado pra você**: primeiro, títulos parecidos com os 2 que você viu por último (os populares dos gêneros de cada um, até 3 gêneros, pelo Cinemeta; quem aparece em mais de um gênero sobe). Depois, completando, os populares. Fica de fora o que você já está vendo. As recomendações ficam guardadas por 24 h.
-- **Continuar assistindo**. Série com episódio novo já lançado ganha na capa o selo **"Novo episódio"** (ou "Novos episódios"); ele também aparece em "Assistir mais tarde" e nas outras fileiras, e no lugar do selo de "assistido". Conta o episódio lançado depois da última vez que você assistiu à série. Para as séries salvas em "Assistir mais tarde", quem descobre os episódios é o core, na abertura do app (no máximo a cada 6 h). O core ignora as séries que estão só no Continuar assistindo (vistas sem salvar). Para essas, a página faz a mesma conta, sem contar o episódio em que você está (`src/services/NewEpisodes/continueWatching.js`): um pedido ao catálogo de últimos episódios (Cinemeta, ou Kitsu para animes) para todas elas, guardado por 6 h. O selo some quando você abre a série no player.
+- **Continuar assistindo**. O cartão em foco mostra a cena do episódio em que você parou (Metahub, só séries com id do IMDb; desligada quando "ocultar spoilers" está ligado). Série com episódio novo já lançado ganha na capa o selo **"Novo episódio"** (ou "Novos episódios"); ele também aparece em "Assistir mais tarde" e nas outras fileiras, e no lugar do selo de "assistido". Conta o episódio lançado depois da última vez que você assistiu à série. Para as séries salvas em "Assistir mais tarde", quem descobre os episódios é o core, na abertura do app (no máximo a cada 6 h). O core ignora as séries que estão só no Continuar assistindo (vistas sem salvar). Para essas, a página faz a mesma conta, sem contar o episódio em que você está (`src/services/NewEpisodes/continueWatching.js`): um pedido ao catálogo de últimos episódios (Cinemeta, ou Kitsu para animes) para todas elas, guardado por 6 h. O selo some quando você abre a série no player.
 - **Filmes recentes** e **Séries recentes**: lançamentos do ano (e do anterior, no começo do ano), pelo Cinemeta.
 - **Animes recentes**: os animes em exibição (Kitsu).
 
@@ -41,6 +41,6 @@ A TV consulta a última Release do GitHub (no máximo a cada 6 h, ao voltar para
 - **Depois**: o aviso daquela versão some por 1 dia.
 - **Ajustes → Sobre**: versão instalada, situação e **Procurar atualização**.
 
-Para publicar uma versão: suba `versionName` em `android/app/build.gradle`, crie a tag (`git tag v1.4.0 && git push origin v1.4.0`) e o workflow de Release anexa o `MyStream.apk`. O APK precisa ser assinado com a **mesma chave** (segredo `ANDROID_KEYSTORE_BASE64`), senão o Android não instala por cima.
+Para publicar uma versão: suba `versionName` em `android/app/build.gradle`, crie a tag (`git tag v1.4.0 && git push origin v1.4.0`) e o workflow de Release anexa o `MyStream.apk` (sem o segredo da chave, ele falha com o motivo: as TVs não receberiam nada). O APK precisa ser assinado com a **mesma chave** (segredo `ANDROID_KEYSTORE_BASE64`), senão o Android não instala por cima.
 
 Código: `AppUpdater.java` (GitHub, download, instalador), `src/services/AppUpdate`, `src/App/TvUpdatePrompt.tsx`.

@@ -5,7 +5,9 @@ Ao abrir o app, quem ainda não entrou vê a **tela de login**: QR code + códig
 | Situação | O que a tela faz |
 |---|---|
 | Abriu o app pela 1ª vez | Gera o código sozinha |
+| Escolheu **Agora não** | Abre o Início sem conta, com o histórico só nesta TV, e não pergunta de novo. Para entrar depois: Ajustes → Conta Google |
 | O código expirou (30 min) | Gera outro sozinha |
+| O Google recusou o ID de cliente do app | Avisa e não fica tentando: use **Agora não** |
 | Sem internet | Avisa e tenta de novo a cada 10 s |
 | Recusou no celular | Mostra o botão **Gerar outro código** |
 | Saiu da conta em Ajustes, ou revogou o acesso no Google | Volta para a tela de login |

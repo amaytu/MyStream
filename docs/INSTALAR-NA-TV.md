@@ -56,7 +56,7 @@ Se o script não achar a TV, siga as etapas abaixo (ligar a depuração, achar o
 | Node.js 22+ (com `corepack`) | build da interface | `node -v` |
 | pnpm 11 (via corepack) | dependências | `corepack pnpm -v` |
 | Android Studio (traz o JDK 21 em `jbr` e o SDK) | build do APK | `"<Android Studio>\jbr\bin\java" -version` |
-| Android SDK Platform 34 + Build-Tools | build do APK | pasta `%LOCALAPPDATA%\Android\Sdk\platforms\android-34` |
+| Android SDK Platform 35 + Build-Tools | build do APK | pasta `%LOCALAPPDATA%\Android\Sdk\platforms\android-35` |
 | Android SDK Platform-Tools (`adb`) | falar com a TV | `adb version` (no Windows fica em `%LOCALAPPDATA%\Android\Sdk\platform-tools\adb.exe`) |
 | Go 1.27+ e Android NDK r27c | **só** se for compilar o servidor de torrents (etapa 4) | `go version` |
 
@@ -145,6 +145,8 @@ go build -trimpath -ldflags '-s -w -checklinkname=0 -linkmode=external -extldfla
 
 Copie para `android/app/src/main/jniLibs/armeabi-v7a/libstremioserver.so`.
 
+O `MyStream.apk` da Release já traz os dois (32 e 64 bits).
+
 TV **64 bits** que não lista `armeabi-v7a`: compile com `GOARCH=arm64` (sem `GOARM`), `CC=aarch64-linux-android24-clang.cmd` e coloque em `jniLibs/arm64-v8a/`. Se a TV lista `armeabi-v7a`, o binário de 32 bits funciona.
 
 ---
@@ -200,7 +202,7 @@ Teste rápido de reprodução: abrir um filme → **Assistir dublado/legendado**
 | Só tocam fontes HTTP / "precisam do servidor" | Falta o `libstremioserver.so` para a arquitetura da TV (etapa 4). |
 | Git Bash no Windows estraga caminhos em `adb shell` | Prefixe com `MSYS_NO_PATHCONV=1` ou use o PowerShell. |
 | Ver o que a TV está mostrando | `adb -s <serial> exec-out screencap -p > tela.png` |
-| Depurar a interface (WebView) | `adb -s <serial> forward tcp:9222 localabstract:webview_devtools_remote_<pid>` e abrir `chrome://inspect` no Chrome do PC. |
+| Depurar a interface (WebView) | Só no APK de debug (`gradlew assembleDebug`): `adb -s <serial> forward tcp:9222 localabstract:webview_devtools_remote_<pid>` e abrir `chrome://inspect` no Chrome do PC. |
 
 ## Atualizar depois
 

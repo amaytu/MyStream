@@ -8,14 +8,15 @@ Direção escolhida: **A · Cinema** — hero imersivo do título em foco + file
 
 | Token | Valor | Uso |
 |---|---|---|
-| `bg` | `#0B0B0D` | Fundo |
-| `surface` | `#16161A` / `#1C1C21` | Teclas, chips, cartões vazios |
-| `text` | `#F5F5F7` | Texto principal |
-| `text-muted` | `#A0A0AA` | Metadados (contraste 7,9:1 no fundo) |
-| `accent` | `#7B61FF` | Marca, progresso, destaque de seção |
+| `bg` | `#0C0D10` | Fundo |
+| `surface` | `#14161A` / `#1E2128` | Teclas, chips, cartões vazios |
+| `text` | `#F4F4F6` | Texto principal |
+| `text-muted` | `#8E929F` | Metadados (contraste 6,2:1 no fundo) |
+| `accent` | `#D8D2C7` (champagne) | Progresso, opção ligada, etiquetas |
 | `focus` | `#FFFFFF` | Anel de foco |
-| Display | Bebas Neue | Títulos do hero e das capas |
-| Texto | Inter 400–700 | Todo o resto; **mínimo 20 px** a 1080p |
+| Display | Bricolage Grotesque | Títulos do hero e das telas |
+| Números | JetBrains Mono | Tempo no player |
+| Texto | Plus Jakarta Sans 400–700 | Todo o resto; **mínimo 20 px** a 1080p |
 
 Layout pensado em 1920×1080; escalar pela `font-size` da raiz para TVs que expõem viewport 1280×720. Área segura de overscan: 96 px nas laterais e 54 px em cima e embaixo para conteúdo essencial.
 
