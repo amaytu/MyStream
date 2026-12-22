@@ -7,6 +7,7 @@
 import { languageOf } from './names.js';
 
 const CACHE_MS = 10 * 60 * 1000;
+const CACHE_MAX = 200;
 const cache = new Map();
 
 // Add-ons que a TV tem instalados (mandados pela TV em POST /upstreams). Com eles, o PC também
@@ -95,6 +96,9 @@ export const upstreamTorrents = async (config, type, id) => {
     const { upstreamAddons, upstreamTimeoutMs, maxStreams } = config.boost;
     const results = await Promise.all(upstreamList(upstreamAddons).map((url) => fetchStreams(url, type, id, upstreamTimeoutMs)));
     const list = pickTorrents(results.flat(), Math.max(1, Math.ceil(maxStreams / 2)));
+    // sai o mais antigo: o PC fica ligado semanas e a TV pergunta por título, episódio e Top 10
+    cache.delete(key);
     cache.set(key, { at: Date.now(), list });
+    if (cache.size > CACHE_MAX) cache.delete(cache.keys().next().value);
     return list;
 };

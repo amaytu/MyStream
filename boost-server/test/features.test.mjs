@@ -12,6 +12,7 @@ import { findSubtitles, subtitleLang, Library } from '../src/library.js';
 import { QBittorrent, withOffsets, pieceAt } from '../src/qbittorrent.js';
 import { setTvUpstreams, upstreamList } from '../src/upstream.js';
 import { createApp, decodeSubtitle } from '../src/server.js';
+import { Pairing } from '../src/pairing.js';
 import { libraryStream, manifestFor } from '../src/addon.js';
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'mystream-'));
@@ -132,25 +133,27 @@ test('HTTP: /subtitle, /upstreams e stream de anime (kitsu)', async () => {
     const entry = { id: 'k1', path: video, name: 'Anime - 05.mkv', size: 10, kitsuId: 'kitsu:9', episode: 5, imdbId: null, language: null, source: 'disk', subtitles: [{ path: sub, lang: 'pob' }] };
     const library = new Library({ dataDir: dir, library: { folders: [] } });
     library.files = new Map([['k1', entry]]);
-    const app = createApp({ config: { name: 'PC', allowPublicNetwork: false, boost: { enabled: false } }, library, engine: null, dataDir: dir });
+    const pairing = new Pairing();
+    const Authorization = `Bearer ${pairing.token}`;
+    const app = createApp({ config: { name: 'PC', allowPublicNetwork: false, boost: { enabled: false } }, library, engine: null, dataDir: dir, pairing });
     const server = app.listen(0, '127.0.0.1');
     await new Promise((resolve) => server.once('listening', resolve));
     const base = `http://127.0.0.1:${server.address().port}`;
     try {
-        const { streams } = await (await fetch(`${base}/stream/series/kitsu:9:5.json`)).json();
+        const { streams } = await (await fetch(`${base}/stream/series/kitsu:9:5.json`, { headers: { Authorization } })).json();
         assert.equal(streams.length, 1);
-        assert.equal(streams[0].subtitles[0].url, `${base}/subtitle/k1/0.srt`);
+        assert.equal(streams[0].subtitles[0].url, `${base}/subtitle/k1/0.srt?k=${pairing.token}`);
         const subtitle = await fetch(streams[0].subtitles[0].url);
         assert.match(subtitle.headers.get('content-type'), /utf-8/);
         assert.equal(await subtitle.text(), 'corção');
         const posted = await (await fetch(`${base}/upstreams`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: { 'Content-Type': 'application/json', Authorization },
             body: JSON.stringify({ addons: ['https://mico.example/manifest.json'] }),
         })).json();
         assert.equal(posted.count, 1);
         assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, 'upstreams.json'), 'utf8')), ['https://mico.example/manifest.json']);
-        assert.equal((await (await fetch(`${base}/health`)).json()).upstreamsFromTv, 1);
+        assert.equal((await (await fetch(`${base}/health`, { headers: { Authorization } })).json()).upstreamsFromTv, 1);
     } finally {
         setTvUpstreams([]);
         server.close();

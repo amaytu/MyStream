@@ -11,6 +11,7 @@ import { edgePieces } from '../src/engine.js';
 import { pickTorrents } from '../src/upstream.js';
 import { isPrivateAddress } from '../src/network.js';
 import { createApp } from '../src/server.js';
+import { Pairing } from '../src/pairing.js';
 
 test('parseRange: intervalo, aberto, sufixo e inválido', () => {
     assert.deepEqual(parseRange('bytes=0-0', 100), { start: 0, end: 0 });
@@ -75,13 +76,15 @@ test('HTTP: manifest, stream e Range 206 de arquivo local', async () => {
     const entry = { id: 'abc', path: file, name: path.basename(file), size: 10, imdbId: 'tt123', type: 'movie', season: null, episode: null, resolution: '1080p', language: 'dub' };
     const library = { files: new Map([['abc', entry]]), get: (id) => (id === 'abc' ? entry : null), find: ({ imdbId }) => (imdbId === 'tt123' ? [entry] : []) };
     const config = { name: 'MyStream PC', allowPublicNetwork: false, boost: { enabled: false } };
-    const server = createApp({ config, library, engine: null }).listen(0, '127.0.0.1');
+    const pairing = new Pairing();
+    const auth = { headers: { Authorization: `Bearer ${pairing.token}` } };
+    const server = createApp({ config, library, engine: null, pairing }).listen(0, '127.0.0.1');
     await new Promise((resolve) => server.once('listening', resolve));
     const base = `http://127.0.0.1:${server.address().port}`;
     try {
         const manifest = await (await fetch(`${base}/manifest.json`)).json();
         assert.equal(manifest.id, 'community.mystream.boost');
-        const { streams } = await (await fetch(`${base}/stream/movie/tt123.json`)).json();
+        const { streams } = await (await fetch(`${base}/stream/movie/tt123.json`, auth)).json();
         assert.equal(streams.length, 1);
         assert.ok(streams[0].url.startsWith(`${base}/library/abc/`));
         assert.match(streams[0].title, /DUBLADO/);
@@ -93,7 +96,7 @@ test('HTTP: manifest, stream e Range 206 de arquivo local', async () => {
         const tail = await fetch(streams[0].url, { headers: { Range: 'bytes=-3' } });
         assert.equal(await tail.text(), '789');
         assert.equal((await fetch(streams[0].url, { headers: { Range: 'bytes=50-' } })).status, 416);
-        const empty = await (await fetch(`${base}/stream/movie/tt999.json`)).json();
+        const empty = await (await fetch(`${base}/stream/movie/tt999.json`, auth)).json();
         assert.deepEqual(empty.streams, []);
     } finally {
         server.close();

@@ -1,6 +1,6 @@
 // Copyright (C) 2026 MyStream contributors — GPL-2.0
 
-// Add-on Stremio (stremio-addon-sdk): manifest + handler de streams.
+// Add-on (protocolo Stremio): manifest + handler de streams.
 // As URLs saem relativas ("/library/..."); a rota HTTP completa com o endereço que a TV usou
 // para chegar aqui (o IP do PC na LAN), assim funciona mesmo se o IP mudar.
 //
@@ -8,7 +8,6 @@
 //   [pc-file]  arquivo completo no disco do PC  → topo da lista
 //   [pc-boost] torrent baixado pelo PC          → acima do mesmo torrent tocado na TV
 
-import sdk from 'stremio-addon-sdk';
 import { humanSize, languageTag, parseStremioId } from './names.js';
 import { trackersOf, upstreamTorrents } from './upstream.js';
 
@@ -75,9 +74,8 @@ export const boostStream = ({ stream, text }, id) => {
     };
 };
 
-export const createAddon = ({ config, version, library, engine }) => {
-    const builder = new sdk.addonBuilder(manifestFor(config, version));
-    builder.defineStreamHandler(async ({ type, id }) => {
+export const createAddon = ({ config, library, engine }) => ({
+    async streams(type, id) {
         const { imdbId, kitsuId, season, episode } = parseStremioId(id);
         const streams = library.find({ type, imdbId, kitsuId, season, episode }).map(libraryStream);
 
@@ -85,7 +83,6 @@ export const createAddon = ({ config, version, library, engine }) => {
             const picked = await upstreamTorrents(config, type, id);
             streams.push(...picked.map((item) => boostStream(item, id)));
         }
-        return { streams, cacheMaxAge: 0 };
-    });
-    return builder.getInterface();
-};
+        return { streams };
+    },
+});

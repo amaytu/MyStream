@@ -51,6 +51,18 @@ Precisa do Node 22+. Na 1ª execução é criado o `config.json`.
 
 Em **Ajustes → PC Boost** a TV mostra o sinal (verde = conectado, com o nome do PC e quantos vídeos ele tem). Por padrão ela usa sozinha o PC que achar na rede. **Vincular PC** abre a lista dos PCs encontrados (escolha um para fixar, mesmo que o IP mude) e a opção **Digitar endereço**, com teclado numérico, para redes que bloqueiam a descoberta automática. O IP aparece na janela do servidor (`add-on: http://192.168.x.x:7000/manifest.json`).
 
+### Código de pareamento
+
+Na 1ª vez, a TV pede um **código de 6 números**. Ele muda a cada início do servidor e aparece:
+
+- na janela do servidor (`Código para parear a TV (Ajustes > PC Boost): 123456`);
+- no arquivo `data/codigo-tv.txt` (útil quando o servidor inicia com o sistema, sem janela);
+- no Linux, também em `journalctl --user -u mystream-boost`.
+
+Na TV: **Ajustes → PC Boost → Digitar código**. Só precisa uma vez por TV. Sem o código, nenhum aparelho da rede lista ou abre os seus arquivos. Depois de 5 erros, o servidor espera 1 minuto. Para desvincular todas as TVs, feche o servidor e apague `data/pairing.json`.
+
+**Atualizando da versão 1.1 ou anterior:** o app novo não conversa com o PC Boost antigo. Atualize os dois e pareie de novo.
+
 ## Configurar (`config.json`)
 
 | Chave | Padrão | O quê |
@@ -75,15 +87,18 @@ Legendas: `Filme.2020.mkv` + `Filme.2020.pt-BR.srt` (mesmo nome), ou uma subpast
 
 ## Endpoints
 
+Todas pedem a chave da TV (`Authorization: Bearer …` ou `?k=…`), menos `/manifest.json`, `/health` e `/pair`.
+
 | Rota | |
 |---|---|
+| `POST /pair` | `{ "code": "123456" }` → a chave da TV; `403` código errado, `429` espere 1 min |
 | `GET /manifest.json` | Manifest Stremio (`community.mystream.boost`) |
 | `GET /stream/:type/:id.json` | Fontes: arquivos (`[pc-file]`) + torrents via PC (`[pc-boost]`) |
 | `GET/HEAD /library/:id/:nome` | Arquivo do disco, `206 Partial Content` |
 | `GET/HEAD /boost/:infoHash/:fileIdx?tr=…&id=…` | Torrent baixado pelo PC, `206`, cache progressivo |
 | `GET /subtitle/:id/:n` | Legenda do vídeo, sempre em UTF-8 (converte Latin-1/Windows-1252) |
 | `POST /upstreams` | A TV manda os add-ons de streams instalados (`{ "addons": [urls] }`) |
-| `GET /health` | Estado (a TV usa para saber se o PC está ligado) |
+| `GET /health` | Estado. Sem a chave, só nome, versão e a prova de que é o PC pareado (`?nonce=`) |
 
 
 ## Testes

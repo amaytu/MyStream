@@ -157,9 +157,25 @@ export class Engine {
                 clearTimeout(timer);
                 reject(error);
             });
+        }).catch(async (error) => {
+            await this.discard(infoHash);
+            throw error;
         }).finally(() => this.pending.delete(infoHash));
         this.pending.set(infoHash, promise);
         return promise;
+    }
+
+    /**
+     * Torrent que não achou metadados: sai do cliente (senão ficava procurando peers para sempre,
+     * somando conexões e memória). Se nunca chegou a ter nome, sai também da lista.
+     */
+    async discard(infoHash) {
+        try {
+            if (await this.client.get(infoHash)) await this.client.remove(infoHash, { destroyStore: false });
+        } catch (_) {
+            // o WebTorrent já tirou (erro fatal do torrent)
+        }
+        if (!this.state.get(infoHash)?.name) this.state.delete(infoHash);
     }
 
     /** Arquivo pedido; sem índice válido, o maior vídeo do torrent. */
