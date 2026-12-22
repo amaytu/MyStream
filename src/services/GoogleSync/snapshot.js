@@ -55,17 +55,46 @@ const mergeLibraries = (a, b) => {
 /** Biblioteca local inteira do perfil em uso (os dois baldes do core). */
 const readLocalLibrary = (storage) => mergeLibraries(readBucket(storage, LIBRARY_KEY).items, readBucket(storage, RECENT_KEY).items);
 
+// Escolhas de áudio: { last, titles } e, para juntar duas TVs, quando cada uma foi feita:
+// lastAt, at[título] e clearedAt ("Esquecer áudio das séries"). Versões antigas não têm as datas.
+const time = (value) => (Number.isFinite(value) && value > 0 ? value : 0);
+const audioState = ({ last, lastAt, titles, at, clearedAt }) => ({
+    last: last || null,
+    titles,
+    ...(time(lastAt) ? { lastAt } : {}),
+    ...(at && Object.keys(at).length > 0 ? { at } : {}),
+    ...(time(clearedAt) ? { clearedAt } : {}),
+});
 const normalizeAudio = (audio) => (audio && typeof audio === 'object' && audio.titles && typeof audio.titles === 'object' ?
-    { last: audio.last || null, titles: audio.titles } :
+    audioState({ ...audio, at: audio.at && typeof audio.at === 'object' ? audio.at : {} }) :
     { last: null, titles: {} });
 
 const readAudio = (storage) => normalizeAudio(parseJson(storage.getItem(AUDIO_KEY)));
 
-/** Escolhas de áudio: junta os títulos; em conflito vale a primeira (esta TV). */
-const mergeAudio = (local, remote) => ({
-    last: (local && local.last) || (remote && remote.last) || null,
-    titles: { ...((remote && remote.titles) || {}), ...((local && local.titles) || {}) },
-});
+/** Escolhas de áudio: título a título, vale a escolha mais nova (empate ou sem data: esta TV). */
+const mergeAudio = (local, remote) => {
+    const mine = normalizeAudio(local);
+    const theirs = normalizeAudio(remote);
+    const clearedAt = Math.max(time(mine.clearedAt), time(theirs.clearedAt));
+    const titles = {};
+    const at = {};
+    for (const id of new Set([...Object.keys(theirs.titles), ...Object.keys(mine.titles)])) {
+        const mineAt = time(mine.at && mine.at[id]);
+        const theirsAt = time(theirs.at && theirs.at[id]);
+        const useMine = id in mine.titles && (!(id in theirs.titles) || mineAt >= theirsAt);
+        const when = useMine ? mineAt : theirsAt;
+        if (clearedAt > 0 && when <= clearedAt) continue; // apagada nos Ajustes de uma das TVs
+        titles[id] = useMine ? mine.titles[id] : theirs.titles[id];
+        if (when > 0) at[id] = when;
+    }
+    const lastMine = mine.last !== null && (theirs.last === null || time(mine.lastAt) >= time(theirs.lastAt));
+    return audioState({ last: lastMine ? mine.last : theirs.last, lastAt: lastMine ? mine.lastAt : theirs.lastAt, titles, at, clearedAt });
+};
+
+// compara sem depender da ordem das chaves
+const sortedEntries = (value) => Object.entries(value || {}).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+const sameAudio = (a, b) => a.last === b.last && time(a.lastAt) === time(b.lastAt) && time(a.clearedAt) === time(b.clearedAt) &&
+    JSON.stringify([sortedEntries(a.titles), sortedEntries(a.at)]) === JSON.stringify([sortedEntries(b.titles), sortedEntries(b.at)]);
 
 // ---------------------------------------------------------------- perfis
 
@@ -136,6 +165,20 @@ const parseSnapshot = (text) => {
     return { ...raw, profiles: { list: raw.profiles.list, deleted: Array.isArray(raw.profiles.deleted) ? raw.profiles.deleted : [] }, data };
 };
 
+/**
+ * Resposta do Drive → cópia da nuvem. Só o vazio quer dizer "ainda não existe" (null). Um arquivo
+ * que existe mas não dá para ler (resposta estranha, formato de um app mais novo) é erro: tratar
+ * como nuvem vazia enviaria a cópia desta TV por cima e apagaria o histórico das outras.
+ */
+const readRemote = (text) => {
+    if (text === null || text === undefined || text === '') return null;
+    const raw = parseJson(text);
+    if (raw && raw.format === FORMAT && raw.version > VERSION) throw new Error('a cópia da nuvem é de uma versão mais nova do app');
+    const remote = parseSnapshot(text);
+    if (remote === null) throw new Error('não deu para ler a cópia da nuvem');
+    return remote;
+};
+
 /** Quando o perfil foi editado por último (nome/foto); perfis antigos não têm a data. */
 const edited = (profile) => {
     const value = Date.parse(profile && (profile.updatedAt || profile.createdAt));
@@ -178,8 +221,8 @@ const mergeSnapshots = (local, remote, now = Date.now()) => {
         const audio = mergeAudio(mine.audio, theirs.audio);
         data[id] = { library, audio };
         toLocal[id] = changedIds(mine.library, library);
-        if (toLocal[id].length > 0 || !sameJson(audio, mine.audio)) localChanged = true;
-        if (changedIds(theirs.library, library).length > 0 || !sameJson(audio, mergeAudio(theirs.audio, {}))) toRemote = true;
+        if (toLocal[id].length > 0 || !sameAudio(audio, mine.audio)) localChanged = true;
+        if (changedIds(theirs.library, library).length > 0 || !sameAudio(audio, theirs.audio)) toRemote = true;
     }
     return {
         snapshot: { format: FORMAT, version: VERSION, updatedAt: new Date(now).toISOString(), profiles: { list, deleted }, data },
@@ -235,9 +278,11 @@ const applyToStorage = (storage, snapshot, toLocal, { includeActive = true } = {
         const data = snapshot.data[id];
         if (!data) continue;
         if (id === active) {
-            if (!includeActive) continue; // com o core rodando, o perfil em uso fica para a próxima abertura
+            // o áudio não é do core: entra já (junto com o que foi escolhido durante a consulta)
+            const audio = mergeAudio(readAudio(storage), data.audio);
+            if (!sameAudio(readAudio(storage), audio)) storage.setItem(AUDIO_KEY, JSON.stringify(audio));
+            if (!includeActive) continue; // com o core rodando, a biblioteca em uso fica para a próxima abertura
             changed += applyLibrary(storage, data.library, toLocal && toLocal[id]);
-            if (!sameJson(readAudio(storage), data.audio)) storage.setItem(AUDIO_KEY, JSON.stringify(data.audio));
         } else {
             writeSlot(storage, id, data);
         }
@@ -256,5 +301,5 @@ const fingerprint = (snapshot) => {
 module.exports = {
     RECENT_KEY, LIBRARY_KEY, AUDIO_KEY, PROFILES_KEY, MAIN,
     mergeLibraries, readLocalLibrary, readAudio, readBucket, readProfiles, writeProfiles, readSlot, writeSlot, slotKey,
-    buildSnapshot, parseSnapshot, mergeSnapshots, applyToStorage, fingerprint,
+    buildSnapshot, parseSnapshot, readRemote, mergeSnapshots, applyToStorage, fingerprint,
 };

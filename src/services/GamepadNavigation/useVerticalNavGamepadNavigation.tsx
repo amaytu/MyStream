@@ -3,7 +3,7 @@
 import { useEffect } from 'react';
 import { useGamepad } from '../GamepadContext';
 
-const ROUTES = ['search', 'board', 'discover', 'library', 'calendar', 'addons', 'settings'];
+const ROUTES = ['search', 'board', 'discover', 'library', 'settings'];
 
 const useVerticalGamepadNavigation = (_sectionRef: React.RefObject<HTMLDivElement>, currentRoute: string) => {
     const gamepad = useGamepad();

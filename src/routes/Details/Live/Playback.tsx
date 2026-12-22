@@ -3,7 +3,6 @@
 import React, { useMemo } from 'react';
 import classNames from 'classnames';
 import { useTranslation } from 'react-i18next';
-import Icon from '@stremio/stremio-icons/react';
 import Button from 'stremio/components/Button';
 import { useProfile } from 'stremio/common';
 import { EPGProgram } from 'stremio/common/EPG';
@@ -81,15 +80,6 @@ const Playback = ({ className, streams, streamsOpen, inLibrary, current, live, n
                     </div>
             }
             <div className={styles['secondary']}>
-                {
-                    watchStream === null && !loading ?
-                        <Button className={styles['pill']} href={'#/addons'}>
-                            <Icon className={styles['icon']} name={'addons'} />
-                            {t('ADDON_CATALOGUE_MORE')}
-                        </Button>
-                        :
-                        null
-                }
                 {
                     readyStreams.length > 0 ?
                         <Button className={classNames(styles['pill'], { [styles['open']]: streamsOpen })} role={'button'} aria-expanded={streamsOpen} onClick={onStreamsToggle}>

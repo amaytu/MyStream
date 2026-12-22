@@ -1,7 +1,7 @@
 // Copyright (C) 2026 MyStream contributors — GPL-2.0
 
 // Porta de entrada do app da TV:
-//   1. sem conta Google conectada → tela de login (QR code);
+//   1. sem conta Google conectada → tela de login (QR code), com "Agora não" para usar sem conta;
 //   2. "Quem está assistindo?" a cada abertura do app (e em Ajustes > Trocar perfil);
 //   3. Início.
 // Volta ao login se a pessoa sair da conta nos Ajustes ou se o acesso for revogado no Google.
@@ -17,11 +17,12 @@ import { afterSignIn } from 'stremio/services/GoogleSync';
 import {
     listProfiles, ensureProfiles, createProfile, updateProfile, deleteProfile, requestSwitch, chosenThisLaunch, markChosen,
 } from 'stremio/services/Profiles';
-import { decide } from './loginGateRules';
+import { decide, loginSkipped, setLoginSkipped } from './loginGateRules';
 
 type Bridge = {
     googleStatus?: () => string,
     googleLogin?: () => void,
+    googleCancel?: () => void,
 };
 
 type Stage = 'login' | 'profiles' | 'app';
@@ -44,7 +45,7 @@ const firstName = (status: LoginStatus | null) => ((status?.name || status?.emai
 
 const initialStage = (bridge: Bridge | null, status: LoginStatus | null): Stage => {
     if (bridge === null) return 'app';
-    if (decide(status).login) return 'login';
+    if (decide(status, Date.now(), 0, loginSkipped()).login) return 'login';
     return chosenThisLaunch() ? 'app' : 'profiles';
 };
 
@@ -85,6 +86,25 @@ const LoginGate = ({ children }: Props) => {
         return () => window.removeEventListener('mystream-profiles', onSwitch);
     }, []);
 
+    // Ajustes > Entrar com Google, para quem tinha escolhido "Agora não"
+    useEffect(() => {
+        const onLogin = () => {
+            setLoginSkipped(false);
+            lastRequestRef.current = 0;
+            refresh();
+            setStage('login');
+        };
+        window.addEventListener('mystream-login', onLogin);
+        return () => window.removeEventListener('mystream-login', onLogin);
+    }, [refresh]);
+
+    const skipLogin = useCallback(() => {
+        setLoginSkipped(true);
+        bridge?.googleCancel?.();
+        refresh();
+        setStage(chosenThisLaunch() ? 'app' : 'profiles');
+    }, [bridge, refresh]);
+
     // ao mostrar os perfis, garante o "Principal" (com o primeiro nome da conta Google)
     useEffect(() => {
         if (stage === 'profiles') setProfiles(ensureProfiles(firstName(readStatus(bridge))));
@@ -98,7 +118,7 @@ const LoginGate = ({ children }: Props) => {
 
     useEffect(() => {
         if (bridge === null) return;
-        const decision = decide(status, Date.now(), lastRequestRef.current);
+        const decision = decide(status, Date.now(), lastRequestRef.current, loginSkipped());
         if (decision.login && stage !== 'login') {
             setStage('login');
             return;
@@ -145,7 +165,7 @@ const LoginGate = ({ children }: Props) => {
         setProfiles(listProfiles());
     }, []);
 
-    if (stage === 'login') return <LoginScreen status={status} welcome={welcome} onRetry={requestCode} />;
+    if (stage === 'login') return <LoginScreen status={status} welcome={welcome} onRetry={requestCode} onSkip={skipLogin} />;
     if (stage === 'profiles') return <ProfilePicker profiles={profiles} opening={opening} onChoose={choose} onCreate={create} onUpdate={update} onDelete={remove} />;
     return <>{children}</>;
 };

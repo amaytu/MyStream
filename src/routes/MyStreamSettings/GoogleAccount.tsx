@@ -84,9 +84,9 @@ const GoogleAccount = () => {
     const refresh = useCallback(() => setStatus(readStatus(target)), [target]);
     const onSignIn = useCallback(() => {
         setMessage(null);
-        target?.googleLogin?.();
-        setTimeout(refresh, 300);
-    }, [target, refresh]);
+        // a tela de login cuida do resto (código, juntar o histórico, recarregar)
+        window.dispatchEvent(new Event('mystream-login'));
+    }, []);
     const onCancel = useCallback(() => {
         target?.googleCancel?.();
         refresh();

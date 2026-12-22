@@ -8,7 +8,7 @@ import Button from 'stremio/components/Button';
 import { useProfile } from 'stremio/common';
 import useStreamingServer from 'stremio/common/useStreamingServer';
 import { prewarmTorrent, rememberFallbacks } from 'stremio/services/AutoSource';
-import { raceTorrents } from 'stremio/services/AutoSource/raceSources';
+import { raceTorrents, keepOpen } from 'stremio/services/AutoSource/raceSources';
 import { getEpisodeLabel } from '../format';
 import Panel from '../Panel';
 import useEpisodeNavigation from '../useEpisodeNavigation';
@@ -99,6 +99,7 @@ const useChoice = (audio: Audio, source: AutoSourceState, race: Race, video: Vid
         onChoose(audio);
         // fontes reserva: o player troca sozinho se esta falhar
         if (chosen !== null) {
+            keepOpen(chosen.stream); // a corrida pode ainda estar rodando: não fecha esta
             const others = [source.best, ...source.fallbacks].filter((item): item is RankedStream => item !== null && item !== chosen);
             rememberFallbacks(chosen.stream, others.map((item) => item.stream));
         }

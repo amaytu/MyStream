@@ -28,7 +28,7 @@ const styles = require('./styles');
 const TV_APP = typeof window !== 'undefined' && window.MyStreamTV !== undefined;
 
 const ProtectedRoutes = withCoreSuspender(Routes);
-const NAVIGATE_TABS_ROUTES = ['/', '/discover', '/library', '/calendar', '/settings'];
+const NAVIGATE_TABS_ROUTES = ['/', '/discover', '/library', '/settings'];
 
 const App = () => {
     const core = useCore();

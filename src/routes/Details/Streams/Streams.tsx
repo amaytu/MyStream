@@ -54,8 +54,6 @@ const Streams = ({ streams, video, type, canMarkWatched, title, onBack, onEpisod
     const [selectedAddon, setSelectedAddon] = useState(ALL_ADDONS_KEY);
     const effectiveSelectedAddon = groups.some(({ addon }) => addon.transportUrl === selectedAddon) ? selectedAddon : ALL_ADDONS_KEY;
 
-    const showInstallAddons = !profile || profile.auth === null || (profile.auth?.user?.isNewUser === true && !video?.upcoming);
-
     const onVideos = useCallback(() => {
         if (video && typeof video.deepLinks.metaDetailsVideos === 'string') {
             openVideos(video);
@@ -93,14 +91,6 @@ const Streams = ({ streams, video, type, canMarkWatched, title, onBack, onEpisod
     const loadingLabel = `${loadingCount} ${t('MOBILE_ADDONS_LOADING')}`;
     const heading = video !== null || typeof title === 'string' ?
         [video !== null ? getEpisodeLabel(video) : null, title ?? video?.title].filter((part) => typeof part === 'string' && part.length > 0).join(' · ')
-        :
-        null;
-
-    const installAddons = showInstallAddons ?
-        <Button className={styles['install-button']} title={t('ADDON_CATALOGUE_MORE')} href={'#/addons'}>
-            <Icon className={styles['install-icon']} name={'addons'} />
-            <div className={styles['install-label']}>{t('ADDON_CATALOGUE_MORE')}</div>
-        </Button>
         :
         null;
 
@@ -183,9 +173,7 @@ const Streams = ({ streams, video, type, canMarkWatched, title, onBack, onEpisod
                                     :
                                     null
                             }
-                            <Message label={t('NO_STREAM')}>
-                                {installAddons}
-                            </Message>
+                            <Message label={t('NO_STREAM')} />
                         </div>
                         :
                         total === 0 ?
@@ -217,7 +205,6 @@ const Streams = ({ streams, video, type, canMarkWatched, title, onBack, onEpisod
                                         </section>
                                     ))
                                 }
-                                {installAddons}
                             </div>
             }
         </Panel>

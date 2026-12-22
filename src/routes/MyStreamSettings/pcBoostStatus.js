@@ -23,6 +23,17 @@ const TEXT = {
     addressTitle: 'Endereço do PC',
     addressHint: 'O IP aparece na janela do MyStream PC Boost (ex.: 192.168.0.10). A porta padrão é 7000.',
     connect: 'Conectar',
+    needsPairing: (name) => `${name} encontrado. Falta parear: digite o código de 6 números que aparece na janela dele.`,
+    outdated: (name) => `${name} está com uma versão antiga do PC Boost, sem pareamento. Atualize o programa no computador.`,
+    pair: 'Digitar código',
+    pairTitle: 'Código do PC',
+    pairHint: 'Os 6 números aparecem na janela do MyStream PC Boost (ou no arquivo data/codigo-tv.txt). Só precisa uma vez.',
+    pairing: 'Conferindo…',
+    pairErrors: {
+        wrong: 'Código errado. Confira na janela do PC e tente de novo.',
+        locked: 'Muitas tentativas. Espere 1 minuto e tente de novo.',
+        failed: 'O PC não respondeu. Confira se ele está ligado e tente de novo.',
+    },
     erase: 'Apagar',
     modeAuto: 'Automático: usa o PC que estiver na rede.',
     modeLinked: (name) => `Vinculado a ${name}.`,
@@ -39,6 +50,8 @@ const statusLine = (status) => {
     const name = status.name || status.linkedName || server;
     if (status.online && name) return { tone: 'on', text: TEXT.connected(name, status.library) };
     if (!name) return { tone: status.checking ? 'wait' : 'none', text: status.found.length > 0 || status.checking ? TEXT.searching : TEXT.none };
+    if (status.outdated) return { tone: 'off', text: TEXT.outdated(name) };
+    if (status.needsPairing) return { tone: 'wait', text: TEXT.needsPairing(name) };
     if (status.checking) return { tone: 'wait', text: TEXT.searching };
     return { tone: 'off', text: TEXT.offline(name) };
 };

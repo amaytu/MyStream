@@ -48,11 +48,18 @@ const portugueseSubtitles = (lists) => {
     return ranked.slice(0, MAX_SUBTITLES);
 };
 
+// Já foi ao ar? Sem data (alguns addons não mandam), considera que sim.
+const aired = (video, now) => {
+    const released = video.released ? new Date(video.released).getTime() : NaN;
+    return !Number.isFinite(released) || released <= now;
+};
+
 /**
  * Próximo episódio na ordem temporada/episódio. Especiais (temporada 0) só seguem especiais.
- * @returns {object|null} o vídeo seguinte, ou null no último episódio / filme
+ * @returns {object|null} o vídeo seguinte, ou null no último episódio / filme / quando o seguinte
+ *   ainda não foi lançado (série em exibição)
  */
-const nextEpisode = (videos, currentId) => {
+const nextEpisode = (videos, currentId, now = Date.now()) => {
     if (!Array.isArray(videos) || typeof currentId !== 'string') return null;
     const current = videos.find((video) => video && video.id === currentId);
     if (!current || typeof current.season !== 'number' || typeof current.episode !== 'number') return null;
@@ -61,7 +68,8 @@ const nextEpisode = (videos, currentId) => {
         .filter((video) => video && typeof video.season === 'number' && typeof video.episode === 'number' && (video.season === 0) === specials)
         .sort((a, b) => a.season - b.season || a.episode - b.episode);
     const index = ordered.findIndex((video) => video.id === currentId);
-    return index >= 0 && index + 1 < ordered.length ? ordered[index + 1] : null;
+    const next = index >= 0 ? ordered[index + 1] : undefined;
+    return next !== undefined && aired(next, now) ? next : null;
 };
 
 /** Etiqueta do episódio ao lado do nome: "T2EP4"; especiais: "Especial EP3"; filme: "". */

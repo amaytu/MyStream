@@ -33,7 +33,8 @@ const readDismissed = (storage) => {
 const shouldPrompt = (status, dismissed, now = Date.now()) => {
     if (!status || !status.latest) return false;
     if (!['available', 'downloading', 'ready', 'error'].includes(status.state)) return false;
-    if (status.state === 'error' && !dismissed) return false; // erro na verificação: silencioso
+    // erro na verificação: silencioso. Erro ao baixar/instalar uma versão achada: mostra
+    if (status.state === 'error' && status.failedAt !== 'install') return false;
     if (dismissed && dismissed.version === status.latest && now - dismissed.at < SNOOZE_MS) return false;
     return true;
 };
@@ -52,7 +53,7 @@ const describe = (status) => {
     switch (status.state) {
         case 'checking': return 'Procurando atualização…';
         case 'upToDate': return 'Você está na versão mais nova.';
-        case 'available': return `Versão ${status.latest} disponível.`;
+        case 'available': return status.error || `Versão ${status.latest} disponível.`;
         case 'downloading': return `Baixando a versão ${status.latest}… ${status.progress}%`;
         case 'ready': return 'Download concluído. Confirme a instalação na tela da TV.';
         case 'error': return status.error || 'Não deu para atualizar agora.';

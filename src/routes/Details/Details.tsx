@@ -179,7 +179,6 @@ const Details = () => {
             className={styles['nav-bar']}
             backButton={true}
             fullscreenButton={true}
-            navMenu={false}
             originPath={fromVideos ? undefined : originPath}
             onBackButtonClick={isMobile ? undefined : leave}
         />
@@ -337,7 +336,6 @@ const DetailsFallback = () => {
                 className={styles['nav-bar']}
                 backButton={true}
                 fullscreenButton={true}
-                navMenu={false}
             />
             {
                 type === 'tv' ?

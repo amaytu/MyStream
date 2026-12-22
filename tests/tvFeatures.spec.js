@@ -236,6 +236,10 @@ describe('próximo episódio', () => {
 
     it('não tem próximo no último episódio, em especiais soltos nem em filmes', () => {
         expect(nextEpisode(videos, 's:2:1')).toBeNull();
+        // ainda não lançado: não oferece; no dia, passa a oferecer
+        const airing = [{ id: 'x:1:1', season: 1, episode: 1 }, { id: 'x:1:2', season: 1, episode: 2, released: '2026-06-10T00:00:00Z' }];
+        expect(nextEpisode(airing, 'x:1:1', Date.parse('2026-06-09T00:00:00Z'))).toBeNull();
+        expect(nextEpisode(airing, 'x:1:1', Date.parse('2026-06-10T00:00:00Z')).id).toBe('x:1:2');
         expect(nextEpisode(videos, 's:0:1')).toBeNull();
         expect(nextEpisode([{ id: 'tt1' }], 'tt1')).toBeNull();
     });
@@ -410,5 +414,43 @@ describe('legendas do player nativo', () => {
             { url: 'u2', lang: 'pob', shift: [] },
         ]]);
         expect(list).toEqual([{ url: 'u1', lang: 'pob', shift: [[1000, 1500]] }, { url: 'u2', lang: 'pob' }]);
+    });
+});
+
+describe('selo dub/leg com addon fora do ar', () => {
+    const { computeBadgeReport } = require('../src/services/AudioBadges/compute');
+
+    test('avisa que está incompleto (não é guardado por dias)', async () => {
+        const ok = async () => ({ ok: true, status: 200, json: async () => ({ streams: [] }) });
+        const down = async () => ({ ok: false, status: 503 });
+        const sources = [{ url: 'https://a/stream/movie/tt1.json', manifest: { id: 'a', name: 'a' } }];
+        expect((await computeBadgeReport(sources, ok)).failed).toBe(false);
+        expect((await computeBadgeReport(sources, down)).failed).toBe(true);
+    });
+});
+
+describe('addons padrão: endereço novo na versão nova', () => {
+    const { toReplace } = require('../src/App/defaultAddonRules');
+    const old = { transportUrl: 'https://velho/manifest.json', manifest: { id: 'x' } };
+    const defaults = new Set(['https://novo/manifest.json']);
+
+    test('troca o que o app instalou; não mexe no que é da pessoa', () => {
+        expect(toReplace('x', [], defaults, () => true)).toEqual([]); // não instalado: instala
+        expect(toReplace('x', [old], defaults, () => true)).toEqual([old]);
+        expect(toReplace('x', [old], defaults, () => false)).toBeNull();
+        expect(toReplace('x', [old], new Set([old.transportUrl]), () => true)).toBeNull();
+        expect(toReplace('x', [{ ...old, flags: { protected: true } }], defaults, () => true)).toBeNull();
+    });
+});
+
+describe('Continuar assistindo: cena do episódio', () => {
+    const episodeStill = require('../src/components/ContinueWatchingItem/stillFor');
+
+    test('série com id do IMDb tem cena; filme e anime do Kitsu não', () => {
+        expect(episodeStill({ metaDetailsStreams: '#/detail/series/tt123/tt123%3A2%3A4' }))
+            .toEqual({ label: 'T2EP4', src: 'https://episodes.metahub.space/tt123/2/4/w780.jpg' });
+        expect(episodeStill({ metaDetailsStreams: '#/detail/movie/tt123/tt123' })).toBeNull();
+        expect(episodeStill({ metaDetailsStreams: '#/detail/anime/kitsu%3A1/kitsu%3A1%3A5' })).toBeNull();
+        expect(episodeStill(undefined)).toBeNull();
     });
 });

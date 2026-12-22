@@ -6,11 +6,6 @@ import { PLAYER_PATH, META_DETAILS_PATH, LEGACY_META_DETAILS_PATH } from './getB
 
 export default [
     {
-        path: '/intro',
-        view: 1,
-        element: <routes.Intro />,
-    },
-    {
         path: '/discover/:transportUrl?/:type?/:catalogId?',
         view: 1,
         element: <routes.Discover />,
@@ -19,11 +14,6 @@ export default [
         path: '/library/:type?',
         view: 1,
         element: <routes.Library />,
-    },
-    {
-        path: '/calendar/:year?/:month?',
-        view: 1,
-        element: <routes.Calendar />,
     },
     {
         path: '/continuewatching/:type?',
@@ -49,11 +39,6 @@ export default [
         path: LEGACY_META_DETAILS_PATH,
         view: 2,
         element: <routes.Details />,
-    },
-    {
-        path: '/addons/:type?/:transportUrl?/:catalogId?',
-        view: 3,
-        element: <routes.Addons />,
     },
     {
         path: '/settings/:page?',

@@ -54,7 +54,11 @@ const appInfo = {
 // MyStream: antes de o core iniciar (ele só lê a biblioteca na abertura):
 //   1. troca de perfil marcada em "Quem está assistindo?" (src/services/Profiles);
 //   2. com conta Google, o histórico da nuvem (espera no máximo 2,5 s; sem conta, abre na hora).
-Profiles.applyPendingSwitch();
+try {
+    Profiles.applyPendingSwitch();
+} catch (error) {
+    console.warn('[Profiles] troca de perfil:', error.message); // o app abre mesmo assim
+}
 GoogleSync.beforeCoreInit().finally(() => {
     const root = ReactDOM.createRoot(document.getElementById('app'));
     root.render(

@@ -11,7 +11,7 @@
 //
 // O login e o Drive ficam no lado nativo (GoogleAccount.java): os tokens nunca chegam à página.
 
-const { buildSnapshot, parseSnapshot, mergeSnapshots, applyToStorage, fingerprint } = require('./snapshot');
+const { buildSnapshot, readRemote, mergeSnapshots, applyToStorage, fingerprint } = require('./snapshot');
 
 const BOOT_TIMEOUT_MS = 2500;
 const REQUEST_TIMEOUT_MS = 30000;
@@ -77,8 +77,9 @@ const sync = ({ applyLocal = false, timeoutMs = REQUEST_TIMEOUT_MS } = {}) => {
     if (syncing) return syncing;
     syncing = (async () => {
         const storage = window.localStorage;
+        // nuvem com erro ou ilegível: para aqui, sem enviar nada por cima
+        const remote = readRemote(await request('googlePull', [], timeoutMs));
         const local = buildSnapshot(storage);
-        const remote = parseSnapshot(await request('googlePull', [], timeoutMs));
         const { snapshot, toLocal, localChanged, toRemote } = mergeSnapshots(local, remote);
         // perfis guardados e a lista de perfis podem ser gravados sempre; o perfil em uso só
         // antes do core iniciar (ou seguido de recarregar)

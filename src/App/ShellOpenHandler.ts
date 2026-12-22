@@ -44,12 +44,12 @@ const ShellOpenHandler = () => {
         };
         const onOpenMedia = (input: string) => {
             try {
-                const { protocol, host, pathname, search, searchParams } = new URL(input);
+                const { protocol, host, pathname, searchParams } = new URL(input);
                 if (protocol === CONSTANTS.PROTOCOL) {
                     setPendingTorrent(null);
                     if (host.length) {
-                        const transportUrl = `https://${host}${pathname}${search}`;
-                        navigate(`/addons?addon=${encodeURIComponent(transportUrl)}`);
+                        // link de instalar addon: no MyStream eles são do app (AutoSource)
+                        onOpenError('Unsupported media link.');
                     } else {
                         const query = searchParams.toString();
                         const path = query ? `${pathname}?${query}` : pathname;

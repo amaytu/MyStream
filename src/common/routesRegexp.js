@@ -1,10 +1,6 @@
 // Copyright (C) 2017-2023 Smart code 203358507
 
 const routesRegexp = {
-    intro: {
-        regexp: /^\/intro$/,
-        urlParamsNames: []
-    },
     board: {
         regexp: /^\/?(?:board)?$/,
         urlParamsNames: []
@@ -16,10 +12,6 @@ const routesRegexp = {
     library: {
         regexp: /^\/library(?:\/([^/]*))?$/,
         urlParamsNames: ['type']
-    },
-    calendar: {
-        regexp: /^\/calendar(?:\/([^/]*)\/([^/]*))?$/,
-        urlParamsNames: ['year', 'month']
     },
     continuewatching: {
         regexp: /^\/continuewatching(?:\/([^/]*))?$/,
@@ -36,10 +28,6 @@ const routesRegexp = {
     metadetails: {
         regexp: /^\/(?:metadetails|detail)\/([^/]*)\/([^/]*)(?:\/([^/]*))?$/,
         urlParamsNames: ['type', 'id', 'videoId']
-    },
-    addons: {
-        regexp: /^\/addons(?:\/([^/]*)(?:\/([^/]*)\/([^/]*))?)?$/,
-        urlParamsNames: ['type', 'transportUrl', 'catalogId']
     },
     settings: {
         regexp: /^\/settings$/,

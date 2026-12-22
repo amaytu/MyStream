@@ -153,6 +153,28 @@
         color: @muted;
     }
 
+    .watch {
+        align-self: flex-start;
+        display: flex;
+        align-items: center;
+        gap: 0.625rem;
+        margin-top: 0.25rem;
+        padding: 0.75rem 1.5rem;
+        border-radius: 0.75rem;
+        background-color: @text;
+        color: @bg;
+        font-size: 1.125rem;
+        font-weight: 700;
+    }
+
+    .watch-icon {
+        width: 0;
+        height: 0;
+        border-style: solid;
+        border-width: 0.4375rem 0 0.4375rem 0.6875rem;
+        border-color: transparent transparent transparent @bg;
+    }
+
     // a moldura fica parada sobre o slide atual
     .focus {
         position: absolute;

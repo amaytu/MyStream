@@ -3,18 +3,6 @@
 const routesRegexp = require('../src/common/routesRegexp');
 
 describe('routesRegexp', () => {
-    describe('intro route regexp', () => {
-        it('match /intro', async () => {
-            expect(Array.from('/intro'.match(routesRegexp.intro.regexp)))
-                .toEqual(['/intro']);
-        });
-
-        it('not match /intro/', async () => {
-            expect('/intro/'.match(routesRegexp.intro.regexp))
-                .toBe(null);
-        });
-    });
-
     describe('board route regexp', () => {
         it('match empty path', async () => {
             expect(Array.from(''.match(routesRegexp.board.regexp)))
@@ -226,93 +214,6 @@ describe('routesRegexp', () => {
 
         it('not match /metadetails/1/2/3/', async () => {
             expect('/metadetails/1/2/3/'.match(routesRegexp.metadetails.regexp))
-                .toBe(null);
-        });
-    });
-
-    describe('addons route regexp', () => {
-        it('match /addons', async () => {
-            expect(Array.from('/addons'.match(routesRegexp.addons.regexp)))
-                .toEqual(['/addons', undefined, undefined, undefined]);
-        });
-
-        it('match /addons///', async () => {
-            expect(Array.from('/addons///'.match(routesRegexp.addons.regexp)))
-                .toEqual(['/addons///', '', '', '']);
-        });
-
-        it('match /addons/1//', async () => {
-            expect(Array.from('/addons/1//'.match(routesRegexp.addons.regexp)))
-                .toEqual(['/addons/1//', '1', '', '']);
-        });
-
-        it('match /addons//2/', async () => {
-            expect(Array.from('/addons//2/'.match(routesRegexp.addons.regexp)))
-                .toEqual(['/addons//2/', '', '2', '']);
-        });
-
-        it('match /addons///3', async () => {
-            expect(Array.from('/addons///3'.match(routesRegexp.addons.regexp)))
-                .toEqual(['/addons///3', '', '', '3']);
-        });
-
-        it('match /addons/1/2/', async () => {
-            expect(Array.from('/addons/1/2/'.match(routesRegexp.addons.regexp)))
-                .toEqual(['/addons/1/2/', '1', '2', '']);
-        });
-
-        it('match /addons/1//3', async () => {
-            expect(Array.from('/addons/1//3'.match(routesRegexp.addons.regexp)))
-                .toEqual(['/addons/1//3', '1', '', '3']);
-        });
-
-        it('match /addons//2/3', async () => {
-            expect(Array.from('/addons//2/3'.match(routesRegexp.addons.regexp)))
-                .toEqual(['/addons//2/3', '', '2', '3']);
-        });
-
-        it('match /addons/1/2/3', async () => {
-            expect(Array.from('/addons/1/2/3'.match(routesRegexp.addons.regexp)))
-                .toEqual(['/addons/1/2/3', '1', '2', '3']);
-        });
-
-        it('not match /addons/', async () => {
-            expect(Array.from('/addons/'.match(routesRegexp.addons.regexp)))
-                .toEqual(['/addons/', '', undefined, undefined]);
-        });
-
-        it('not match /addons//', async () => {
-            expect('/addons//'.match(routesRegexp.addons.regexp))
-                .toBe(null);
-        });
-
-        it('not match /addons////', async () => {
-            expect('/addons////'.match(routesRegexp.addons.regexp))
-                .toBe(null);
-        });
-
-        it('not match /addons/1', async () => {
-            expect(Array.from('/addons/1'.match(routesRegexp.addons.regexp)))
-                .toEqual(['/addons/1', '1', undefined, undefined]);
-        });
-
-        it('not match /addons/1/', async () => {
-            expect('/addons/1/'.match(routesRegexp.addons.regexp))
-                .toBe(null);
-        });
-
-        it('not match /addons//2', async () => {
-            expect('/addons//2'.match(routesRegexp.addons.regexp))
-                .toBe(null);
-        });
-
-        it('not match /addons/1/2', async () => {
-            expect('/addons/1/2'.match(routesRegexp.addons.regexp))
-                .toBe(null);
-        });
-
-        it('not match /addons/1/2/3/', async () => {
-            expect('/addons/1/2/3/'.match(routesRegexp.addons.regexp))
                 .toBe(null);
         });
     });

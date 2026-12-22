@@ -34,6 +34,8 @@ type Props = {
     // entrou: "Bem-vindo, fulano" enquanto o histórico chega
     welcome: string | null,
     onRetry: () => void,
+    // usar sem conta (dá para entrar depois, nos Ajustes)
+    onSkip: () => void,
 };
 
 const TEXT = {
@@ -51,6 +53,7 @@ const TEXT = {
     expires: (left: string) => `código válido por ${left}`,
     generating: 'Gerando seu código…',
     retry: 'Gerar outro código',
+    skip: 'Agora não',
     privacy: 'Seu histórico fica no seu Google Drive, numa pasta que só o MyStream vê.',
 };
 
@@ -113,7 +116,7 @@ const usePosters = () => {
     return posters;
 };
 
-const LoginScreen = ({ status, welcome, onRetry }: Props) => {
+const LoginScreen = ({ status, welcome, onRetry, onSkip }: Props) => {
     const posters = usePosters();
     const wall = useMemo(() => columns(posters, WALL_COLUMNS, WALL_ROWS), [posters]);
     const side = useMemo(() => columns(posters.slice().reverse(), 2, SIDE_ROWS), [posters]);
@@ -227,7 +230,10 @@ const LoginScreen = ({ status, welcome, onRetry }: Props) => {
                             </>
                     }
                 </section>
-                <p className={styles['privacy']}>{TEXT.privacy}</p>
+                <div className={styles['footer']}>
+                    {welcome === null && <Button className={styles['skip']} onClick={onSkip}>{TEXT.skip}</Button>}
+                    <p className={styles['privacy']}>{TEXT.privacy}</p>
+                </div>
             </main>
         </div>
     );

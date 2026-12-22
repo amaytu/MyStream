@@ -54,8 +54,7 @@
                 transition: opacity 0.15s @ease;
 
                 &.blurred {
-                    filter: blur(0.5rem);
-                    transform: scale(1.1);
+                    opacity: 0; // spoiler: esconde (blur é caro na TV)
                 }
             }
 

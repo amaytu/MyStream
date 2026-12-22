@@ -9,7 +9,7 @@
 // lugar (applyPendingSwitch). Assim o core nunca vê duas bibliotecas misturadas.
 
 const {
-    RECENT_KEY, LIBRARY_KEY, AUDIO_KEY, MAIN,
+    RECENT_KEY, LIBRARY_KEY, AUDIO_KEY, PROFILES_KEY, MAIN,
     readLocalLibrary, readAudio, readBucket, readProfiles, writeProfiles, readSlot, writeSlot, slotKey,
 } = require('../GoogleSync/snapshot');
 
@@ -154,14 +154,27 @@ const applyPendingSwitch = (storage = defaultStorage()) => {
     storage.removeItem(PENDING_KEY);
     const state = readProfiles(storage);
     if (target === state.active || !state.list.some((profile) => profile.id === target)) return false;
-    writeSlot(storage, state.active, { library: readLocalLibrary(storage), audio: readAudio(storage) });
-    const next = readSlot(storage, target);
-    const uid = readBucket(storage, RECENT_KEY).uid ?? null;
-    storage.setItem(RECENT_KEY, JSON.stringify({ uid, items: {} }));
-    storage.setItem(LIBRARY_KEY, JSON.stringify({ uid, items: next.library }));
-    storage.setItem(AUDIO_KEY, JSON.stringify(next.audio));
-    writeProfiles(storage, { ...state, active: target });
-    return true;
+    const touched = [slotKey(state.active), RECENT_KEY, LIBRARY_KEY, AUDIO_KEY, PROFILES_KEY];
+    const before = touched.map((key) => [key, storage.getItem(key)]);
+    try {
+        writeSlot(storage, state.active, { library: readLocalLibrary(storage), audio: readAudio(storage) });
+        const next = readSlot(storage, target);
+        const uid = readBucket(storage, RECENT_KEY).uid ?? null;
+        storage.setItem(RECENT_KEY, JSON.stringify({ uid, items: {} }));
+        storage.setItem(LIBRARY_KEY, JSON.stringify({ uid, items: next.library }));
+        storage.setItem(AUDIO_KEY, JSON.stringify(next.audio));
+        writeProfiles(storage, { ...state, active: target });
+        return true;
+    } catch (error) {
+        // armazenamento cheio: volta tudo como estava e abre no perfil de antes. Primeiro libera
+        // espaço, depois regrava (nunca mistura as bibliotecas de dois perfis)
+        console.warn('[Profiles] troca de perfil:', error.message);
+        before.forEach(([key]) => storage.removeItem(key));
+        before.forEach(([key, value]) => {
+            if (value !== null) storage.setItem(key, value);
+        });
+        return false;
+    }
 };
 
 const chosenThisLaunch = () => {

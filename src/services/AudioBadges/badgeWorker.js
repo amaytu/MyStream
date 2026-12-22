@@ -11,9 +11,9 @@ const { computeBadgeReport } = require('./compute');
 self.addEventListener('message', async (event) => {
     const { id, sources } = event.data || {};
     try {
-        const { badge, limited } = await computeBadgeReport(sources || [], self.fetch.bind(self));
-        self.postMessage({ id, badge, limited });
+        const { badge, limited, failed } = await computeBadgeReport(sources || [], self.fetch.bind(self));
+        self.postMessage({ id, badge, limited, failed });
     } catch (_) {
-        self.postMessage({ id, badge: null, limited: [] });
+        self.postMessage({ id, badge: null, limited: [], failed: true });
     }
 });

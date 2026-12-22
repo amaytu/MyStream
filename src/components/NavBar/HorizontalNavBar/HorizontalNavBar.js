@@ -10,19 +10,12 @@ const { Button, Image } = require('stremio/components');
 const { useFullscreen } = require('stremio/common/Fullscreen');
 const { useHorizontalNavGamepadNavigation } = require('stremio/services/GamepadNavigation');
 const SearchBar = require('./SearchBar');
-const NavMenu = require('./NavMenu');
 const styles = require('./styles');
 const { t } = require('i18next');
 
-const HorizontalNavBar = React.memo(({ className, route, query, title, backButton, searchBar, fullscreenButton, navMenu, originPath, onBackButtonClick, hdrInfo, ...props }) => {
+const HorizontalNavBar = React.memo(({ className, route, query, title, backButton, searchBar, fullscreenButton, originPath, onBackButtonClick, hdrInfo, ...props }) => {
     const goBack = useGoBack(originPath);
     const [fullscreen, requestFullscreen, exitFullscreen, , supported] = useFullscreen();
-    const renderNavMenuLabel = React.useCallback(({ ref, className, onClick, children, }) => (
-        <Button ref={ref} className={classnames(className, styles['button-container'], styles['menu-button-container'])} tabIndex={-1} onClick={onClick}>
-            <Icon className={styles['icon']} name={'person-outline'} />
-            {children}
-        </Button>
-    ), []);
     useHorizontalNavGamepadNavigation(route || className, backButton ? goBack : undefined);
     return (
         <nav {...props} className={classnames(className, styles['horizontal-nav-bar-container'])}>
@@ -47,7 +40,7 @@ const HorizontalNavBar = React.memo(({ className, route, query, title, backButto
                     null
             }
             {
-                searchBar && route !== 'addons' ?
+                searchBar ?
                     <SearchBar className={styles['search-bar']} query={query} active={route === 'search'} />
                     :
                     null
@@ -69,12 +62,6 @@ const HorizontalNavBar = React.memo(({ className, route, query, title, backButto
                         :
                         null
                 }
-                {
-                    navMenu ?
-                        <NavMenu renderLabel={renderNavMenuLabel} />
-                        :
-                        null
-                }
             </div>
         </nav>
     );
@@ -90,7 +77,6 @@ HorizontalNavBar.propTypes = {
     backButton: PropTypes.bool,
     searchBar: PropTypes.bool,
     fullscreenButton: PropTypes.bool,
-    navMenu: PropTypes.bool,
     originPath: PropTypes.string,
     onBackButtonClick: PropTypes.func,
     hdrInfo: PropTypes.shape({

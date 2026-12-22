@@ -1,6 +1,5 @@
 // Copyright (C) 2017-2026 Smart code 203358507
 
-import AddonDetailsModal from './AddonDetailsModal';
 import ActionMenu from './ActionMenu';
 import BottomSheet from './BottomSheet';
 import Button from './Button';
@@ -40,7 +39,6 @@ import UpdateBanner from './UpdateBanner';
 import ActionsGroup from './ActionsGroup';
 
 export {
-    AddonDetailsModal,
     ActionMenu,
     BottomSheet,
     Button,

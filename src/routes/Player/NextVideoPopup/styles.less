@@ -37,8 +37,7 @@
             object-fit: cover;
 
             &.blurred {
-                filter: blur(0.5rem);
-                -webkit-filter: blur(0.5rem);
+                opacity: 0; // spoiler: esconde (blur é caro na TV)
             }
         }
 

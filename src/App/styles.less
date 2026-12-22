@@ -312,4 +312,7 @@ html {
 *::after {
     -webkit-backdrop-filter: none !important;
     backdrop-filter: none !important;
+    // só transform e opacity animam (docs/DESIGN-TV.md): cor, tamanho e posição mudam na hora,
+    // sem refazer layout nem pintura a cada quadro. Vale também para o que veio do Stremio.
+    transition-property: transform, opacity !important;
 }

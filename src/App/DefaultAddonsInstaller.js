@@ -6,6 +6,7 @@
 const React = require('react');
 const { useCore } = require('stremio/core');
 const { useProfile } = require('stremio/common');
+const { toReplace } = require('./defaultAddonRules');
 
 const STORAGE_KEY = 'mystream.defaultAddons.attempted';
 const FETCH_TIMEOUT_MS = 8000;
@@ -69,20 +70,23 @@ const DefaultAddonsInstaller = () => {
         let cancelled = false;
         const attempted = readAttempted();
         const installedUrls = new Set(addonsRef.current.map((addon) => addon.transportUrl));
-        const installedIds = new Set(addonsRef.current.map((addon) => addon.manifest.id));
+        const defaultUrls = new Set(defaults.map((addon) => addon.transportUrl));
         // "attempted" é por usuário: se o usuário (ou o app) remover um addon, não reinstala sozinho
         const pending = defaults.filter(({ transportUrl }) => !installedUrls.has(transportUrl) && !attempted.has(`${userId}|${transportUrl}`));
 
+        const installedNow = new Set();
         (async () => {
             for (const { name, transportUrl } of pending) {
                 if (cancelled) return;
                 try {
                     const manifest = await fetchManifest(transportUrl);
-                    if (installedIds.has(manifest.id)) continue;
+                    const outdated = toReplace(manifest.id, addonsRef.current, defaultUrls, (url) => attempted.has(`${userId}|${url}`));
+                    if (outdated === null || installedNow.has(manifest.id)) continue;
                     if (manifest.behaviorHints?.configurationRequired) {
                         console.warn(`[MyStream] ${name}: precisa de URL já configurada em config/default-addons.json`);
                         continue;
                     }
+                    outdated.forEach((addon) => core.transport.dispatch({ action: 'Ctx', args: { action: 'UninstallAddon', args: addon } }));
                     core.transport.dispatch({
                         action: 'Ctx',
                         args: {
@@ -90,7 +94,7 @@ const DefaultAddonsInstaller = () => {
                             args: { transportUrl, manifest, flags: { official: false, protected: false } }
                         }
                     });
-                    installedIds.add(manifest.id);
+                    installedNow.add(manifest.id);
                     attempted.add(`${userId}|${transportUrl}`);
                     saveAttempted(attempted);
                 } catch (error) {

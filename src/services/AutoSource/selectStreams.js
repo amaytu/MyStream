@@ -13,15 +13,25 @@ const DEFAULT_PROBE = { candidates: 3, timeoutMs: 1500 };
 const probeHttp = async (url, timeoutMs, fetchImpl) => {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
-    const started = Date.now();
+    let started = Date.now();
     try {
         const response = await fetchImpl(url, { headers: { Range: 'bytes=0-0' }, signal: controller.signal });
         if (!response.ok && response.status !== 206) return null;
         return Date.now() - started;
     } catch (_) {
-        return null;
+        if (controller.signal.aborted) return null;
+        // Pode ser só o CORS (o navegador esconde a resposta; o player nativo não liga para isso):
+        // pergunta de novo sem ler a resposta. Servidor fora do ar falha aqui também.
+        try {
+            started = Date.now();
+            await fetchImpl(url, { mode: 'no-cors', signal: controller.signal });
+            return Date.now() - started;
+        } catch (__) {
+            return null;
+        }
     } finally {
         clearTimeout(timer);
+        controller.abort(); // servidor que ignora o Range mandaria o arquivo inteiro
     }
 };
 

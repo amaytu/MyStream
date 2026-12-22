@@ -14,7 +14,6 @@ const NotFound = () => {
                 title={t('PAGE_NOT_FOUND')}
                 backButton={true}
                 fullscreenButton={true}
-                navMenu={true}
             />
             <div className={styles['not-found-content']}>
                 <Image

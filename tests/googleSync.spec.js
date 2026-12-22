@@ -1,6 +1,6 @@
 // Copyright (C) 2026 MyStream contributors — GPL-2.0
 
-const { buildSnapshot, parseSnapshot, mergeSnapshots, applyToStorage, readLocalLibrary, fingerprint } = require('../src/services/GoogleSync/snapshot');
+const { buildSnapshot, parseSnapshot, mergeSnapshots, applyToStorage, readLocalLibrary, readRemote, fingerprint } = require('../src/services/GoogleSync/snapshot');
 
 const memory = (data = {}) => {
     const map = new Map(Object.entries(data));
@@ -172,5 +172,40 @@ describe('Tela de login na abertura', () => {
             throw new Error('offline');
         };
         expect((await loadPosters({ fetchImpl: offline, storage, now: 30 * 24 * 3600 * 1000 })).length).toBe(2);
+    });
+});
+
+describe('GoogleSync: a nuvem nunca é apagada por engano', () => {
+    test('só a resposta vazia quer dizer "ainda não existe"', () => {
+        expect(readRemote('')).toBeNull();
+        expect(() => readRemote('{"error":{"code":403,"message":"rateLimitExceeded"}}')).toThrow();
+        expect(() => readRemote('<html>502</html>')).toThrow();
+        expect(() => readRemote(JSON.stringify({ format: 'mystream-sync', version: 99, data: {} }))).toThrow(/mais nova/);
+    });
+
+    test('áudio: vale a escolha mais nova; "esquecer" apaga nas duas TVs', () => {
+        const key = require('../src/services/GoogleSync/snapshot').AUDIO_KEY;
+        const from = (audio) => buildSnapshot(memory({ [key]: JSON.stringify(audio) }));
+        const local = from({ last: 'dub', lastAt: 10, titles: { tt1: 'dub', tt2: 'dub' }, at: { tt1: 10, tt2: 50 } });
+        const remote = from({ last: 'sub', lastAt: 20, titles: { tt1: 'sub', tt2: 'sub' }, at: { tt1: 20, tt2: 20 } });
+        const { snapshot } = mergeSnapshots(local, remote);
+        expect(snapshot.data.main.audio).toMatchObject({ last: 'sub', titles: { tt1: 'sub', tt2: 'dub' } });
+        const cleared = from({ last: 'dub', lastAt: 10, titles: {}, clearedAt: 30 });
+        expect(mergeSnapshots(cleared, remote).snapshot.data.main.audio.titles).toEqual({});
+    });
+});
+
+describe('Login: "Agora não"', () => {
+    const { decide, loginSkipped, setLoginSkipped } = require('../src/App/loginGateRules');
+
+    test('quem pulou não vê o login de novo; erro de configuração não fica tentando', () => {
+        const storage = memory();
+        expect(loginSkipped(storage)).toBe(false);
+        setLoginSkipped(true, storage);
+        expect(loginSkipped(storage)).toBe(true);
+        expect(decide({ state: 'signedOut' }, 1000, 0, true)).toEqual({ login: false, requestCode: false });
+        setLoginSkipped(false, storage);
+        expect(loginSkipped(storage)).toBe(false);
+        expect(decide({ state: 'error', errorCode: 'config' }, 1e9, 0)).toEqual({ login: true, requestCode: false });
     });
 });

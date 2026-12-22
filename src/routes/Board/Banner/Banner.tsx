@@ -22,6 +22,7 @@ type Props = {
     onFocus?: () => void,
 };
 
+const WATCH = 'Assistir';
 const TYPE_LABELS: Record<string, string> = { movie: 'Filme', series: 'Série' };
 
 // Banner do Início: um slide largo com o próximo aparecendo à direita. ◀▶ trocam de slide
@@ -97,6 +98,8 @@ const Banner = ({ className, slides, onFocus }: Props) => {
                                     }
                                     {item.description.length > 0 ? <p className={styles['description']}>{item.description}</p> : null}
                                     {facts.length > 0 ? <div className={styles['facts']}>{facts.join(' • ')}</div> : null}
+                                    {/* o banner inteiro é o botão (OK abre o título já no Dublado/Legendado) */}
+                                    <div className={styles['watch']}><span className={styles['watch-icon']} />{WATCH}</div>
                                 </div>
                             </div>
                         );

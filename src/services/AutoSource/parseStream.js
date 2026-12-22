@@ -37,6 +37,13 @@ const AUDIO_CODECS = [
     ['ac3', /\b(ac-?3|dd ?5[ .]1|dolby digital)\b/],
 ];
 
+// Vídeo em ".ts" (MPEG-TS) não é gravação de cinema ("TS" = telesync). A extensão vem em
+// minúsculas no fim do nome; no filename o fim é sempre a extensão.
+const withoutTsExtension = (stream) => [
+    ...[stream.name, stream.title, stream.description].map((part) => (typeof part === 'string' ? part.replace(/\.m?2?ts(?=\s|$)/g, '') : '')),
+    stream.behaviorHints && typeof stream.behaviorHints.filename === 'string' ? stream.behaviorHints.filename.replace(/\.m?2?ts$/i, '') : '',
+].join('\n');
+
 const parseSize = (text) => {
     const match = text.match(/(?:💾\s*)?(\d+(?:[.,]\d+)?)\s*(gb|gib|mb|mib)\b/);
     if (!match) return null;
@@ -90,7 +97,7 @@ const parseStream = (stream, addon = {}) => {
         dual,
         subbedPt,
         cached: /\[(rd|ad|pm|tb|dl|ed|oc|pk)\+\]|⚡|\bcached\b|\binstant\b/.test(text),
-        cam: /\b(cam|camrip|hdcam|ts|telesync|hdts|tc|telecine)\b/.test(text),
+        cam: /\b(cam|camrip|hdcam|ts|telesync|hdts|tc|telecine)\b/.test(normalize(withoutTsExtension(stream))),
         hevc: /\b(x265|h\.?265|hevc)\b/.test(text),
         av1: /\bav1\b/.test(text),
         hdr: /\b(hdr10\+?|hdr|dolby ?vision|dovi|dv)\b/.test(text),

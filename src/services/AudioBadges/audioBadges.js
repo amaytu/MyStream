@@ -13,6 +13,8 @@ const { backgroundAddons, pauseAddon } = require('../AutoSource/limitedAddons');
 const STORAGE_KEY = 'mystream.audioBadges';
 const TTL_MS = 12 * 60 * 60 * 1000;
 const MAX_ENTRIES = 400;
+// addon fora do ar: o selo do que respondeu vale por pouco tempo e não vai para o localStorage
+const RETRY_FAILED_MS = 10 * 60 * 1000;
 const CONCURRENCY = 1;
 // selos são "extra": só trabalham com o controle parado, para não disputar CPU com a navegação
 const IDLE_AFTER_KEY_MS = 700;
@@ -67,10 +69,14 @@ const saveStored = (key, badge, now) => {
 };
 
 const cached = (key, now = Date.now()) => {
-    if (memory.has(key)) return { badge: memory.get(key) };
+    if (memory.has(key)) {
+        const { badge, until } = memory.get(key);
+        if (now < until) return { badge };
+        memory.delete(key);
+    }
     const entry = loadStored()[key];
     if (entry && now - entry.t < TTL_MS) {
-        memory.set(key, entry.b);
+        memory.set(key, { badge: entry.b, until: entry.t + TTL_MS });
         return { badge: entry.b };
     }
     return null;
@@ -122,10 +128,19 @@ const getWorker = () => {
     try {
         worker = new Worker(`${process.env.COMMIT_HASH}/scripts/badges-worker.js`);
         worker.addEventListener('message', (event) => {
-            const { id, badge, limited } = event.data || {};
+            const { id, badge, limited, failed } = event.data || {};
             const callback = workerCallbacks.get(id);
             workerCallbacks.delete(id);
-            if (callback) callback({ badge: badge ?? null, limited: Array.isArray(limited) ? limited : [] });
+            if (callback) callback({ badge: badge ?? null, limited: Array.isArray(limited) ? limited : [], failed: failed === true });
+        });
+        // script não carregou ou o worker caiu: responde o que estava esperando (senão a fila de
+        // selos parava para sempre) e cria outro na próxima
+        worker.addEventListener('error', () => {
+            worker.terminate();
+            worker = null;
+            const waiting = [...workerCallbacks.values()];
+            workerCallbacks.clear();
+            waiting.forEach((callback) => callback({ badge: null, limited: [], failed: true }));
         });
     } catch (_) {
         worker = null;
@@ -133,7 +148,7 @@ const getWorker = () => {
     return worker;
 };
 
-// resolve com { badge, limited } (limited: addons que responderam 429)
+// resolve com { badge, limited, failed } (limited: addons que responderam 429)
 const runBadgeJob = (sources, fetchImpl) => {
     const target = fetchImpl === globalThis.fetch ? getWorker() : null;
     if (target === null) return computeBadgeReport(sources, fetchImpl);
@@ -162,10 +177,11 @@ const requestBadge = (addons, type, id, fetchImpl = globalThis.fetch) => {
     if (sources.length === 0) return Promise.resolve(null);
     const promise = new Promise((resolve) => {
         queue.push(async () => {
-            const { badge, limited } = await runBadgeJob(sources, fetchImpl);
+            const { badge, limited, failed } = await runBadgeJob(sources, fetchImpl);
             limited.forEach((addon) => pauseAddon(addon));
-            memory.set(key, badge);
-            saveStored(key, badge, Date.now());
+            const now = Date.now();
+            memory.set(key, { badge, until: now + (failed ? RETRY_FAILED_MS : TTL_MS) });
+            if (!failed) saveStored(key, badge, now);
             pending.delete(key);
             resolve(badge);
         });

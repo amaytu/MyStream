@@ -369,6 +369,14 @@ describe('PC Boost: Ajustes e add-ons enviados ao PC', () => {
         expect(statusLine({ ...base }).tone).toBe('none');
     });
 
+    test('sinal: PC sem parear pede o código; PC antigo pede atualização', () => {
+        const found = { ...base, server: 'http://192.168.0.10:7000', name: 'PC' };
+        const waiting = statusLine({ ...found, needsPairing: true });
+        expect(waiting.tone).toBe('wait');
+        expect(waiting.text).toMatch(/código/);
+        expect(statusLine({ ...found, outdated: true }).text).toMatch(/Atualize/);
+    });
+
     test('modo: automático, vinculado e endereço fixo', () => {
         expect(modeLine(base)).toMatch(/Automático/);
         expect(modeLine({ ...base, mode: 'linked', linkedName: 'PC' })).toBe('Vinculado a PC.');
@@ -391,6 +399,52 @@ describe('PC Boost: Ajustes e add-ons enviados ao PC', () => {
         expect(p.dubbed).toBe(true);
         const other = parseStream({ title: 'Movie 1080p DUAL\n👤 9\n⚙️ torrentio 🖥️ PC [pc-boost]', url: 'http://pc/boost/h/0' }, PC);
         expect(other.dubbed).toBe(false);
+    });
+});
+
+describe('correções da corrida, do CORS e do .ts', () => {
+    const { raceTorrents, keepOpen, resetRaces } = require('../src/services/AutoSource/raceSources');
+    const { selectStreams } = require('../src/services/AutoSource');
+
+    test('a corrida não fecha o torrent que já está tocando', async () => {
+        resetRaces();
+        const hash = (letter) => letter.toLowerCase().repeat(40);
+        const item = (letter) => ({ stream: { infoHash: hash(letter), fileIdx: 0 }, parsed: { resolution: 1080, torrent: true }, score: 100 });
+        const removed = [];
+        const fetchImpl = async (url) => {
+            const target = /([0-9a-f]{40})/.exec(url)[1];
+            if (url.endsWith('/remove')) {
+                removed.push(target);
+                return { ok: true, json: async () => ({}) };
+            }
+            await new Promise((resolve) => setTimeout(resolve, target === hash('b') ? 1 : 30));
+            return { ok: true, status: 206, json: async () => ({}), body: null };
+        };
+        keepOpen({ infoHash: hash('a') });
+        await raceTorrents([item('a'), item('b')], 'http://s/', { fetchImpl });
+        await new Promise((resolve) => setTimeout(resolve, 60));
+        expect(removed).not.toContain(hash('a'));
+        resetRaces();
+    });
+
+    test('.ts é formato de vídeo, não gravação de cinema', () => {
+        expect(parseStream({ title: 'Filme 1080p DUBLADO', behaviorHints: { filename: 'Filme.1080p.ts' } }).cam).toBe(false);
+        expect(parseStream({ title: 'Filme.2026.1080p.ts\n💾 2 GB' }).cam).toBe(false);
+        expect(parseStream({ title: 'Filme 2026 HDTS DUBLADO' }).cam).toBe(true);
+        expect(parseStream({ title: 'Filme.2026.TS.1080p.mkv' }).cam).toBe(true);
+    });
+
+    test('servidor sem CORS que responde não perde para um pior', async () => {
+        const fetchImpl = async (url, init = {}) => {
+            if (url.includes('semcors') && init.mode !== 'no-cors') throw new TypeError('CORS');
+            return { ok: true, status: 206 };
+        };
+        const streams = [
+            { title: 'Filme 480p DUBLADO', url: 'https://ok.example/a.mp4' },
+            { title: 'Filme 1080p DUBLADO', url: 'https://semcors.example/b.mp4' },
+        ];
+        const [first] = await selectStreams([{ addon: { id: 'x', name: 'X' }, streams }], { audio: 'dub', device: TV_1080, fetchImpl });
+        expect(first.stream.url).toContain('semcors');
     });
 });
 

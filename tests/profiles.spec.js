@@ -25,6 +25,28 @@ describe('Perfis', () => {
         expect(Profiles.ensureProfiles('Outro', storage).list[0].name).toBe('Amaytu'); // não recria
     });
 
+    test('armazenamento cheio no meio da troca: volta tudo, sem misturar perfis', () => {
+        const storage = memory({ library_recent: bucket([item('tt1', '2026-01-01T00:00:00Z', 500)]) });
+        Profiles.ensureProfiles('Pai', storage);
+        const other = Profiles.createProfile('Filha', storage);
+        Profiles.requestSwitch(other.id, storage);
+        const recent = storage.getItem('library_recent');
+        let calls = 0;
+        const full = {
+            ...storage,
+            setItem: (key, value) => {
+                calls += 1;
+                if (calls === 3) throw new Error('QuotaExceededError');
+                storage.setItem(key, value);
+            },
+        };
+        const warn = jest.spyOn(console, 'warn').mockImplementation(() => null);
+        expect(Profiles.applyPendingSwitch(full)).toBe(false);
+        warn.mockRestore();
+        expect(storage.getItem('library_recent')).toBe(recent);
+        expect(Profiles.ensureProfiles('Pai', storage).active).toBe('main');
+    });
+
     test('trocar de perfil separa os históricos (troca antes do core)', () => {
         const storage = memory({ library_recent: bucket([item('tt1', '2026-01-01T00:00:00Z', 500)], 'u1'), 'mystream.audioPreference': JSON.stringify({ last: 'dub', titles: { tt1: 'dub' } }) });
         Profiles.ensureProfiles('Pai', storage);
@@ -166,6 +188,7 @@ describe('Atualização automática: aviso', () => {
         expect(shouldPrompt(status('available'), { version: '1.4.0', at: NOW - 25 * 3600 * 1000 }, NOW)).toBe(true);
         expect(shouldPrompt(status('available', { latest: '1.5.0' }), { version: '1.4.0', at: NOW }, NOW)).toBe(true);
         expect(shouldPrompt(status('error'), null, NOW)).toBe(false); // erro na verificação: silencioso
+        expect(shouldPrompt(status('error', { failedAt: 'install' }), null, NOW)).toBe(true); // o download falhou: mostra
         expect(shouldPrompt(null, null, NOW)).toBe(false);
     });
 
