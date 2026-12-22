@@ -21,13 +21,19 @@ import java.net.ServerSocket;
 import java.net.Socket;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
+import java.security.SecureRandom;
 import java.util.ArrayDeque;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
 
 /**
  * Ponte para o "MyStream PC Boost" (servidor pessoal no computador, pasta boost-server/).
@@ -42,6 +48,10 @@ import java.util.concurrent.TimeUnit;
  *   linked — o usuário vinculou um PC pelo nome: só ele é usado, mesmo que o IP mude;
  *   manual — endereço digitado (rede que bloqueia mDNS).
  *
+ * Pareamento: o PC só atende quem tem a chave dele. Na 1ª vez a pessoa digita nos Ajustes o código
+ * que aparece no PC (pair) e a TV guarda a chave. Antes de mandar a chave ou os add-ons, a TV
+ * confere que o PC a conhece (HMAC do /health): outro aparelho com o mesmo nome não passa.
+ *
  * Tempos: conexão com o PC 1000 ms · resposta 7000 ms · saúde a cada 20 s (5 s com os Ajustes
  * abertos, para o sinal de "conectado" reagir rápido).
  */
@@ -55,7 +65,7 @@ final class LocalBoost {
     private static final long HEALTH_EVERY_S = 20;
     private static final long RETRY_AFTER_FAIL_MS = 10_000;
     private static final String EMPTY = "{\"streams\":[]}";
-    private static final String MANIFEST = "{\"id\":\"community.mystream.boost\",\"version\":\"1.1.0\","
+    private static final String MANIFEST = "{\"id\":\"community.mystream.boost\",\"version\":\"1.2.0\","
             + "\"name\":\"MyStream PC\",\"description\":\"Seus arquivos e torrents do PC, pela rede local.\","
             + "\"resources\":[\"stream\"],\"types\":[\"movie\",\"series\",\"anime\"],\"idPrefixes\":[\"tt\",\"kitsu\"],\"catalogs\":[],"
             + "\"behaviorHints\":{\"configurable\":false,\"configurationRequired\":false}}";
@@ -84,7 +94,13 @@ final class LocalBoost {
     private volatile String serverName;
     private volatile boolean online;
     private volatile boolean checking;
+    // o PC respondeu, mas falta digitar o código dele
+    private volatile boolean needsPairing;
+    // PC antigo, sem pareamento: precisa ser atualizado
+    private volatile boolean outdated;
+    private volatile String pairError;
     private volatile long lastFailAt;
+    private volatile String token; // chave do PC atual, já conferida (null = não pareado/offline)
     private volatile String health = "{}"; // última resposta do /health do PC
     private volatile String upstreams = "[]"; // add-ons de torrent instalados nesta TV
     private volatile String upstreamsSentTo;
@@ -123,6 +139,15 @@ final class LocalBoost {
         instance = null;
     }
 
+    /** Agenda fora da thread atual; com o app fechando, não faz nada. */
+    private void run(Runnable task) {
+        try {
+            scheduler.execute(task);
+        } catch (RejectedExecutionException closing) {
+            Log.d(TAG, "app fechando");
+        }
+    }
+
     private String mode() {
         return prefs.getString("mode", MODE_AUTO);
     }
@@ -136,7 +161,11 @@ final class LocalBoost {
         server = url;
         serverName = name;
         online = false;
-        scheduler.execute(this::checkHealth);
+        token = null;
+        needsPairing = false;
+        outdated = false;
+        pairError = null;
+        run(this::checkHealth);
     }
 
     /** Endereço digitado (ex.: 192.168.0.10:7000). Vazio volta para o modo automático. */
@@ -152,7 +181,45 @@ final class LocalBoost {
         server = clean;
         serverName = null;
         online = false;
-        scheduler.execute(this::checkHealth);
+        token = null;
+        needsPairing = false;
+        outdated = false;
+        pairError = null;
+        run(this::checkHealth);
+    }
+
+    /** Código de 6 dígitos mostrado no PC: troca pela chave dele e guarda. */
+    void pair(String code) {
+        final String current = server;
+        if (current == null || code == null) return;
+        pairError = null;
+        checking = true;
+        run(() -> {
+            HttpURLConnection connection = null;
+            try {
+                connection = (HttpURLConnection) new URL(current + "/pair").openConnection();
+                connection.setConnectTimeout(CONNECT_TIMEOUT_MS);
+                connection.setReadTimeout(3000);
+                connection.setRequestMethod("POST");
+                connection.setRequestProperty("Content-Type", "application/json");
+                connection.setDoOutput(true);
+                try (OutputStream output = connection.getOutputStream()) {
+                    output.write(new org.json.JSONObject().put("code", code.trim()).toString().getBytes(StandardCharsets.UTF_8));
+                }
+                int status = connection.getResponseCode();
+                if (status == 200) {
+                    org.json.JSONObject reply = new org.json.JSONObject(readAll(connection.getInputStream()));
+                    prefs.edit().putString("token." + reply.getString("id"), reply.getString("token")).apply();
+                } else {
+                    pairError = status == 429 ? "locked" : status == 403 ? "wrong" : "failed";
+                }
+            } catch (IOException | org.json.JSONException error) {
+                pairError = "failed";
+            } finally {
+                if (connection != null) connection.disconnect();
+            }
+            checkHealth();
+        });
     }
 
     /** Volta ao automático: usa qualquer PC com o MyStream PC Boost na rede. */
@@ -169,7 +236,7 @@ final class LocalBoost {
         }
         stopDiscovery();
         startDiscovery();
-        scheduler.execute(this::checkHealth);
+        run(this::checkHealth);
     }
 
     /** Ajustes abertos: verifica a cada 5 s por 2 min (o sinal de conectado reage rápido). */
@@ -182,7 +249,7 @@ final class LocalBoost {
         if (json == null || json.equals(upstreams)) return;
         upstreams = json;
         upstreamsSentTo = null;
-        if (online) scheduler.execute(this::pushUpstreams);
+        if (online) run(this::pushUpstreams);
     }
 
     String statusJson() {
@@ -209,6 +276,9 @@ final class LocalBoost {
                     .put("linkedName", prefs.getString("linkedName", null) == null ? org.json.JSONObject.NULL : prefs.getString("linkedName", null))
                     .put("online", online)
                     .put("checking", checking)
+                    .put("needsPairing", needsPairing)
+                    .put("outdated", outdated)
+                    .put("pairError", pairError == null ? org.json.JSONObject.NULL : pairError)
                     .put("library", info.optInt("library", 0))
                     .put("version", info.optString("version", ""))
                     .put("found", list)
@@ -279,7 +349,7 @@ final class LocalBoost {
                     if (address != null && address.contains(":")) address = "[" + address + "]";
                     String candidate = "http://" + address + ":" + info.getPort();
                     String name = info.getServiceName();
-                    scheduler.execute(() -> onFound(name, candidate));
+                    run(() -> onFound(name, candidate));
                 }
                 resolveNext();
             }
@@ -287,7 +357,8 @@ final class LocalBoost {
     }
 
     private void onFound(String name, String url) {
-        boolean ok = healthy(url) != null;
+        Health answer = askHealth(url);
+        boolean ok = answer != null;
         synchronized (found) {
             found.put(name, url);
             foundOnline.put(name, ok);
@@ -298,6 +369,8 @@ final class LocalBoost {
         if (MODE_LINKED.equals(mode) && !name.equals(prefs.getString("linkedName", null))) return;
         // automático: fica com o PC atual enquanto ele responde (não pula de um PC para outro)
         if (MODE_AUTO.equals(mode) && online && serverName != null && !serverName.equals(name)) return;
+        // e não troca o PC já pareado (agora desligado) por um que nunca foi pareado
+        if (MODE_AUTO.equals(mode) && answer.token == null && server != null && !name.equals(serverName) && prefs.getBoolean("paired", false)) return;
         server = url;
         serverName = name;
         prefs.edit().putString("server", url).putString("serverName", name).apply();
@@ -323,9 +396,18 @@ final class LocalBoost {
             return;
         }
         checking = true;
-        String body = healthy(current);
+        Health answer = askHealth(current);
+        String body = answer != null && answer.token != null ? fullHealth(current, answer.token) : null;
         checking = false;
+        if (!current.equals(server)) return; // trocou de PC no meio
+        needsPairing = answer != null && answer.token == null && !answer.outdated;
+        outdated = answer != null && answer.outdated;
         boolean ok = body != null;
+        token = ok ? answer.token : null;
+        if (ok) {
+            pairError = null;
+            if (!prefs.getBoolean("paired", false)) prefs.edit().putBoolean("paired", true).apply();
+        }
         if (ok != online) Log.i(TAG, ok ? "PC online: " + current : "PC offline: " + current);
         online = ok;
         if (ok) {
@@ -336,13 +418,60 @@ final class LocalBoost {
         }
     }
 
-    /** @return corpo do /health, ou null se o PC não respondeu */
-    private static String healthy(String base) {
+    /** Resposta do /health: token só vem se o PC provou que conhece a chave guardada. */
+    private static final class Health {
+        String token;
+        boolean outdated;
+    }
+
+    /** @return null se o PC não respondeu */
+    private Health askHealth(String base) {
+        byte[] random = new byte[16];
+        new SecureRandom().nextBytes(random);
+        String nonce = hex(random);
+        String body = get(base + "/health?nonce=" + nonce, null);
+        if (body == null) return null;
+        Health health = new Health();
+        try {
+            org.json.JSONObject reply = new org.json.JSONObject(body);
+            String id = reply.optString("id", "");
+            health.outdated = id.isEmpty();
+            String saved = prefs.getString("token." + id, null);
+            if (saved != null && proof(saved, nonce).equals(reply.optString("proof", ""))) health.token = saved;
+            return health;
+        } catch (org.json.JSONException notBoost) {
+            return null; // outro servidor nessa porta
+        }
+    }
+
+    private static String fullHealth(String base, String token) {
+        return get(base + "/health", token);
+    }
+
+    /** HMAC-SHA256(chave, nonce) em hexadecimal: o mesmo cálculo de boost-server/src/pairing.js. */
+    static String proof(String token, String nonce) {
+        try {
+            Mac mac = Mac.getInstance("HmacSHA256");
+            mac.init(new SecretKeySpec(token.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+            return hex(mac.doFinal(nonce.getBytes(StandardCharsets.UTF_8)));
+        } catch (GeneralSecurityException impossible) {
+            throw new IllegalStateException(impossible);
+        }
+    }
+
+    private static String hex(byte[] bytes) {
+        StringBuilder out = new StringBuilder(bytes.length * 2);
+        for (byte value : bytes) out.append(Character.forDigit((value >> 4) & 15, 16)).append(Character.forDigit(value & 15, 16));
+        return out.toString();
+    }
+
+    private static String get(String url, String token) {
         HttpURLConnection connection = null;
         try {
-            connection = (HttpURLConnection) new URL(base + "/health").openConnection();
+            connection = (HttpURLConnection) new URL(url).openConnection();
             connection.setConnectTimeout(CONNECT_TIMEOUT_MS);
             connection.setReadTimeout(HEALTH_READ_TIMEOUT_MS);
+            if (token != null) connection.setRequestProperty("Authorization", "Bearer " + token);
             if (connection.getResponseCode() != 200) return null;
             return readAll(connection.getInputStream());
         } catch (IOException error) {
@@ -356,7 +485,8 @@ final class LocalBoost {
     private void pushUpstreams() {
         String current = server;
         String list = upstreams;
-        if (current == null || "[]".equals(list)) return;
+        String key = token;
+        if (current == null || key == null || "[]".equals(list)) return;
         HttpURLConnection connection = null;
         try {
             connection = (HttpURLConnection) new URL(current + "/upstreams").openConnection();
@@ -364,6 +494,7 @@ final class LocalBoost {
             connection.setReadTimeout(3000);
             connection.setRequestMethod("POST");
             connection.setRequestProperty("Content-Type", "application/json");
+            connection.setRequestProperty("Authorization", "Bearer " + key);
             connection.setDoOutput(true);
             try (OutputStream output = connection.getOutputStream()) {
                 output.write(("{\"addons\":" + list + "}").getBytes(StandardCharsets.UTF_8));
@@ -386,7 +517,11 @@ final class LocalBoost {
             Log.i(TAG, "proxy do add-on em http://127.0.0.1:" + PROXY_PORT);
             while (!socket.isClosed()) {
                 Socket client = socket.accept();
-                workers.execute(() -> handle(client));
+                try {
+                    workers.execute(() -> handle(client));
+                } catch (RejectedExecutionException closing) {
+                    client.close();
+                }
             }
         } catch (IOException error) {
             if (proxy != null) Log.w(TAG, "proxy parou", error);
@@ -425,7 +560,14 @@ final class LocalBoost {
     /** Streams do PC, ou lista vazia na hora se ele não estiver disponível. */
     private String forwardStreams(String path) {
         String current = server;
+        String key = token;
         if (current == null) return EMPTY;
+        if (key == null) { // ainda não conferido nesta sessão, ou não pareado
+            if (needsPairing || outdated || !prefs.getBoolean("paired", false)) return EMPTY;
+            Health answer = askHealth(current);
+            key = answer != null ? answer.token : null;
+            if (key == null) return EMPTY;
+        }
         boolean recentlyFailed = !online && System.currentTimeMillis() - lastFailAt < RETRY_AFTER_FAIL_MS;
         if (recentlyFailed) return EMPTY;
         HttpURLConnection connection = null;
@@ -433,7 +575,10 @@ final class LocalBoost {
             connection = (HttpURLConnection) new URL(current + path).openConnection();
             connection.setConnectTimeout(CONNECT_TIMEOUT_MS);
             connection.setReadTimeout(STREAM_READ_TIMEOUT_MS);
-            if (connection.getResponseCode() != 200) return EMPTY;
+            connection.setRequestProperty("Authorization", "Bearer " + key);
+            int code = connection.getResponseCode();
+            if (code == 401) token = null; // chave trocada no PC: a próxima verificação pede o código
+            if (code != 200) return EMPTY;
             String body = readAll(connection.getInputStream());
             online = true;
             return body;
@@ -463,7 +608,7 @@ final class LocalBoost {
         String status = code == 200 ? "OK" : code == 204 ? "No Content" : "Not Found";
         String head = "HTTP/1.1 " + code + " " + status + "\r\n"
                 + "Content-Type: application/json; charset=utf-8\r\n"
-                + "Access-Control-Allow-Origin: *\r\n"
+                + "Access-Control-Allow-Origin: https://appassets.androidplatform.net\r\n"
                 + "Access-Control-Allow-Headers: *\r\n"
                 + "Cache-Control: no-store\r\n"
                 + "Content-Length: " + bytes.length + "\r\n"

@@ -63,6 +63,11 @@ android {
         targetCompatibility JavaVersion.VERSION_17
     }
 
+    testOptions {
+        // os testes cobrem regras puras; o que tocar no Android devolve o valor padrão
+        unitTests.returnDefaultValues = true
+    }
+
     packagingOptions {
         jniLibs {
             // o streaming server é um executável empacotado como .so: precisa ser extraído
@@ -80,6 +85,7 @@ dependencies {
     implementation 'androidx.media3:media3-ui:1.6.1'
     // QR code da tela "Entrar com Google" (só o codificador, sem câmera)
     implementation 'com.google.zxing:core:3.5.3'
+    testImplementation 'junit:junit:4.13.2'
 }
 
 // Copia o build web (pnpm build, pasta ../../build) para os assets do APK.

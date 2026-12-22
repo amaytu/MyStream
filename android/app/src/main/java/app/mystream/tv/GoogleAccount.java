@@ -132,6 +132,15 @@ final class GoogleAccount {
         worker.execute(() -> {
             try {
                 JSONObject codes = postForm(DEVICE_CODE_URL, "client_id=" + enc(BuildConfig.GOOGLE_CLIENT_ID) + "&scope=" + enc(SCOPES));
+                if (generation != loginGeneration) return; // a pessoa desistiu ("Agora não")
+                if (codes.has("error")) {
+                    // ID de cliente errado, apagado ou do tipo errado: tentar de novo não resolve
+                    Log.e(TAG, "login recusado pelo Google: " + codes);
+                    state = "error";
+                    errorCode = "config";
+                    error = "O login do Google não está configurado certo neste app. Dá para usar sem conta.";
+                    return;
+                }
                 userCode = codes.getString("user_code");
                 // a resposta do Google usa "verification_url" (a RFC 8628 chama de verification_uri)
                 verificationUrl = codes.optString("verification_url", codes.optString("verification_uri", "https://www.google.com/device"));
@@ -279,17 +288,36 @@ final class GoogleAccount {
 
     // ---------------------------------------------------------------- Drive (pasta appData)
 
-    /** Conteúdo do arquivo de sincronização, ou "" se ainda não existe. */
+    /**
+     * Conteúdo do arquivo de sincronização, ou "" SÓ se ele ainda não existe. Qualquer erro vira
+     * exceção: a página entende "" como "nuvem vazia" e grava os dados desta TV por cima.
+     */
     String download() throws IOException {
-        String id = fileId();
-        if (id == null) return "";
-        HttpURLConnection connection = open(DRIVE_FILES + "/" + id + "?alt=media", "GET");
-        try {
-            if (connection.getResponseCode() == 404) return "";
-            return read(connection);
-        } finally {
-            connection.disconnect();
+        for (int attempt = 0; ; attempt++) {
+            String id = fileId();
+            if (id == null) return "";
+            HttpURLConnection connection = open(DRIVE_FILES + "/" + id + "?alt=media", "GET");
+            try {
+                int code = connection.getResponseCode();
+                if (code == 404 && attempt == 0) {
+                    // o id guardado não vale mais (arquivo recriado por outra TV): procura de novo
+                    prefs.edit().remove("fileId").apply();
+                    continue;
+                }
+                return readOk(connection);
+            } finally {
+                connection.disconnect();
+            }
         }
+    }
+
+    /** Corpo da resposta; erro do Drive (401, 403 de cota, 5xx…) vira exceção. */
+    private String readOk(HttpURLConnection connection) throws IOException {
+        int code = connection.getResponseCode();
+        String body = read(connection);
+        if (code >= 200 && code < 300) return body;
+        if (code == 401) accessToken = null; // a próxima chamada pega um token novo
+        throw new IOException("Drive HTTP " + code + ": " + body);
     }
 
     void upload(String json) throws IOException {
@@ -316,8 +344,7 @@ final class GoogleAccount {
             output.write(body);
         }
         try {
-            int code = connection.getResponseCode();
-            if (code < 200 || code >= 300) throw new IOException("Drive HTTP " + code + ": " + read(connection));
+            readOk(connection);
         } finally {
             connection.disconnect();
         }
@@ -328,10 +355,10 @@ final class GoogleAccount {
         String cached = prefs.getString("fileId", null);
         if (cached != null) return cached;
         String query = enc("name='" + SYNC_FILE + "' and trashed=false");
-        HttpURLConnection connection = open(DRIVE_FILES + "?spaces=appDataFolder&fields=files(id)&q=" + query, "GET");
+        HttpURLConnection connection = open(DRIVE_FILES + "?spaces=appDataFolder&fields=files(id)&orderBy=modifiedTime%20desc&q=" + query, "GET");
         try {
-            JSONObject list = new JSONObject(read(connection));
-            if (list.optJSONArray("files") == null || list.getJSONArray("files").length() == 0) return null;
+            JSONObject list = new JSONObject(readOk(connection));
+            if (list.getJSONArray("files").length() == 0) return null;
             String id = list.getJSONArray("files").getJSONObject(0).getString("id");
             prefs.edit().putString("fileId", id).apply();
             return id;

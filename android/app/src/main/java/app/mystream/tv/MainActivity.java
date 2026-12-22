@@ -12,7 +12,8 @@ import android.os.Bundle;
 import android.speech.RecognizerIntent;
 import android.view.KeyEvent;
 import android.view.View;
-import android.view.WindowManager;
+import android.view.ViewGroup;
+import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
@@ -40,7 +41,11 @@ public class MainActivity extends Activity {
     private static final int VOICE_REQUEST = 1;
     private static final int PLAYER_REQUEST = 2;
 
-    private WebView webView;
+    private static final String STATE_CRASHED = "crashed";
+
+    private WebView webView; // null só entre a queda do processo da página e a recriação da tela
+    private boolean resumed;
+    private boolean reloadAfterCrash;
     // para o player avisar a página sem fechar (próximo episódio)
     private static java.lang.ref.WeakReference<MainActivity> instance;
 
@@ -49,9 +54,10 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         instance = new java.lang.ref.WeakReference<>(this);
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        // sem FLAG_KEEP_SCREEN_ON aqui: parado nos menus, a TV usa o protetor de tela dela (evita
+        // marcar painel OLED). O player é quem mantém a tela ligada.
 
-        startService(new Intent(this, StreamingServerService.class));
+        startStreamingServer(this);
         // PC Boost: acha o servidor do PC na rede e expõe o add-on dele em 127.0.0.1:11471
         LocalBoost.get(this).start();
 
@@ -64,6 +70,8 @@ public class MainActivity extends Activity {
         webView.setFocusable(true);
         webView.setFocusableInTouchMode(true);
 
+        // só no APK de debug: chrome://inspect no PC abre a interface da TV
+        if ((getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) WebView.setWebContentsDebuggingEnabled(true);
         WebSettings settings = webView.getSettings();
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
@@ -90,15 +98,44 @@ public class MainActivity extends Activity {
                 // links externos (ex.: sites de addon) não abrem dentro do app
                 return !"appassets.androidplatform.net".equals(url.getHost());
             }
+
+            // Android 8+: a TV matou o processo da página (memória). Sem tratar, o app inteiro cai.
+            // O WebView morto não volta: sai da tela e a Activity é recriada, sem mexer no player.
+            @Override
+            public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
+                android.util.Log.w("MyStreamTV", "processo da página caiu; recarregando");
+                if (view == webView) webView = null;
+                if (view.getParent() instanceof ViewGroup) ((ViewGroup) view.getParent()).removeView(view);
+                view.destroy();
+                reloadAfterCrash = true;
+                if (resumed) rebuild();
+                return true;
+            }
         });
 
         setContentView(webView);
-        if (savedInstanceState != null) {
+        if (savedInstanceState != null && !savedInstanceState.getBoolean(STATE_CRASHED, false)) {
             webView.restoreState(savedInstanceState);
         } else {
             webView.loadUrl(APP_URL);
         }
         webView.requestFocus();
+    }
+
+    /** Recria a tela depois que o processo da página caiu (com o player aberto, espera voltar). */
+    private void rebuild() {
+        if (isFinishing()) return;
+        recreate();
+    }
+
+    /** Liga o servidor de torrents se ele não estiver rodando (o serviço ignora se já estiver). */
+    static void startStreamingServer(Activity activity) {
+        try {
+            activity.startService(new Intent(activity, StreamingServerService.class));
+        } catch (IllegalStateException background) {
+            // Android 8+: app já em segundo plano; onResume tenta de novo
+            android.util.Log.w("MyStreamTV", "servidor de streaming: " + background.getMessage());
+        }
     }
 
     @Override
@@ -126,11 +163,12 @@ public class MainActivity extends Activity {
                 startVoiceSearch();
                 return true;
             case KeyEvent.KEYCODE_BACK:
+                if (webView == null) return true;
                 // A página trata primeiro (ex.: subtelas de perfis, fora do histórico); senão
                 // Voltar sobe um nível no app; na raiz, sai.
                 webView.evaluateJavascript(BACK_HOOK, handled -> {
                     if ("true".equals(handled)) return;
-                    if (webView.canGoBack()) {
+                    if (webView != null && webView.canGoBack()) {
                         webView.goBack();
                     } else {
                         finish();
@@ -215,6 +253,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (webView == null) return; // a página caiu; vai ser recarregada
         if (requestCode == PLAYER_REQUEST) {
             if (data != null && data.getBooleanExtra(PlayerActivity.RESULT_SILENT, false)) return;
             // devolve o ponto onde parou para o app web salvar o progresso (Continuar assistindo)
@@ -245,19 +284,29 @@ public class MainActivity extends Activity {
     @Override
     protected void onSaveInstanceState(Bundle outState) {
         super.onSaveInstanceState(outState);
-        webView.saveState(outState);
+        outState.putBoolean(STATE_CRASHED, webView == null);
+        if (webView != null) webView.saveState(outState);
     }
 
     @Override
     protected void onPause() {
         super.onPause();
-        webView.onPause();
+        resumed = false;
+        if (webView != null) webView.onPause();
     }
 
     @Override
     protected void onResume() {
         super.onResume();
+        resumed = true;
+        if (reloadAfterCrash) {
+            reloadAfterCrash = false;
+            rebuild();
+            return;
+        }
         webView.onResume();
+        // o Android derruba serviços de app em segundo plano: na volta, liga de novo
+        startStreamingServer(this);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT) enterFullscreen();
         // atualização automática: no máximo uma consulta ao GitHub a cada 6 h
         AppUpdater.get(this).check(false);
@@ -265,9 +314,15 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
-        webView.destroy();
-        stopService(new Intent(this, StreamingServerService.class));
-        LocalBoost.get(this).stop();
+        if (webView != null) {
+            webView.destroy();
+            webView = null;
+        }
+        // recriando a tela (página caiu): o servidor e o PC Boost continuam
+        if (!isChangingConfigurations()) {
+            stopService(new Intent(this, StreamingServerService.class));
+            LocalBoost.get(this).stop();
+        }
         super.onDestroy();
     }
 }

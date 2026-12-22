@@ -142,7 +142,7 @@ final class SubtitleLoader {
 
         String text = decode(bytes);
         String mimeType;
-        String head = text.trim().replace("﻿", "");
+        String head = text.trim().replace("\uFEFF", "");
         if (head.startsWith("WEBVTT")) mimeType = MimeTypes.TEXT_VTT;
         else if (head.contains("[Script Info]") || head.contains("Dialogue:")) mimeType = MimeTypes.TEXT_SSA;
         else if (head.contains("-->")) mimeType = MimeTypes.APPLICATION_SUBRIP;

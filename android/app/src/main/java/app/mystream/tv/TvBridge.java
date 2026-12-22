@@ -24,7 +24,7 @@ public class TvBridge {
     /**
      * PC Boost (Ajustes): estado atual. JSON:
      * { mode: auto|linked|manual, server, name, linkedName, online, checking, library, version,
-     *   found: [{ name, url, online }] }
+     *   needsPairing, outdated, pairError: null|wrong|locked|failed, found: [{ name, url, online }] }
      */
     @JavascriptInterface
     public String boostStatus() {
@@ -48,6 +48,12 @@ public class TvBridge {
     @JavascriptInterface
     public void setBoostServer(String url) {
         LocalBoost.get(context).setManualServer(url);
+    }
+
+    /** Código de 6 dígitos que aparece no PC (uma vez por PC). O resultado vem no boostStatus. */
+    @JavascriptInterface
+    public void boostPair(String code) {
+        LocalBoost.get(context).pair(code);
     }
 
     /** Desvincula: volta a usar qualquer PC da rede automaticamente. */

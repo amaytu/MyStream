@@ -74,6 +74,11 @@ public class PlayerActivity extends Activity {
     // fonte que já está recebendo dados ganha mais tempo (verifica de novo a cada 10 s, até 45 s)
     private static final long PROGRESS_RECHECK_MS = 10000;
     private static final long MAX_PATIENCE_MS = 45000;
+    // torrent com peers ganha mais tempo que um link direto, mas não a vida toda
+    private static final long TORRENT_PATIENCE_MS = 90000;
+    // travou no meio do filme: sem receber nada por 45 s, ou 2 min sem voltar a tocar
+    private static final long STALL_NO_DATA_MS = 45000;
+    private static final long STALL_MAX_MS = 120000;
     private static final java.util.regex.Pattern LOCAL_TORRENT = java.util.regex.Pattern.compile("^(http://127\\.0\\.0\\.1:\\d+/)([0-9a-f]{40})/");
     // Legendado: o vídeo já carrega enquanto a legenda baixa; só dá play sem legenda depois disso
     private static final long SUBTITLE_WAIT_MS = 7000;
@@ -184,6 +189,12 @@ public class PlayerActivity extends Activity {
     private boolean sourceReady;
     private long sourceStartedAt;
     private boolean serverRetried;
+    // travada no meio do filme: desde quando, até onde o buffer foi e quando ele andou
+    private long stallSince;
+    private long stallBuffered;
+    private long stallProgressAt;
+    // fora da frente (Home, outro app): nada pode começar a tocar atrás da tela
+    private boolean stopped;
     // a fonte atual já foi conferida: tem vídeo que esta TV decodifica
     private boolean videoChecked;
     // as faixas desta fonte já foram conferidas atrás de legenda do Brasil embutida
@@ -193,6 +204,12 @@ public class PlayerActivity extends Activity {
     private SubtitleLoader.Result skippedSubtitle;
     private TextView loadingHint;
     private int jokeIndex;
+
+    // painel "Áudio e legendas"
+    private android.widget.ScrollView tracksPanel;
+    private LinearLayout tracksList;
+    private final java.util.ArrayList<TrackRow> trackRows = new java.util.ArrayList<>();
+    private int trackFocus;
 
     // pular abertura/resumo e hora dos créditos (ms; -1 = sem dado)
     private long introStart = -1, introEnd = -1, recapStart = -1, recapEnd = -1, outroStart = -1;
@@ -205,6 +222,7 @@ public class PlayerActivity extends Activity {
     private boolean showSubtitles;
     private boolean playStarted;
     private boolean subtitleApplied;
+    private boolean subtitlesChosen; // a pessoa escolheu a legenda no painel
     private boolean loadingSubtitles;
     private final java.util.ArrayList<String> subtitleQueue = new java.util.ArrayList<>();
     private final java.util.HashSet<String> triedSubtitles = new java.util.HashSet<>();
@@ -255,6 +273,8 @@ public class PlayerActivity extends Activity {
         FrameLayout.LayoutParams skipParams = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.END);
         skipParams.setMargins(0, 0, dp(48), dp(96));
         root.addView(skipButton, skipParams);
+        tracksPanel = buildTracksPanel();
+        root.addView(tracksPanel, new FrameLayout.LayoutParams(dp(380), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.END));
         message = text(18, Color.WHITE, false);
         message.setGravity(Gravity.CENTER);
         message.setVisibility(View.GONE);
@@ -282,6 +302,12 @@ public class PlayerActivity extends Activity {
                                         .setConnectTimeoutMs(15000)
                                         .setReadTimeoutMs(45000)
                                         .setAllowCrossProtocolRedirects(true))))
+                // pausa quando outro app (ou o Assistente) toma o áudio e quando o fone desconecta
+                .setAudioAttributes(new androidx.media3.common.AudioAttributes.Builder()
+                        .setUsage(androidx.media3.common.C.USAGE_MEDIA)
+                        .setContentType(androidx.media3.common.C.AUDIO_CONTENT_TYPE_MOVIE)
+                        .build(), true)
+                .setHandleAudioBecomingNoisy(true)
                 .build();
         video.setPlayer(player);
         player.addListener(new Player.Listener() {
@@ -292,7 +318,8 @@ public class PlayerActivity extends Activity {
                     handler.removeCallbacks(startupWatchdog);
                 }
                 // legendado esperando a legenda: o vídeo já está pronto, mas o loading continua
-                if (state == Player.STATE_READY && player.getPlayWhenReady()) loading.setVisibility(View.GONE);
+                // (playStarted sem playWhenReady: outro app ficou com o áudio; aparece pausado)
+                if (state == Player.STATE_READY && (player.getPlayWhenReady() || playStarted && !stopped)) loading.setVisibility(View.GONE);
                 // travou para carregar no meio do filme: loading no centro, por cima da imagem
                 buffering.setVisibility(state == Player.STATE_BUFFERING && loading.getVisibility() != View.VISIBLE ? View.VISIBLE : View.GONE);
                 if (state == Player.STATE_ENDED && url != null) {
@@ -456,6 +483,7 @@ public class PlayerActivity extends Activity {
         error = null;
         playStarted = false;
         subtitleApplied = false;
+        subtitlesChosen = false;
         loadingSubtitles = false;
         subtitleQueue.clear();
         triedSubtitles.clear();
@@ -463,6 +491,9 @@ public class PlayerActivity extends Activity {
         nextPrompted = false;
         nextDismissed = false;
         message.setVisibility(View.GONE);
+        handler.removeCallbacks(closeAfterMessage);
+        closeTracks();
+        stallSince = 0;
         startJokes();
         fallbackUrls.clear();
         if (fallbacks != null) fallbackUrls.addAll(fallbacks);
@@ -476,7 +507,7 @@ public class PlayerActivity extends Activity {
         skippedSegment = -1;
         skipButton.setVisibility(View.GONE);
         handler.removeCallbacks(startupWatchdog);
-        if (!fallbackUrls.isEmpty()) handler.postDelayed(startupWatchdog, STARTUP_TIMEOUT_MS);
+        handler.postDelayed(startupWatchdog, STARTUP_TIMEOUT_MS);
         // Legendado: português (embutido no vídeo ou baixado). Dublado: sem legenda.
         // Áudio: dublado = português; legendado = o original. Sem isso, arquivo "Dual Audio" tocava
         // a faixa marcada como padrão (ex.: anime em inglês).
@@ -484,6 +515,7 @@ public class PlayerActivity extends Activity {
                 .setPreferredTextLanguages("pt-BR", "pob", "pt", "por")
                 .setPreferredAudioLanguages(audioPreference(audioLanguages, showSubtitles))
                 .setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_TEXT, !showSubtitles)
+                .clearOverridesOfType(androidx.media3.common.C.TRACK_TYPE_AUDIO)
                 .clearOverridesOfType(androidx.media3.common.C.TRACK_TYPE_TEXT)
                 .build());
         // O vídeo começa a carregar já. Legendado: o play espera a legenda (que baixa em
@@ -599,9 +631,10 @@ public class PlayerActivity extends Activity {
 
     // ---------- troca automática de fonte / erros ----------
 
-    // a fonte não ficou pronta a tempo: tenta a reserva (sem sair da tela de carregamento)
+    // A fonte não ficou pronta a tempo: tenta a reserva (sem sair da tela de carregamento). Sem
+    // reserva, espera até o limite e avisa: a tela de carregamento nunca fica para sempre.
     private final Runnable startupWatchdog = () -> {
-        if (url == null || sourceReady || fallbackUrls.isEmpty()) return;
+        if (url == null || sourceReady) return;
         final String checking = url;
         final long elapsed = System.currentTimeMillis() - sourceStartedAt;
         java.util.regex.Matcher torrent = LOCAL_TORRENT.matcher(checking);
@@ -611,23 +644,61 @@ public class PlayerActivity extends Activity {
             new Thread(() -> {
                 boolean alive = torrentAlive(stats);
                 handler.post(() -> {
-                    if (url == null || !checking.equals(url) || sourceReady || fallbackUrls.isEmpty()) return;
+                    if (url == null || !checking.equals(url) || sourceReady) return;
                     // vivo (peers/baixando): continua esperando — trocar recomeçaria do zero numa
                     // fonte quase sempre pior. Só troca torrent morto (sem peers e sem download).
-                    if (alive) handler.postDelayed(this.startupWatchdog, PROGRESS_RECHECK_MS);
-                    else switchSource("torrent sem conexões");
+                    if (keepWaiting(alive, elapsed, TORRENT_PATIENCE_MS, !fallbackUrls.isEmpty())) handler.postDelayed(this.startupWatchdog, PROGRESS_RECHECK_MS);
+                    else giveUpSource(alive ? "torrent lento demais" : "torrent sem conexões");
                 });
             }, "torrent-stats").start();
             return;
         }
         // Link direto (debrid/HTTP): já chegando dados? espera mais um pouco
         boolean receiving = player.getTotalBufferedDuration() > 0 || player.getBufferedPosition() > player.getCurrentPosition();
-        if (receiving && elapsed < MAX_PATIENCE_MS) {
+        if (keepWaiting(receiving, elapsed, MAX_PATIENCE_MS, !fallbackUrls.isEmpty())) {
             handler.postDelayed(this.startupWatchdog, PROGRESS_RECHECK_MS);
             return;
         }
-        switchSource("fonte lenta");
+        giveUpSource("fonte lenta");
     };
+
+    /** Vale esperar mais? Fonte viva, até o limite dela; morta, só se não há outra para tentar. */
+    static boolean keepWaiting(boolean alive, long elapsedMs, long patienceMs, boolean hasReserve) {
+        if (alive) return elapsedMs < patienceMs;
+        return !hasReserve && elapsedMs < MAX_PATIENCE_MS;
+    }
+
+    private void giveUpSource(String reason) {
+        stallSince = 0;
+        if (!fallbackUrls.isEmpty()) {
+            switchSource(reason);
+            return;
+        }
+        android.util.Log.w("MyStreamPlayer", reason + "; sem reserva");
+        error = "SOURCE_TIMEOUT";
+        showFatal("Esta fonte parou de responder. Tente de novo em instantes.");
+    }
+
+    /** Travou no meio do filme e não volta: troca de fonte no mesmo ponto (ou avisa e fecha). */
+    private void checkStall() {
+        boolean stalled = player != null && url != null && sourceReady && !stopped && player.getPlayWhenReady()
+                && player.getPlaybackState() == Player.STATE_BUFFERING && message.getVisibility() != View.VISIBLE;
+        if (!stalled) {
+            stallSince = 0;
+            return;
+        }
+        long now = System.currentTimeMillis();
+        long buffered = player.getBufferedPosition();
+        if (stallSince == 0) {
+            stallSince = now;
+            stallProgressAt = now;
+            stallBuffered = buffered;
+        } else if (buffered > stallBuffered) {
+            stallProgressAt = now;
+            stallBuffered = buffered;
+        }
+        if (now - stallProgressAt >= STALL_NO_DATA_MS || now - stallSince >= STALL_MAX_MS) giveUpSource("travou no meio do vídeo");
+    }
 
     // peers conectados ou download andando segundo o servidor local
     private static boolean torrentAlive(String statsUrl) {
@@ -651,10 +722,14 @@ public class PlayerActivity extends Activity {
     }
 
     private void switchSource(String reason) {
+        if (fallbackUrls.isEmpty()) return;
         String reserve = fallbackUrls.remove(0);
         android.util.Log.i("MyStreamPlayer", reason + "; trocando para a reserva " + reserve);
         url = reserve;
         sourceReady = false;
+        if (showSubtitles) subtitlesChosen = false; // a faixa escolhida era do outro arquivo
+        videoChecked = false; // outro arquivo: confere de novo se esta TV decodifica o vídeo
+        stallSince = 0;
         sourceStartedAt = System.currentTimeMillis();
         long position = playStarted && player.getCurrentPosition() > 0 ? player.getCurrentPosition() : startMs;
         nextJoke();
@@ -670,7 +745,7 @@ public class PlayerActivity extends Activity {
         }
         prepare(currentSubtitle, position, playStarted || !showSubtitles);
         handler.removeCallbacks(startupWatchdog);
-        if (!fallbackUrls.isEmpty()) handler.postDelayed(startupWatchdog, FALLBACK_TIMEOUT_MS);
+        handler.postDelayed(startupWatchdog, FALLBACK_TIMEOUT_MS);
     }
 
     private void handlePlaybackError(PlaybackException exception) {
@@ -685,9 +760,12 @@ public class PlayerActivity extends Activity {
             serverRetried = true;
             android.util.Log.i("MyStreamPlayer", "servidor de streaming caiu; ligando de novo");
             nextJoke();
-            startService(new Intent(this, StreamingServerService.class));
+            MainActivity.startStreamingServer(this);
+            final String retrying = url;
             final long position = playStarted ? player.getCurrentPosition() : startMs;
-            handler.postDelayed(() -> prepare(currentSubtitle, position, playStarted || !showSubtitles), 3000);
+            handler.postDelayed(() -> {
+                if (retrying.equals(url)) prepare(currentSubtitle, position, playStarted || !showSubtitles);
+            }, 3000);
             return;
         }
         if (!fallbackUrls.isEmpty()) {
@@ -734,8 +812,11 @@ public class PlayerActivity extends Activity {
         handler.removeCallbacks(startupWatchdog);
         message.setText(text);
         message.setVisibility(View.VISIBLE);
-        handler.postDelayed(PlayerActivity.this::finish, 3500);
+        handler.removeCallbacks(closeAfterMessage);
+        handler.postDelayed(closeAfterMessage, 3500);
     }
+
+    private final Runnable closeAfterMessage = this::finish;
 
     private boolean isOnline() {
         android.net.ConnectivityManager connectivity = (android.net.ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
@@ -883,6 +964,180 @@ public class PlayerActivity extends Activity {
                 .build());
     }
 
+    // ---------- painel "Áudio e legendas" ----------
+
+    /** Uma opção do painel: faixa de áudio, faixa de legenda ou "Desligada" (group = null). */
+    private static final class TrackRow {
+        TextView view;
+        int type;
+        androidx.media3.common.Tracks.Group group;
+        int index;
+        boolean selected;
+    }
+
+    private android.widget.ScrollView buildTracksPanel() {
+        android.widget.ScrollView panel = new android.widget.ScrollView(this);
+        panel.setBackgroundColor(0xF214161A);
+        panel.setFocusable(false);
+        panel.setVisibility(View.GONE);
+        tracksList = new LinearLayout(this);
+        tracksList.setOrientation(LinearLayout.VERTICAL);
+        tracksList.setPadding(dp(28), dp(34), dp(40), dp(34));
+        panel.addView(tracksList, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        return panel;
+    }
+
+    private boolean tracksOpen() {
+        return tracksPanel != null && tracksPanel.getVisibility() == View.VISIBLE;
+    }
+
+    private void openTracks() {
+        if (player == null || url == null) return;
+        fillTracks();
+        if (trackRows.isEmpty()) return;
+        trackFocus = 0;
+        for (int i = trackRows.size() - 1; i >= 0; i--) if (trackRows.get(i).selected) trackFocus = i;
+        styleTracks();
+        overlay.setVisibility(View.GONE);
+        nextSelected = false;
+        updateNext();
+        tracksPanel.scrollTo(0, 0);
+        tracksPanel.setVisibility(View.VISIBLE);
+    }
+
+    private void closeTracks() {
+        if (tracksPanel != null) tracksPanel.setVisibility(View.GONE);
+    }
+
+    private void fillTracks() {
+        trackRows.clear();
+        tracksList.removeAllViews();
+        androidx.media3.common.Tracks tracks = player.getCurrentTracks();
+        addTrackTitle("Áudio");
+        addTracks(tracks, androidx.media3.common.C.TRACK_TYPE_AUDIO);
+        addTrackTitle("Legendas");
+        boolean noText = !tracks.isTypeSelected(androidx.media3.common.C.TRACK_TYPE_TEXT);
+        addTrackRow("Desligadas", androidx.media3.common.C.TRACK_TYPE_TEXT, null, 0, noText);
+        addTracks(tracks, androidx.media3.common.C.TRACK_TYPE_TEXT);
+    }
+
+    private void addTracks(androidx.media3.common.Tracks tracks, int type) {
+        for (androidx.media3.common.Tracks.Group group : tracks.getGroups()) {
+            if (group.getType() != type) continue;
+            for (int i = 0; i < group.length; i++) {
+                if (!group.isTrackSupported(i)) continue; // esta TV não toca
+                androidx.media3.common.Format format = group.getTrackFormat(i);
+                String detail = isDownloadedSubtitle(format) ? "baixada" : format.label;
+                addTrackRow(trackLabel(format.language, detail, format.channelCount), type, group, i, group.isTrackSelected(i));
+            }
+        }
+    }
+
+    /** "Português (Brasil) · 5.1 · Comentários do diretor" */
+    static String trackLabel(String language, String detail, int channels) {
+        String name = "Sem nome";
+        if (language != null && !language.isEmpty() && !"und".equals(language)) {
+            // "pob" é como os arquivos marcam o português do Brasil
+            Locale locale = Locale.forLanguageTag("pob".equals(language) ? "pt-BR" : language.replace('_', '-'));
+            String shown = locale.getDisplayName(new Locale("pt", "BR"));
+            name = shown.isEmpty() ? language : shown.substring(0, 1).toUpperCase(Locale.ROOT) + shown.substring(1);
+        } else if (detail != null && !detail.trim().isEmpty()) {
+            name = detail.trim();
+            detail = null;
+        }
+        if (channels >= 6) name += channels >= 8 ? " · 7.1" : " · 5.1";
+        if (detail != null && !detail.trim().isEmpty() && !detail.trim().equalsIgnoreCase(name)) name += " · " + detail.trim();
+        return name;
+    }
+
+    private void addTrackTitle(String title) {
+        TextView view = text(14, MUTED, true);
+        view.setText(title);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        params.topMargin = trackRows.isEmpty() ? 0 : dp(22);
+        params.bottomMargin = dp(8);
+        tracksList.addView(view, params);
+    }
+
+    private void addTrackRow(String label, int type, androidx.media3.common.Tracks.Group group, int index, boolean selected) {
+        TrackRow row = new TrackRow();
+        row.type = type;
+        row.group = group;
+        row.index = index;
+        row.selected = selected;
+        row.view = text(17, TEXT, true);
+        row.view.setText((selected ? "✓  " : "") + label);
+        row.view.setMaxLines(2);
+        row.view.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        row.view.setPadding(dp(14), dp(11), dp(14), dp(11));
+        GradientDrawable background = new GradientDrawable();
+        background.setCornerRadius(dp(8));
+        row.view.setBackground(background);
+        tracksList.addView(row.view, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        trackRows.add(row);
+    }
+
+    private void styleTracks() {
+        for (int i = 0; i < trackRows.size(); i++) {
+            TextView view = trackRows.get(i).view;
+            boolean focused = i == trackFocus;
+            ((GradientDrawable) view.getBackground()).setColor(focused ? TEXT : Color.TRANSPARENT);
+            view.setTextColor(focused ? OBSIDIAN : TEXT);
+        }
+        View focused = trackRows.get(trackFocus).view;
+        focused.post(() -> tracksPanel.requestChildRectangleOnScreen(tracksList,
+                new android.graphics.Rect(focused.getLeft(), focused.getTop() - dp(40), focused.getRight(), focused.getBottom() + dp(40)), true));
+    }
+
+    private boolean onTracksKey(int keyCode, KeyEvent event) {
+        switch (keyCode) {
+            case KeyEvent.KEYCODE_DPAD_UP:
+                trackFocus = Math.max(0, trackFocus - 1);
+                styleTracks();
+                return true;
+            case KeyEvent.KEYCODE_DPAD_DOWN:
+                trackFocus = Math.min(trackRows.size() - 1, trackFocus + 1);
+                styleTracks();
+                return true;
+            case KeyEvent.KEYCODE_DPAD_CENTER:
+            case KeyEvent.KEYCODE_ENTER:
+            case KeyEvent.KEYCODE_NUMPAD_ENTER:
+                if (event.getRepeatCount() == 0) chooseTrack(trackRows.get(trackFocus));
+                return true;
+            case KeyEvent.KEYCODE_BACK:
+            case KeyEvent.KEYCODE_DPAD_LEFT:
+            case KeyEvent.KEYCODE_CAPTIONS:
+            case KeyEvent.KEYCODE_MEDIA_AUDIO_TRACK:
+            case KeyEvent.KEYCODE_MENU:
+                closeTracks();
+                return true;
+            case KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE:
+                closeTracks();
+                togglePause();
+                return true;
+            default:
+                return isPlayerKey(keyCode) || super.onKeyDown(keyCode, event);
+        }
+    }
+
+    /** Vale para o vídeo aberto; Dublado/Legendado do título continua o que a pessoa escolheu. */
+    private void chooseTrack(TrackRow row) {
+        closeTracks();
+        if (player == null) return;
+        boolean text = row.type == androidx.media3.common.C.TRACK_TYPE_TEXT;
+        androidx.media3.common.TrackSelectionParameters.Builder params = player.getTrackSelectionParameters().buildUpon();
+        params.setTrackTypeDisabled(row.type, row.group == null);
+        if (row.group == null) params.clearOverridesOfType(row.type);
+        else params.setOverrideForType(new androidx.media3.common.TrackSelectionOverride(row.group.getMediaTrackGroup(), row.index));
+        player.setTrackSelectionParameters(params.build());
+        if (text) {
+            // escolha da pessoa: as regras automáticas (Brasil, Portugal, baixada atrasada) não mexem mais
+            showSubtitles = row.group != null;
+            subtitlesChosen = true;
+            subtitleApplied = true;
+        }
+    }
+
     // ---------- legendas ----------
 
     // Português de Portugal: "pt-PT", ou "pt"/"por" com Portugal/Europeu no nome da faixa
@@ -904,7 +1159,7 @@ public class PlayerActivity extends Activity {
 
     /** Legenda embutida de Portugal selecionada: troca por uma do Brasil ou desliga. */
     private void avoidPortugalSubtitle(androidx.media3.common.Tracks tracks) {
-        if (player == null || !showSubtitles) return;
+        if (player == null || !showSubtitles || subtitlesChosen) return;
         androidx.media3.common.Tracks.Group brazil = null;
         int brazilIndex = -1;
         boolean portugalSelected = false;
@@ -967,7 +1222,7 @@ public class PlayerActivity extends Activity {
      * arquivo com a "forçada" e a completa (o ExoPlayer podia escolher a forçada).
      */
     private void preferEmbeddedBrazil(androidx.media3.common.Tracks tracks) {
-        if (player == null || !showSubtitles || embeddedChecked) return;
+        if (player == null || !showSubtitles || subtitlesChosen || embeddedChecked) return;
         if (!tracks.containsType(androidx.media3.common.C.TRACK_TYPE_VIDEO)) return; // faixas do vídeo ainda não chegaram
         embeddedChecked = true;
         useEmbeddedBrazil(tracks);
@@ -1025,10 +1280,7 @@ public class PlayerActivity extends Activity {
         // atrasada. A baixada (que pode ser de outra versão do vídeo) fica de reserva.
         if (useEmbeddedBrazil(player.getCurrentTracks())) {
             skippedSubtitle = subtitle;
-            if (!playStarted) {
-                playStarted = true;
-                player.setPlayWhenReady(true);
-            }
+            if (!playStarted) startPlaying();
             return;
         }
         currentSubtitle = subtitle;
@@ -1044,11 +1296,14 @@ public class PlayerActivity extends Activity {
 
     // a legenda demorou demais: começa sem; se ela chegar depois, entra no mesmo ponto
     private final Runnable subtitleDeadline = () -> {
-        if (player != null && !playStarted) {
-            playStarted = true;
-            player.setPlayWhenReady(true);
-        }
+        if (player != null && !playStarted) startPlaying();
     };
+
+    /** Dá o play, a não ser que o app esteja fora da frente (aí começa na volta: onStart). */
+    private void startPlaying() {
+        playStarted = true;
+        player.setPlayWhenReady(!stopped);
+    }
 
     private void prepare(SubtitleLoader.Result subtitle, long positionMs, boolean play) {
         if (player == null || url == null) return;
@@ -1065,8 +1320,8 @@ public class PlayerActivity extends Activity {
         }
         player.setMediaItem(item.build(), Math.max(0, positionMs));
         player.prepare();
-        if (play) playStarted = true;
-        player.setPlayWhenReady(play);
+        if (play) startPlaying();
+        else player.setPlayWhenReady(false);
     }
 
     // ---------- teclas ----------
@@ -1074,7 +1329,9 @@ public class PlayerActivity extends Activity {
     @Override
     public boolean onKeyDown(int keyCode, KeyEvent event) {
         // esperando a fonte ou a primeira imagem: só Voltar funciona
-        if ((url == null || loading.getVisibility() == View.VISIBLE) && keyCode != KeyEvent.KEYCODE_BACK) return true;
+        // (volume, mudo e desligar seguem para o sistema)
+        if ((url == null || loading.getVisibility() == View.VISIBLE) && isPlayerKey(keyCode)) return true;
+        if (tracksOpen()) return onTracksKey(keyCode, event);
         switch (keyCode) {
             case KeyEvent.KEYCODE_DPAD_CENTER:
             case KeyEvent.KEYCODE_ENTER:
@@ -1090,7 +1347,22 @@ public class PlayerActivity extends Activity {
                 else togglePause();
                 return true;
             case KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE:
+            case KeyEvent.KEYCODE_HEADSETHOOK:
                 togglePause();
+                return true;
+            case KeyEvent.KEYCODE_MEDIA_PLAY:
+                if (!player.getPlayWhenReady()) togglePause();
+                return true;
+            case KeyEvent.KEYCODE_MEDIA_PAUSE:
+                if (player.getPlayWhenReady()) togglePause();
+                return true;
+            case KeyEvent.KEYCODE_MEDIA_STOP:
+                finish();
+                return true;
+            case KeyEvent.KEYCODE_CAPTIONS:
+            case KeyEvent.KEYCODE_MEDIA_AUDIO_TRACK:
+            case KeyEvent.KEYCODE_MENU:
+                openTracks();
                 return true;
             case KeyEvent.KEYCODE_MEDIA_NEXT:
                 if (hasNext) startNext();
@@ -1111,6 +1383,11 @@ public class PlayerActivity extends Activity {
                 selectNext(hasNext);
                 return true;
             case KeyEvent.KEYCODE_DPAD_DOWN:
+                // com a barra na tela, ▼ abre "Áudio e legendas"
+                if (!nextSelected && overlay.getVisibility() == View.VISIBLE) {
+                    openTracks();
+                    return true;
+                }
                 if (nextSelected && isNearEnd()) nextDismissed = true; // não quer o próximo agora
                 selectNext(false);
                 showOverlay(true);
@@ -1134,6 +1411,33 @@ public class PlayerActivity extends Activity {
         return super.onKeyUp(keyCode, event);
     }
 
+    /** Teclas que o player usa (e ignora enquanto carrega); as outras são do sistema. */
+    static boolean isPlayerKey(int keyCode) {
+        switch (keyCode) {
+            case KeyEvent.KEYCODE_DPAD_CENTER:
+            case KeyEvent.KEYCODE_ENTER:
+            case KeyEvent.KEYCODE_NUMPAD_ENTER:
+            case KeyEvent.KEYCODE_DPAD_LEFT:
+            case KeyEvent.KEYCODE_DPAD_RIGHT:
+            case KeyEvent.KEYCODE_DPAD_UP:
+            case KeyEvent.KEYCODE_DPAD_DOWN:
+            case KeyEvent.KEYCODE_HEADSETHOOK:
+            case KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE:
+            case KeyEvent.KEYCODE_MEDIA_PLAY:
+            case KeyEvent.KEYCODE_MEDIA_PAUSE:
+            case KeyEvent.KEYCODE_MEDIA_NEXT:
+            case KeyEvent.KEYCODE_MEDIA_PREVIOUS:
+            case KeyEvent.KEYCODE_MEDIA_FAST_FORWARD:
+            case KeyEvent.KEYCODE_MEDIA_REWIND:
+            case KeyEvent.KEYCODE_CAPTIONS:
+            case KeyEvent.KEYCODE_MEDIA_AUDIO_TRACK:
+            case KeyEvent.KEYCODE_MENU:
+                return true;
+            default:
+                return false;
+        }
+    }
+
     private void holdSeek(int direction, KeyEvent event) {
         long now = System.currentTimeMillis();
         if (seekDirection != direction || event.getRepeatCount() == 0) {
@@ -1153,7 +1457,7 @@ public class PlayerActivity extends Activity {
     }
 
     private void togglePause() {
-        if (player.isPlaying()) {
+        if (player.getPlayWhenReady()) {
             player.pause();
             showOverlay(false);
         } else {
@@ -1214,24 +1518,26 @@ public class PlayerActivity extends Activity {
         final String target = queuedNext.url;
         android.util.Log.i("MyStreamPlayer", "aquecendo o próximo: " + target);
         new Thread(() -> {
-            warmRange(target, "bytes=0-" + (WARM_HEAD_BYTES - 1));
-            warmRange(target, "bytes=-" + WARM_TAIL_BYTES);
+            warmRange(target, "bytes=0-" + (WARM_HEAD_BYTES - 1), WARM_HEAD_BYTES);
+            warmRange(target, "bytes=-" + WARM_TAIL_BYTES, WARM_TAIL_BYTES);
         }, "warm-next").start();
     }
 
     // lê (e descarta) um trecho: o servidor baixa essas peças e o arquivo abre na hora
-    private static void warmRange(String target, String range) {
+    private static void warmRange(String target, String range, int limit) {
         java.net.HttpURLConnection connection = null;
         try {
             connection = (java.net.HttpURLConnection) new java.net.URL(target).openConnection();
             connection.setConnectTimeout(15000);
             connection.setReadTimeout(60000);
             connection.setRequestProperty("Range", range);
+            // servidor que ignora o Range manda o arquivo inteiro (200): não aquece, seria baixar tudo
+            if (connection.getResponseCode() != 206) return;
             byte[] buffer = new byte[64 * 1024];
             try (java.io.InputStream input = connection.getInputStream()) {
-                while (input.read(buffer) >= 0) {
-                    // só puxa os bytes
-                }
+                int total = 0;
+                int read;
+                while (total < limit && (read = input.read(buffer)) >= 0) total += read; // só puxa os bytes
             }
         } catch (Exception error) {
             android.util.Log.w("MyStreamPlayer", "aquecer " + range + " falhou: " + error.getMessage());
@@ -1288,6 +1594,7 @@ public class PlayerActivity extends Activity {
         public void run() {
             updateNext();
             updateSkip();
+            checkStall();
             warmNextIfNearEnd();
             if (player != null && player.isPlaying() && System.currentTimeMillis() - lastProgressAt >= PROGRESS_EVERY_MS) reportProgress();
             if (overlay.getVisibility() == View.VISIBLE) refresh();
@@ -1420,6 +1727,11 @@ public class PlayerActivity extends Activity {
         timesParams.topMargin = dp(10);
         panel.addView(times, timesParams);
 
+        TextView tracksHint = text(14, MUTED, false);
+        tracksHint.setTypeface(sans());
+        tracksHint.setText("▼  Áudio e legendas");
+        times.addView(tracksHint, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
+
         box.addView(panel, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM));
         return box;
     }
@@ -1527,8 +1839,19 @@ public class PlayerActivity extends Activity {
     }
 
     @Override
+    protected void onStart() {
+        super.onStart();
+        stopped = false;
+        // o Android derruba o servidor de torrents com o app em segundo plano
+        if (url != null && url.startsWith("http://127.0.0.1")) MainActivity.startStreamingServer(this);
+        // Saiu enquanto carregava: na volta começa sozinho. No meio do filme, volta pausado.
+        if (player != null && url != null && playStarted && loading.getVisibility() == View.VISIBLE) player.setPlayWhenReady(true);
+    }
+
+    @Override
     protected void onStop() {
         super.onStop();
+        stopped = true;
         if (player != null) player.pause();
     }
 

@@ -56,6 +56,8 @@ final class AppUpdater {
     private volatile long apkSize;
     private volatile int progress; // 0–100
     private volatile String error;
+    // onde deu erro: "check" (silencioso) ou "install" (a pessoa pediu: a tela mostra)
+    private volatile String failedAt;
 
     private AppUpdater(Context context) {
         this.context = context.getApplicationContext();
@@ -106,7 +108,7 @@ final class AppUpdater {
                     .put("notes", notes)
                     .put("progress", progress)
                     .put("lastCheckAt", prefs.getLong("lastCheckAt", 0));
-            if (error != null) status.put("error", error);
+            if (error != null) status.put("error", error).put("failedAt", failedAt);
             return status.toString();
         } catch (JSONException bad) {
             return "{\"state\":\"error\"}";
@@ -153,6 +155,7 @@ final class AppUpdater {
                 if ("available".equals(state)) MainActivity.dispatchEvent("mystream-update", "{\"event\":\"available\"}");
             } catch (IOException | JSONException failure) {
                 Log.w(TAG, "verificação: " + failure.getMessage());
+                failedAt = "check";
                 state = "error";
                 error = "Não deu para procurar atualização agora.";
             } finally {
@@ -187,6 +190,7 @@ final class AppUpdater {
             } catch (IOException failure) {
                 Log.w(TAG, "download: " + failure.getMessage());
                 target.delete();
+                failedAt = "install";
                 state = "error";
                 error = "O download falhou. Tente de novo.";
             }
@@ -233,6 +237,7 @@ final class AppUpdater {
         try {
             context.startActivity(intent);
         } catch (ActivityNotFoundException missing) {
+            failedAt = "install";
             state = "error";
             error = "Esta TV não abriu o instalador. Use o script install-tv do repositório.";
         }
@@ -243,8 +248,10 @@ final class AppUpdater {
             Intent intent = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + context.getPackageName()))
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             context.startActivity(intent);
+            failedAt = "install";
             error = "Permita \"Instalar apps desconhecidos\" para o MyStream e toque em Atualizar de novo.";
         } catch (ActivityNotFoundException missing) {
+            failedAt = "install";
             state = "error";
             error = "Libere \"Fontes desconhecidas\" para o MyStream nas configurações da TV (Segurança) e tente de novo.";
         }
