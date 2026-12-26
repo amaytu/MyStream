@@ -11,6 +11,10 @@ const { markAdCopies } = require('./adCopies');
 // fonte que não responde em 1,5 s já é lenta demais para começar rápido
 const DEFAULT_PROBE = { candidates: 3, timeoutMs: 1500 };
 
+// Addons que não podem ser medidos: o link do FrostStream é da conta da pessoa (plays contados) e
+// respondeu 410 ao player depois de medido. O primeiro acesso ao link tem que ser o do player.
+const NEVER_PROBE = ['com.froststream'];
+
 // Mede o tempo até o primeiro byte pedindo só 1 byte do arquivo.
 const probeHttp = async (url, timeoutMs, fetchImpl) => {
     const controller = new AbortController();
@@ -69,7 +73,7 @@ const selectStreams = async (groups, { audio, device, probe = DEFAULT_PROBE, fet
         // fontes do PC não são medidas: estão na LAN, e o 1º byte de um torrent via PC espera os
         // metadados (a medição de 1,5 s jogaria a fonte mais rápida para o fim da fila)
         // nem as que pedem cabeçalhos: sem eles o site recusa, e a medição diria que está fora do ar
-        const candidates = ranked.slice(0, probe.candidates).filter((item) => item.kind === 'http' && !item.local && !item.needsHeaders);
+        const candidates = ranked.slice(0, probe.candidates).filter((item) => item.kind === 'http' && !item.local && !item.needsHeaders && !NEVER_PROBE.includes(item.addonId));
         const timings = await Promise.all(candidates.map((item) => probeHttp(item.stream.url, probe.timeoutMs, fetchImpl)));
         // Se nenhum respondeu, o problema é a medição (CORS, rede bloqueada), não as fontes:
         // penalizar todos jogaria os melhores para trás dos que nem foram medidos.

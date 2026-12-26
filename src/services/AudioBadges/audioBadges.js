@@ -117,7 +117,7 @@ const saveStored = () => {
     if (typeof saveTimer === 'object' && typeof saveTimer.unref === 'function') saveTimer.unref();
 };
 
-/** { badge, unknown } do que já foi conferido, ou null. unknown: nenhum addon respondeu. */
+/** { badge, unknown } do que já foi conferido, ou null. unknown: sem versão achada, mas faltou resposta de addon. */
 const cached = (key, now = Date.now()) => {
     loadStored();
     const entry = memory.get(key);
@@ -259,8 +259,10 @@ const requestBadge = (addons, type, id, fetchImpl = globalThis.fetch, searchAcco
             report.limited.forEach((addon) => pauseAddon(addon));
             const { badge } = report;
             const ttl = badge === 'dub/leg' ? TTL_BOTH_MS : badge !== null ? TTL_ONE_MS : TTL_NONE_MS;
+            // nada achado, mas algum addon não respondeu: não dá para dizer que o título não tem versão
+            const unknown = report.unknown || (badge === null && report.failed);
             memory.delete(key); // volta para o fim: os mais antigos saem primeiro
-            memory.set(key, { badge, until: Date.now() + (report.failed ? RETRY_FAILED_MS : ttl), unknown: report.unknown, saved: !report.failed });
+            memory.set(key, { badge, until: Date.now() + (report.failed ? RETRY_FAILED_MS : ttl), unknown, saved: !report.failed });
             if (!report.failed) saveStored();
             if (report.missingSubtitles && searchAccounts !== null) tryAccounts(key, report.missingId ?? streamId, searchAccounts);
             pending.delete(key);
