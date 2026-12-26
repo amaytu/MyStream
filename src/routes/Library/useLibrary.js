@@ -13,7 +13,7 @@ const useLibrary = (model, urlParams, queryParams) => {
                 action: 'LoadNextPage',
             }
         }, 'library');
-    }, []);
+    }, [core.transport]);
     const action = React.useMemo(() => ({
         action: 'Load',
         args: {

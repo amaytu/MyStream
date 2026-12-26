@@ -37,9 +37,10 @@ const MetaItem = React.memo(({ className, type, name: originalName, translateId,
     const href = React.useMemo(() => {
         return typeof customHref === 'string' ? customHref : getMetaDetailsHref(deepLinks);
     }, [customHref, deepLinks]);
+    const { onClick } = props;
     const metaItemOnClick = React.useCallback((event) => {
-        if (typeof props.onClick === 'function') {
-            props.onClick(event);
+        if (typeof onClick === 'function') {
+            onClick(event);
         }
 
         if (
@@ -55,7 +56,7 @@ const MetaItem = React.memo(({ className, type, name: originalName, translateId,
             event.preventDefault();
             navigateWithOrigin(href);
         }
-    }, [href, navigateWithOrigin, props.onClick]);
+    }, [href, navigateWithOrigin, onClick]);
     const dismissOnClick = React.useCallback((event) => {
         event.preventDefault();
         event.stopPropagation();

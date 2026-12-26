@@ -69,12 +69,14 @@ const Library = ({ model }) => {
         if (scrollContainerRef.current !== null && library.selected && library.selected.request.page === 1 && library.catalog.length !== 0) {
             scrollContainerRef.current.scrollTop = 0;
         }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- a lista cresce ao rolar; voltar ao topo aí perderia o lugar
     }, [profile.auth, library.selected]);
     React.useEffect(() => {
         // MyStream: em "Assistir mais tarde" fica sem tipo = filmes e séries juntos
         if (model !== 'library' && !library.selected?.type && typeSelect.value) {
             navigate(toPath(typeSelect.value));
         }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- navigate muda a cada rota e empilharia a mesma página duas vezes
     }, [typeSelect.value, library.selected]);
     return (
         <MainNavBars className={styles['library-container']} route={model}>

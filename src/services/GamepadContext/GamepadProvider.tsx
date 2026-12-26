@@ -1,6 +1,6 @@
 // Copyright (C) 2017-2026 Smart code 203358507
 
-import React, { useEffect, useRef, useCallback, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import useToast from 'stremio/common/Toast/useToast';
 import GamepadContext from './GamepadContext';
@@ -95,7 +95,6 @@ const GamepadProvider = ({ enabled, onGuide, children }: GamepadProviderProps) =
 
     const onGamepadConnected = useCallback((e: GamepadEvent) => {
         setControllerType(detectControllerType(e.gamepad));
-        // @ts-expect-error show() expects no arguments
         toast.show({
             type: 'info',
             title: t('GAMEPAD_CONNECTED'),
@@ -108,7 +107,6 @@ const GamepadProvider = ({ enabled, onGuide, children }: GamepadProviderProps) =
             (gp) => gp !== null
         ) as Gamepad[];
         setControllerType(remaining.length > 0 ? detectControllerType(remaining[0]) : 'generic');
-        // @ts-expect-error show() expects no arguments
         toast.show({
             type: 'info',
             title: t('GAMEPAD_DISCONNECTED'),
@@ -144,7 +142,7 @@ const GamepadProvider = ({ enabled, onGuide, children }: GamepadProviderProps) =
         return () => {
             off('buttonX', 'guide');
         };
-    }, [onGuide]);
+    }, [onGuide, on, off]);
 
     useEffect(() => {
         if (!enabled || typeof navigator.getGamepads !== 'function') return;
@@ -268,8 +266,10 @@ const GamepadProvider = ({ enabled, onGuide, children }: GamepadProviderProps) =
         };
     }, [enabled]);
 
+    const value = useMemo(() => ({ on, off, lock, unlock, controllerType }), [on, off, lock, unlock, controllerType]);
+
     return (
-        <GamepadContext.Provider value={{ on, off, lock, unlock, controllerType }}>
+        <GamepadContext.Provider value={value}>
             {children}
         </GamepadContext.Provider>
     );

@@ -1,6 +1,6 @@
 // Copyright (C) 2017-2025 Smart code 203358507
 
-import React, { useCallback, useMemo, useState, ChangeEvent } from 'react';
+import React, { useCallback, useState, ChangeEvent } from 'react';
 import { useLocation } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { Button, NumberInput } from 'stremio/components';
@@ -15,7 +15,8 @@ const EpisodePicker = ({ onSubmit }: Props) => {
     const { t } = useTranslation();
     const location = useLocation();
 
-    const { initialSeason, initialEpisode } = useMemo(() => {
+    // só o endereço em que a tela abriu
+    const [{ initialSeason, initialEpisode }] = useState(() => {
         const splitPath = location.pathname.split('/');
         if (splitPath[splitPath.length - 1] === '') {
             splitPath.pop();
@@ -26,7 +27,7 @@ const EpisodePicker = ({ onSubmit }: Props) => {
             initialSeason: parseInt(pathSeason) || 0,
             initialEpisode: parseInt(pathEpisode) || 1
         };
-    }, []);
+    });
 
     const [season, setSeason] = useState(initialSeason);
     const [episode, setEpisode] = useState(initialEpisode);

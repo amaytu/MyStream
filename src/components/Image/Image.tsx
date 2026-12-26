@@ -13,13 +13,14 @@ type Props = React.ImgHTMLAttributes<HTMLImageElement> & {
 
 const ImageContent = ({ className, src, alt, fallbackSrc, renderFallback, ...props }: Props) => {
     const [broken, setBroken] = useState(false);
+    const { onError: onErrorProp } = props;
     const onError = useCallback((event: React.SyntheticEvent<HTMLImageElement>) => {
-        if (typeof props.onError === 'function') {
-            props.onError(event);
+        if (typeof onErrorProp === 'function') {
+            onErrorProp(event);
         }
 
         setBroken(true);
-    }, [props.onError]);
+    }, [onErrorProp]);
 
     return (broken || typeof src !== 'string' || src.length === 0) && (typeof renderFallback === 'function' || typeof fallbackSrc === 'string') ?
         typeof renderFallback === 'function' ?

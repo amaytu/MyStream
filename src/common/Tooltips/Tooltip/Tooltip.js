@@ -45,36 +45,35 @@ const Tooltip = ({ label, position, margin = 15 }) => {
         tooltip.update(id.current, {
             label,
         });
-    }, [label]);
+    }, [label, tooltip]);
 
     React.useLayoutEffect(() => {
-        if (element.current && element.current.parentElement) {
-            const parentElement = element.current.parentElement;
-            tooltip.add({
-                id: id.current,
-                label,
-                position,
-                margin,
-                parent: parentElement,
-            });
+        const tooltipId = id.current;
+        const parentElement = element.current?.parentElement;
+        if (!parentElement) return;
 
-            parentElement.addEventListener('mouseenter', onMouseEnter);
-            parentElement.addEventListener('mouseleave', onMouseLeave);
-            parentElement.addEventListener('focusin', onFocusIn);
-            parentElement.addEventListener('focusout', onFocusOut);
-        }
+        tooltip.add({
+            id: tooltipId,
+            label,
+            position,
+            margin,
+            parent: parentElement,
+        });
+
+        parentElement.addEventListener('mouseenter', onMouseEnter);
+        parentElement.addEventListener('mouseleave', onMouseLeave);
+        parentElement.addEventListener('focusin', onFocusIn);
+        parentElement.addEventListener('focusout', onFocusOut);
 
         return () => {
-            if (element.current && element.current.parentElement) {
-                const parentElement = element.current.parentElement;
-                parentElement.removeEventListener('mouseenter', onMouseEnter);
-                parentElement.removeEventListener('mouseleave', onMouseLeave);
-                parentElement.removeEventListener('focusin', onFocusIn);
-                parentElement.removeEventListener('focusout', onFocusOut);
+            parentElement.removeEventListener('mouseenter', onMouseEnter);
+            parentElement.removeEventListener('mouseleave', onMouseLeave);
+            parentElement.removeEventListener('focusin', onFocusIn);
+            parentElement.removeEventListener('focusout', onFocusOut);
 
-                tooltip.remove(id.current);
-            }
+            tooltip.remove(tooltipId);
         };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- registra uma vez; o texto novo entra pelo efeito de cima
     }, []);
 
     return (

@@ -11,7 +11,8 @@
         "start-prod": "webpack serve --mode production",
         "build": "webpack --mode production",
         "test": "jest",
-        "lint": "eslint src --max-warnings 287",
+        "lint": "eslint src --max-warnings 0",
+        "typecheck": "tsc --noEmit",
         "scan-translations": "pnpx jest ./tests/i18nScan.test.js",
         "addons:check": "node scripts/check-addons.js"
     },

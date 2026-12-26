@@ -19,7 +19,7 @@ const useSettings = (): [Settings, (settings: Partial<Settings>) => void] => {
                 }
             }
         });
-    }, [profile.settings]);
+    }, [core.transport, profile.settings]);
 
     return [profile.settings, updateSettings];
 };

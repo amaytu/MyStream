@@ -54,6 +54,7 @@ const useWatchable = <T extends Item>(items: T[], limit = Infinity): Watchable<T
         const show = known.badge !== null || known.unknown;
         decidedRef.current.set(key, show);
         return show;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- version avisa que chegou resposta nova no cache
     }, limit), [items, addons, kids, limit, version]);
 
     const nextKey = result.next.map((item) => `${item.type}:${item.id}`).join('|');

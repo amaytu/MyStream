@@ -1,6 +1,6 @@
 // Copyright (C) 2017-2026 Smart code 203358507
 
-import { useCallback, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useLiveRef } from 'stremio/common';
 import { holdSeekOffset, holdSpeed } from './holdSeek';
 
@@ -51,21 +51,21 @@ const useKeyboardSeek = ({ time, duration, minimum = 0, onSeek, setSeeking }: Pr
         pendingRef.current = true;
         setTarget(clampedTarget);
         setSeekingRef.current(true);
-    }, []);
+    }, [durationRef, minimumRef, setSeekingRef, timeRef]);
 
-    const reset = useCallback(debounce(() => {
+    const reset = useMemo(() => debounce(() => {
         targetRef.current = null;
         pendingRef.current = false;
         setTarget(null);
     }, PREVIEW_TIME), []);
-    const commit = useCallback(debounce(() => {
+    const commit = useMemo(() => debounce(() => {
         if (pendingRef.current && targetRef.current !== null) {
             pendingRef.current = false;
             onSeekRef.current(targetRef.current);
             setSeekingRef.current(false);
             reset();
         }
-    }, DEBOUNCE_TIME), []);
+    }, DEBOUNCE_TIME), [onSeekRef, reset, setSeekingRef]);
     const cancel = useCallback(() => {
         const active = pendingRef.current;
         stopHold();
@@ -77,7 +77,7 @@ const useKeyboardSeek = ({ time, duration, minimum = 0, onSeek, setSeeking }: Pr
         if (active) {
             setSeekingRef.current(false);
         }
-    }, []);
+    }, [commit, reset, setSeekingRef, stopHold]);
     const flush = useCallback(() => {
         stopHold();
         if (pendingRef.current) {
@@ -85,18 +85,18 @@ const useKeyboardSeek = ({ time, duration, minimum = 0, onSeek, setSeeking }: Pr
         }
         commit.flush();
         setSeekingRef.current(false);
-    }, []);
+    }, [commit, setSeekingRef, stopHold]);
     const release = useCallback(() => {
         stopHold();
         if (pendingRef.current) {
             commit();
             requestAnimationFrame(commit.flush);
         }
-    }, []);
+    }, [commit, stopHold]);
     const seekTo = useCallback((time: number) => {
         cancel();
         onSeekRef.current(time);
-    }, []);
+    }, [cancel, onSeekRef]);
     const seekBy = useCallback((offset: number) => {
         if (timeRef.current === null) return;
 
@@ -115,7 +115,7 @@ const useKeyboardSeek = ({ time, duration, minimum = 0, onSeek, setSeeking }: Pr
         holdRef.current = { direction, startedAt: hold?.startedAt ?? now, lastAt: now };
         setSpeed(holdSpeed(heldMs));
         move(holdSeekOffset(direction, Math.abs(offset), heldMs, frameMs));
-    }, []);
+    }, [commit, move, reset, timeRef]);
 
     useLayoutEffect(() => {
         return () => {
@@ -123,7 +123,7 @@ const useKeyboardSeek = ({ time, duration, minimum = 0, onSeek, setSeeking }: Pr
             commit.cancel();
             reset.cancel();
         };
-    }, []);
+    }, [commit, reset, stopHold]);
 
     return {
         time: target,

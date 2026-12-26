@@ -57,14 +57,16 @@ const useCastDevice = (streamingUrl: string | null, session: StreamingServer['ca
     }, [stop]);
     const isCasting = useCallback(() => intent.current !== null, []);
 
+    const sessionId = session?.id;
+    const sessionDevice = session?.device;
     useEffect(() => {
-        if (session && intent.current && session.device === intent.current.device) {
+        if (sessionId !== undefined && intent.current && sessionDevice === intent.current.device) {
             core.transport.dispatch({
                 action: 'StreamingServer',
-                args: { action: 'SetCastingSubtitles', args: { id: session.id, subtitles } }
+                args: { action: 'SetCastingSubtitles', args: { id: sessionId, subtitles } }
             });
         }
-    }, [session?.id, subtitles]);
+    }, [core.transport, sessionId, sessionDevice, subtitles]);
 
     useEffect(() => {
         const onEvent = (name: string) => {

@@ -51,20 +51,20 @@ const withCoreSuspender = (Component, Fallback = () => { }) => {
             }
 
             return statesRef.current[model].read();
-        }, []);
+        }, [core.transport]);
         const decodeStream = React.useCallback((stream) => {
             if (!streamsRef.current[stream]) {
                 streamsRef.current[stream] = wrapPromise(core.transport.decodeStream(stream));
             }
 
             return streamsRef.current[stream].read();
-        }, []);
-        const suspender = React.useMemo(() => ({ getState, decodeStream }), []);
+        }, [core.transport]);
+        const suspender = React.useMemo(() => ({ getState, decodeStream }), [getState, decodeStream]);
         React.useLayoutEffect(() => {
             if (!render) {
                 setRender(true);
             }
-        }, []);
+        }, [render]);
         return render ?
             <React.Suspense fallback={<Fallback {...props} />}>
                 <CoreSuspenderContext.Provider value={suspender}>

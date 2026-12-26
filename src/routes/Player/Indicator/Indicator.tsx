@@ -23,7 +23,7 @@ const PROPERTIES: Record<string, Property> = {
     },
     'extraSubtitlesDelay': {
         label: 'SUBTITLES_DELAY',
-        format: (value) => `${(value / 1000).toFixed(2)}s`,
+        format: (value) => `${(Number(value) / 1000).toFixed(2)}s`,
     },
     'videoScale': {
         label: 'VIDEO_SCALE',
@@ -77,7 +77,7 @@ const Indicator = ({ className, videoState, disabled }: Props) => {
         }
 
         prevVideoState.current = videoState;
-    }, [videoState]);
+    }, [hide, show, videoState]);
 
     return (
         <Transition when={shown && !disabled} name={'fade'} duration={300}>

@@ -29,7 +29,7 @@ const useAudioBadge = (ref: React.RefObject<HTMLElement | null>, type: unknown, 
             cancelled = true;
             observer.disconnect();
         };
-    }, [valid, type, id, profile.addons]);
+    }, [valid, type, id, profile.addons, ref]);
 
     return badge;
 };

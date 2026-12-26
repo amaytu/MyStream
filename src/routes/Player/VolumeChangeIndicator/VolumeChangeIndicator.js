@@ -30,7 +30,7 @@ const VolumeChangeIndicator = React.memo(({ muted, volume }) => {
         }
 
         prevVolume.current = volume;
-    }, [volume]);
+    }, [closeVolumeIndicator, openVolumeIndicator, volume]);
 
     React.useEffect(() => {
         return () => {

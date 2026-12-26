@@ -150,7 +150,7 @@ const Discover = () => {
                 args: selectedMetaItem
             }
         });
-    }, [selectedMetaItem]);
+    }, [core.transport, selectedMetaItem]);
     const removeFromLibrary = React.useCallback(() => {
         if (selectedMetaItem === null) {
             return;
@@ -163,7 +163,7 @@ const Discover = () => {
                 args: selectedMetaItem.id
             }
         });
-    }, [selectedMetaItem]);
+    }, [core.transport, selectedMetaItem]);
     const toggleWatched = React.useCallback(() => {
         if (selectedMetaItem === null) {
             return;
@@ -179,7 +179,7 @@ const Discover = () => {
                 }
             }
         });
-    }, [selectedMetaItem]);
+    }, [core.transport, selectedMetaItem]);
     const metaItemsOnFocusCapture = React.useCallback((event) => {
         // MyStream: na TV não há prévia ao lado (o OK abre os Detalhes direto). Guardar o card
         // focado redesenhava a grade inteira (180+ cartões) a cada tecla: ~100 ms a mais.

@@ -1,7 +1,8 @@
 type ToastOptions = {
     type: string,
     title: string,
-    timeout: number,
+    message?: string,
+    timeout?: number,
 };
 
 declare const useToast: () => {

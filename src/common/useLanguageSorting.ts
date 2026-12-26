@@ -30,7 +30,7 @@ const useLanguageSorting = (options: MultiselectMenuOption[]) => {
         const otherOptions = options.filter((_, idx) => idx !== matchingIndex).sort((a, b) => a.label.localeCompare(b.label));
 
         return [matchingOption, ...otherOptions];
-    }, [options, userLangCode, isLanguageDropdown]);
+    }, [options, userLangCode]);
 
     return { userLangCode, isLanguageDropdown, sortedOptions };
 };

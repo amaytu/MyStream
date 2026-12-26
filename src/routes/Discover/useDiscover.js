@@ -31,7 +31,7 @@ const useDiscover = (urlParams, queryParams) => {
                 action: 'LoadNextPage'
             }
         }, 'discover');
-    }, []);
+    }, [core.transport]);
     const action = React.useMemo(() => {
         if (typeof urlParams.transportUrl === 'string' && typeof urlParams.type === 'string' && typeof urlParams.catalogId === 'string') {
             const { hostname } = UrlUtils.parse(urlParams.transportUrl);

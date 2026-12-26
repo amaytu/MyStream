@@ -48,6 +48,8 @@ jobs:
         run: pnpm test
       - name: Lint
         run: pnpm lint
+      - name: Tipos (TypeScript)
+        run: pnpm typecheck
       - name: Test PC Boost server
         working-directory: boost-server
         # o binário pronto do node-datachannel vem do GitHub e às vezes falha: tenta de novo
