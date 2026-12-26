@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Copyright (C) 2026 MyStream contributors — GPL-2.0
 #
-# Instala o MyStream numa TV Android que está na mesma rede (Wi-Fi ou cabo). macOS / Linux.
+# Instala o MyStream numa TV Android que está na mesma rede (Wi-Fi ou cabo). Linux.
 #
 #   bash scripts/install-tv.sh                 # acha a TV sozinho
 #   bash scripts/install-tv.sh 192.168.0.50    # IP da TV

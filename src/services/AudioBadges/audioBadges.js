@@ -37,9 +37,8 @@ const resourceFor = (manifest, name) => (manifest && Array.isArray(manifest.reso
     .map((resource) => (typeof resource === 'string' ? { name: resource } : resource))
     .find((resource) => resource && resource.name === name) || null;
 
-/** O addon responde streams para este tipo/id? (segue types/idPrefixes do manifesto) */
-const supportsStreams = (manifest, type, id) => {
-    const resource = resourceFor(manifest, 'stream');
+const supports = (manifest, name, type, id) => {
+    const resource = resourceFor(manifest, name);
     if (resource === null) return false;
     const types = resource.types || manifest.types || [];
     if (!types.includes(type)) return false;
@@ -47,11 +46,23 @@ const supportsStreams = (manifest, type, id) => {
     return !Array.isArray(prefixes) || prefixes.some((prefix) => id.startsWith(prefix));
 };
 
-const streamUrl = (transportUrl, type, id) => (
-    `${transportUrl.replace(/\/manifest\.json$/, '')}/stream/${encodeURIComponent(type)}/${encodeURIComponent(id)}.json`
+/** O addon responde streams para este tipo/id? (segue types/idPrefixes do manifesto) */
+const supportsStreams = (manifest, type, id) => supports(manifest, 'stream', type, id);
+
+const resourceUrl = (transportUrl, name, type, id) => (
+    `${transportUrl.replace(/\/manifest\.json$/, '')}/${name}/${encodeURIComponent(type)}/${encodeURIComponent(id)}.json`
 );
 
-// Série: o selo vale pelo 1º episódio (o idioma costuma ser o mesmo na temporada).
+const streamUrl = (transportUrl, type, id) => resourceUrl(transportUrl, 'stream', type, id);
+
+// Série: começa pelo 1º episódio; se ele não tem as duas versões, compute.js olha o mais recente,
+// com a lista de episódios do Cinemeta (ou do Kitsu, para anime).
+const seriesInfo = (addons, type, id) => {
+    if (type !== 'series') return null;
+    const source = (Array.isArray(addons) ? addons : []).find((addon) => addon && typeof addon.transportUrl === 'string' && supports(addon.manifest, 'meta', type, id));
+    return source ? { videoId: streamIdFor(type, id), metaUrl: resourceUrl(source.transportUrl, 'meta', type, id) } : null;
+};
+
 const streamIdFor = (type, id) => {
     if (type !== 'series') return id;
     return id.startsWith('kitsu:') ? `${id}:1` : `${id}:1:1`;
@@ -164,10 +175,10 @@ const getWorker = () => {
     try {
         worker = new Worker(`${process.env.COMMIT_HASH}/scripts/badges-worker.js`);
         worker.addEventListener('message', (event) => {
-            const { id, badge, limited, failed, unknown, missingSubtitles } = event.data || {};
+            const { id, badge, limited, failed, unknown, missingSubtitles, missingId } = event.data || {};
             const callback = workerCallbacks.get(id);
             workerCallbacks.delete(id);
-            if (callback) callback({ badge: badge ?? null, limited: Array.isArray(limited) ? limited : [], failed: failed === true, unknown: unknown === true, missingSubtitles: missingSubtitles === true });
+            if (callback) callback({ badge: badge ?? null, limited: Array.isArray(limited) ? limited : [], failed: failed === true, unknown: unknown === true, missingSubtitles: missingSubtitles === true, missingId });
         });
         // script não carregou ou o worker caiu: responde o que estava esperando (senão a fila de
         // selos parava para sempre) e cria outro na próxima
@@ -216,13 +227,13 @@ const tryAccounts = (key, videoId, searchAccounts) => {
 };
 
 // resolve com o relatório de compute.js
-const runBadgeJob = (sources, subtitleUrls, fetchImpl) => {
+const runBadgeJob = (sources, subtitleUrls, series, fetchImpl) => {
     const target = fetchImpl === globalThis.fetch ? getWorker() : null;
-    if (target === null) return computeBadgeReport(sources, fetchImpl, subtitleUrls);
+    if (target === null) return computeBadgeReport(sources, fetchImpl, subtitleUrls, series);
     return new Promise((resolve) => {
         const id = ++workerJobs;
         workerCallbacks.set(id, resolve);
-        target.postMessage({ id, sources, subtitleUrls });
+        target.postMessage({ id, sources, subtitleUrls, series });
     });
 };
 
@@ -244,14 +255,14 @@ const requestBadge = (addons, type, id, fetchImpl = globalThis.fetch, searchAcco
     if (sources.length === 0) return Promise.resolve(null);
     const promise = new Promise((resolve) => {
         queue.push(async () => {
-            const report = await runBadgeJob(sources, subtitleUrlsFor(addons, type, streamId), fetchImpl);
+            const report = await runBadgeJob(sources, subtitleUrlsFor(addons, type, streamId), seriesInfo(addons, type, id), fetchImpl);
             report.limited.forEach((addon) => pauseAddon(addon));
             const { badge } = report;
             const ttl = badge === 'dub/leg' ? TTL_BOTH_MS : badge !== null ? TTL_ONE_MS : TTL_NONE_MS;
             memory.delete(key); // volta para o fim: os mais antigos saem primeiro
             memory.set(key, { badge, until: Date.now() + (report.failed ? RETRY_FAILED_MS : ttl), unknown: report.unknown, saved: !report.failed });
             if (!report.failed) saveStored();
-            if (report.missingSubtitles && searchAccounts !== null) tryAccounts(key, streamId, searchAccounts);
+            if (report.missingSubtitles && searchAccounts !== null) tryAccounts(key, report.missingId ?? streamId, searchAccounts);
             pending.delete(key);
             resolve(badge);
         });

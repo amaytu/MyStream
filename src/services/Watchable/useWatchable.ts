@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import useProfile from 'stremio/common/useProfile';
 import { cached, checkable, requestBadge } from '../AudioBadges/audioBadges';
+import { cachedKids, isKidsProfile, loadKids } from '../Kids';
 import { splitWatchable } from './watchable';
 
 type Item = { id: string, type: string };
@@ -13,11 +14,13 @@ const REFRESH_MS = 250;
 
 /**
  * Os títulos da lista que dá para assistir em português (dublado, ou legendado com legenda).
+ * No perfil infantil, só os feitos para criança ou para a família (services/Kids).
  * O que falta conferir é pedido aos poucos, na ordem; `pending` = ainda há títulos por conferir.
  * @param limit quantos a tela mostra: atingido, para de consultar
  */
 const useWatchable = <T extends Item>(items: T[], limit = Infinity): Watchable<T> => {
     const { addons } = useProfile();
+    const [kids] = useState(() => isKidsProfile());
     const [version, setVersion] = useState(0);
     const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const mountedRef = useRef(true);
@@ -34,22 +37,37 @@ const useWatchable = <T extends Item>(items: T[], limit = Infinity): Watchable<T
     // nem ganha um título no meio quando a legenda aparece depois.
     const decidedRef = useRef(new Map<string, boolean>());
     const result = useMemo(() => splitWatchable(items, (item: T) => {
-        // canais, e qualquer título quando não há addon para perguntar: não dá para conferir
-        if (!checkable(addons, item.type, item.id)) return true;
         const key = `${item.type}:${item.id}`;
         const decided = decidedRef.current.get(key);
         if (decided !== undefined) return decided;
+        if (kids) {
+            const friendly = cachedKids(item.type, item.id);
+            if (friendly !== true) {
+                if (friendly === false) decidedRef.current.set(key, false);
+                return friendly;
+            }
+        }
+        // canais, e qualquer título quando não há addon para perguntar: não dá para conferir
+        if (!checkable(addons, item.type, item.id)) return true;
         const known = cached(key);
         if (known === null) return undefined;
         const show = known.badge !== null || known.unknown;
         decidedRef.current.set(key, show);
         return show;
-    }, limit), [items, addons, limit, version]);
+    }, limit), [items, addons, kids, limit, version]);
 
     const nextKey = result.next.map((item) => `${item.type}:${item.id}`).join('|');
     useEffect(() => {
         result.next.forEach((item) => {
-            requestBadge(addons, item.type, item.id).then(() => {
+            const childCheck = kids && cachedKids(item.type, item.id) === undefined;
+            const check: Promise<unknown> = childCheck ?
+                loadKids(item.type, item.id).then((friendly) => {
+                    // sem resposta do serviço: fica de fora só até a tela fechar
+                    if (!friendly) decidedRef.current.set(`${item.type}:${item.id}`, false);
+                })
+                :
+                requestBadge(addons, item.type, item.id);
+            check.then(() => {
                 if (!mountedRef.current || timerRef.current !== null) return;
                 timerRef.current = setTimeout(() => {
                     timerRef.current = null;

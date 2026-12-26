@@ -29,9 +29,28 @@ Detalhes ──► [Dublado | Legendado] ──► Episódio / Assistir
 | Velocidade | Debrid em cache +60, HTTP direto +40, torrent até +50 (log dos seeds). |
 | Latência medida | < 0,5 s +30 · < 1,5 s +15 · < 3 s 0 · lenta −30 · sem resposta −200. |
 | Fora sempre | Gravação de cinema (CAM, TS, telecine, screener) e torrent-isca (`readme.mkv`). |
+| Propaganda gravada na imagem | −250: fica atrás de todas as limpas, mas não sai da lista (às vezes é a única dublada). Detalhes abaixo. |
 | Penalidades | HDR em tela SDR −20, arquivo > 20 GB −20. |
 
 O resultado é uma **lista ordenada**: o primeiro toca, os demais ficam prontos como fallback.
+
+### Cópias com propaganda de aposta
+
+Algumas cópias têm a marca de uma casa de aposta ou de um site gravada na imagem. `adCopies.js` marca (e joga para o fim da fila):
+
+- nome com a marca: 1xBet, MostBet, 4rabet, Melbet, Parimatch…;
+- servidor **Hollymovies** do FenixFlix (em dez/2026, 6 dos 7 vídeos abertos tinham propaganda na tela);
+- vídeo pronto (FenixFlix, IracemaFlix, FrostStream) em 720p ou sem resolução, de um filme com 3 ou mais gravações de cinema circulando.
+
+É uma estimativa pelo nome: o app não analisa a imagem. Uma cópia suja sem nenhum desses sinais ainda pode tocar.
+
+### Link que pede cabeçalhos
+
+Alguns links só abrem com `Referer`/`User-Agent` certos. O padrão do Stremio é `behaviorHints.proxyHeaders.request`; o FrostStream manda `headers` solto, que o core descartaria.
+
+1. `src/core/worker.js` ajusta a resposta do addon antes de o core ler (`streamHeaders.js`).
+2. O core troca o link por `…/proxy/d=<site>&h=<cabeçalho>/caminho`, do streaming server do Stremio. O motor da TV não tem esse proxy: `unproxied` (`nativeStream.js`) volta ao link original.
+3. O player nativo manda os cabeçalhos ele mesmo (`StreamHeaders.java`), também nas reservas e no próximo episódio.
 
 ## Addons padrão
 
@@ -54,7 +73,7 @@ Início, Explorar, Top 10 e Busca mostram só filmes e séries com versão **dub
 - **Legendado**: algum addon de legenda tem português **do Brasil**, ou o torrent já diz "Legendado". Legenda de Portugal não conta. O rótulo "Legendado" dos sites de vídeo pronto (FenixFlix) também não: em 3 dos 4 vídeos conferidos em 25/12/2026 não havia legenda em português. Sem nenhuma, "legendado" some do selo, da tela do título e, se não houver dublado, o título some. Faltando só a legenda, o app ainda procura nas contas de legenda, uma a cada 4 s; se achar, o título aparece na próxima vez que a tela abrir.
 - **Ainda no cinema** (`inCinemas.js`): 3 ou mais gravações de cinema e quase nenhuma versão de casa (WEB-DL, WEBRip, Blu-ray, DVDRip): menos de 1 para cada 10 gravações. Aí nenhuma fonte vale, nem as que não dizem CAM no nome.
 - **Na dúvida, mostra**: nenhum addon respondeu, addon de legenda fora do ar, canal, ou anime do Kitsu (nenhum addon de legenda atende pelo id dele).
-- **Série** é conferida pelo 1º episódio.
+- **Série**: confere o 1º episódio; se ele não tem as duas versões, soma o que achar no último lançado há mais de 3 dias (o dublado e a legenda levam uns dias para sair). Basta um dos dois para a série aparecer.
 - **Ordem**: a lista cresce pelo fim, na ordem do catálogo; nada entra no meio nem sai enquanto a tela está aberta.
 - **Custo**: 3 títulos por vez, só com o controle parado. Guardado por 7 dias (dub e leg), 2 dias (um dos dois) ou 12 h (nenhum); falha, 10 min. Ajustes → "Recalcular selos dub/leg" refaz tudo.
 - **O que pode sumir sem dever**: título dublado só no Brazuca (5 consultas por dia) ou só no FrostStream (bloqueia quem consulta em série): os dois ficam fora desta conferência.

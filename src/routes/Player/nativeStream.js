@@ -2,12 +2,42 @@
 
 // Funções puras do player nativo (testáveis sem DOM).
 
+const requestHeaders = (stream) => {
+    const request = stream && stream.behaviorHints && stream.behaviorHints.proxyHeaders && stream.behaviorHints.proxyHeaders.request;
+    return request && typeof request === 'object' && Object.keys(request).length > 0 ? request : null;
+};
+
+/**
+ * O core troca o link que pede cabeçalhos por um endereço do streaming server
+ * (…/proxy/d=<site>&h=<Nome:Valor>/caminho), que o motor da TV não atende. Aqui volta a ser o link
+ * original com os cabeçalhos, que o player nativo manda sozinho.
+ */
+const unproxied = (stream) => {
+    const match = stream && typeof stream.url === 'string' ? /^https?:\/\/[^/]+\/proxy\/([^/]+)(\/.*)$/i.exec(stream.url) : null;
+    if (match === null) return stream;
+    const options = new URLSearchParams(match[1]);
+    const origin = options.get('d');
+    if (origin === null || !/^https?:\/\//i.test(origin)) return stream;
+    const request = Object.fromEntries(options.getAll('h')
+        .filter((header) => header.indexOf(':') > 0)
+        .map((header) => [header.slice(0, header.indexOf(':')), header.slice(header.indexOf(':') + 1).trim()]));
+    return { ...stream, url: `${origin}${match[2]}`, deepLinks: undefined, behaviorHints: { ...stream.behaviorHints, proxyHeaders: { request } } };
+};
+
+/** { url: { Referer: … } } das fontes que pedem cabeçalhos (as outras ficam de fora). */
+const nativeHeaders = (streams, serverUrl) => Object.fromEntries(streams
+    .filter((stream) => requestHeaders(stream) !== null)
+    .map((stream) => [nativeStreamUrl(stream, serverUrl), requestHeaders(stream)])
+    .filter(([url]) => typeof url === 'string'));
+
 /**
  * URL que o player nativo abre. HTTP/debrid: a própria URL. Torrent: o streaming server local
  * (Rivulet) em /{infoHash}/{fileIdx}, com os trackers do addon para achar fontes mais rápido.
  */
 const nativeStreamUrl = (stream, serverUrl) => {
     if (!stream) return null;
+    // link que pede cabeçalhos: vai o original, e o player manda os cabeçalhos (nativeHeaders)
+    if (requestHeaders(stream) !== null && typeof stream.url === 'string' && /^https?:\/\//i.test(stream.url)) return stream.url;
     const external = stream.deepLinks && stream.deepLinks.externalPlayer && stream.deepLinks.externalPlayer.streaming;
     if (typeof external === 'string' && external.length > 0) return external;
     if (typeof stream.url === 'string' && /^https?:\/\//i.test(stream.url)) return stream.url;
@@ -126,4 +156,4 @@ const episodePath = ({ type, id, videoId }) => `/detail/${encodeURIComponent(typ
  */
 const sameEpisode = (detail, episode) => !detail || typeof detail.episode !== 'string' || detail.episode === episode;
 
-module.exports = { nativeStreamUrl, resumeTime, brazilianSubtitles, nextEpisode, episodeTag, episodeTitle, videoFromHref, playerPath, episodePath, sameEpisode, brazilianOnly };
+module.exports = { nativeStreamUrl, nativeHeaders, unproxied, resumeTime, brazilianSubtitles, nextEpisode, episodeTag, episodeTitle, videoFromHref, playerPath, episodePath, sameEpisode, brazilianOnly };

@@ -32,7 +32,7 @@ const smallLogo = (url) => (typeof url === 'string' && url.startsWith('https://'
 
 /**
  * O que interessa da resposta do addon.
- * @returns {{ name: string|null, description: string|null, logo: string|null, videos: Object<string, { title: string|null, overview: string|null }> }|null}
+ * @returns {{ name: string|null, description: string|null, logo: string|null, genres: string[], videos: Object<string, { title: string|null, overview: string|null }> }|null}
  */
 const parseMeta = (json) => {
     const meta = json && json.meta;
@@ -48,6 +48,8 @@ const parseMeta = (json) => {
         name: usableText(meta.name) ? meta.name.trim() : null,
         description: usableText(meta.description) ? meta.description.trim() : null,
         logo: smallLogo(meta.logo),
+        // gêneros do TMDB: o perfil infantil decide por eles (services/Kids)
+        genres: Array.isArray(meta.genres) ? meta.genres : [],
         videos,
     };
 };
@@ -208,4 +210,4 @@ const resetForTests = () => {
     saveTimer = null;
 };
 
-module.exports = { supports, parseMeta, applyPt, cachedName, loadPt, resetForTests };
+module.exports = { BASE, fetchJson, supports, parseMeta, applyPt, cachedName, loadPt, resetForTests };

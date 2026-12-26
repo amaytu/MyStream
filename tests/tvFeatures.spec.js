@@ -182,7 +182,7 @@ describe('navegação ▲▼ em grade', () => {
 });
 
 describe('player nativo', () => {
-    const { nativeStreamUrl, resumeTime } = require('../src/routes/Player/nativeStream');
+    const { nativeStreamUrl, nativeHeaders, unproxied, resumeTime } = require('../src/routes/Player/nativeStream');
 
     test('HTTP/debrid usa a própria URL', () => {
         expect(nativeStreamUrl({ url: 'https://cdn/x.mp4' }, 'http://127.0.0.1:11470/')).toBe('https://cdn/x.mp4');
@@ -191,6 +191,21 @@ describe('player nativo', () => {
     test('torrent vai para o servidor local com trackers', () => {
         const url = nativeStreamUrl({ infoHash: 'ABC', fileIdx: 2, sources: ['tracker:udp://t.example:80/announce', 'dht:abc'] }, 'http://127.0.0.1:11470');
         expect(url).toBe('http://127.0.0.1:11470/abc/2?tr=udp%3A%2F%2Ft.example%3A80%2Fannounce');
+    });
+
+    test('link que pede cabeçalhos: o original com eles, não o proxy que o core monta', () => {
+        // endereço que o core devolveu de verdade para uma fonte com proxyHeaders
+        const stream = unproxied({
+            name: 'Frost 1080p',
+            url: 'http://127.0.0.1:11470/proxy/d=https%3A%2F%2Fsite.test&h=User-Agent%3AMozilla%2F5.0+(TV)&h=Referer%3Ahttps%3A%2F%2Fsite.test%2F/v.mp4?t=1',
+            deepLinks: { externalPlayer: { streaming: 'http://127.0.0.1:11470/proxy/x' } },
+        });
+        const url = 'https://site.test/v.mp4?t=1';
+        expect(nativeStreamUrl(stream, 'http://127.0.0.1:11470/')).toBe(url);
+        expect(nativeHeaders([stream, { url: 'https://limpo.test/v.mp4' }], 'http://s/')).toEqual({ [url]: { 'User-Agent': 'Mozilla/5.0 (TV)', Referer: 'https://site.test/' } });
+        const plain = { url: 'https://cdn/proxy/filme.mp4' };
+        expect(unproxied(plain)).toBe(plain);
+        expect(unproxied(null)).toBeNull();
     });
 
     test('sem fonte válida: null', () => {

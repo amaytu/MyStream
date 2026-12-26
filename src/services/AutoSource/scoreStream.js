@@ -59,6 +59,9 @@ const speedPoints = (p, device) => {
     return -Infinity; // YouTube/links externos: fora do fluxo automático
 };
 
+// Maior que qualquer diferença entre fontes: a cópia com propaganda fica atrás de todas as limpas.
+const AD_COPY_POINTS = 250;
+
 const compatibilityPoints = (p, device) => {
     let points = 0;
     // gravação de cinema nunca entra (arquivo do próprio PC é escolha da pessoa)
@@ -73,9 +76,10 @@ const compatibilityPoints = (p, device) => {
         if (!p.hdr10) return -Infinity;
         points -= 15; // "DV HDR": mostra a camada HDR10, mas é a aposta mais arriscada
     }
-    if (p.notWebReady && !device.nativePlayer) return -Infinity;
+    if ((p.notWebReady || p.needsHeaders) && !device.nativePlayer) return -Infinity;
     // áudio que o player desta TV não decodifica (ex.: AC3/DTS no navegador) = vídeo mudo
     if (p.audioCodec && device.audio && device.audio[p.audioCodec] === false) return -Infinity;
+    if (p.ads) points -= AD_COPY_POINTS;
     if (p.hdr && !device.hdr) points -= 20; // toca, mas com cores lavadas
     if (p.sizeMb !== null && p.sizeMb > 20 * 1024) points -= 20; // arquivos gigantes demoram para bufferizar
     return points;

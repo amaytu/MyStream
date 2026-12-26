@@ -68,4 +68,24 @@ public class RulesTest {
         assertEquals("f7bc83f430538424b13298e6aa6fb143ef4d59a14946175997479dbc2d1a3cd8",
                 LocalBoost.proof("key", "The quick brown fox jumps over the lazy dog"));
     }
+
+    @Test
+    public void cabecalhosDoLink() throws Exception {
+        String url = "https://site.test/v.mp4";
+        StreamHeaders.accept(new org.json.JSONObject()
+                .put(url, new org.json.JSONObject()
+                        .put("Referer", "https://site.test/")
+                        .put("User-Agent", "UA")
+                        .put("Range", "bytes=0-") // é do player
+                        .put("X-Mal", "a\r\nHost: outro")
+                        .put("com espaço", "x")));
+        java.util.Map<String, String> headers = StreamHeaders.of(url);
+        assertEquals(2, headers.size());
+        assertEquals("https://site.test/", headers.get("Referer"));
+        assertEquals("UA", headers.get("User-Agent"));
+        // os outros links não herdam nada
+        assertTrue(StreamHeaders.of("https://limpo.test/v.mp4").isEmpty());
+        assertTrue(StreamHeaders.of(null).isEmpty());
+        StreamHeaders.accept(null);
+    }
 }

@@ -10,12 +10,25 @@ A cada abertura do app (depois do login), a TV pergunta **quem está assistindo*
   - **nome** (abre o teclado da tela);
   - **Excluir perfil** (não dá para excluir o perfil em uso: entre em outro antes).
   Nada muda até apertar **Salvar**. Edições e exclusões chegam às outras TVs: na sincronização vale a edição mais nova (`updatedAt` do perfil). Se uma foto não carregar (sem internet), aparece a inicial.
+- **Perfil infantil**: liga e desliga ao criar o perfil ou em Editar perfil. Detalhes abaixo.
 - **Ajustes → Perfil → Trocar perfil**: volta para a escolha.
 - O primeiro perfil recebe o primeiro nome da conta Google e fica com o histórico que a TV já tinha.
 
 Como funciona: o core do Stremio só conhece uma biblioteca (`library_recent`/`library` no localStorage). O perfil em uso mora nessas chaves e os outros ficam guardados em `mystream.profile.<id>`. Trocar de perfil marca a troca e recarrega o app; **antes de o core iniciar**, os dados trocam de lugar (`src/services/Profiles`). Escolher o perfil que já está em uso não recarrega nada.
 
 Com a conta Google, todos os perfis sincronizam (arquivo da nuvem v2; o formato antigo v1 vira o perfil "Principal").
+
+### Perfil infantil
+
+Início, Filmes, Busca e Top 10 mostram só o que é para criança ou para a família, e que também dá para assistir em português. O menu fica com Buscar, Início, Filmes, Assistir mais tarde e Ajustes.
+
+- **Como decide**: pelos gêneros do TMDB, que vêm junto com o nome em português. Filme precisa ter "Família"; série, "Kids" ou "Animação" com "Família". Terror, crime, suspense e guerra nunca entram. Os gêneros do Cinemeta não servem: "Toy Story" e "Festa da Salsicha" têm os mesmos.
+- **Na dúvida, esconde**: título sem gênero, anime do Kitsu ou serviço fora do ar.
+- **O que não faz**: não pede senha para trocar de perfil nem para abrir os Ajustes, e não usa classificação indicativa (o serviço não informa). Alguns títulos livres ficam de fora por não terem "Família" no TMDB, como Harry Potter.
+- **Continuar assistindo** e **Assistir mais tarde** não são filtrados: ligar o modo infantil num perfil antigo mantém o que já estava lá. Prefira criar um perfil novo.
+- **Início**: filmes de Família e Animação (Cinemeta) e o catálogo "Kids" do TMDB para séries, guardados à parte (`services/HomeCatalogs/kids.js`).
+
+Código: `services/Kids` (regra e cache) e `services/Watchable` (filtro das telas). A marca `kids` fica no perfil e sincroniza com ele.
 
 ## Início
 
@@ -41,8 +54,15 @@ A TV consulta a última Release do GitHub (no máximo a cada 6 h, ao voltar para
 
 - **Atualizar agora**: baixa o `MyStream.apk` (com a barra de progresso) e abre o instalador do Android. Na primeira vez, a TV pede para permitir "instalar apps desconhecidos" para o MyStream.
 - **Depois**: o aviso daquela versão some por 1 dia.
-- **Ajustes → Sobre**: versão instalada, situação e **Procurar atualização**.
+- **Ajustes → Sobre**: versão instalada, situação com o dia e a hora da última conferência, e **Procurar atualização**. O app só oferece uma versão mais nova que a instalada.
 
-Para publicar uma versão: suba `versionName` em `android/app/build.gradle`, crie a tag (`git tag v1.4.0 && git push origin v1.4.0`) e o workflow de Release anexa o `MyStream.apk` (sem o segredo da chave, ele falha com o motivo: as TVs não receberiam nada). O APK precisa ser assinado com a **mesma chave** (segredo `ANDROID_KEYSTORE_BASE64`), senão o Android não instala por cima.
+Para publicar uma versão:
+
+1. suba `versionCode` e `versionName` em `android/app/build.gradle` (e `version` em `package.json`);
+2. no GitHub, **Actions → Release → Run workflow** na `main`, com **Publicar** marcado. Ou, pelo terminal, `gh workflow run release.yml --ref main -f publicar=true`.
+
+O workflow cria a tag e a Release com o `MyStream.apk`. O pacote do PC Boost (Windows) entra depois; se ele falhar, a TV recebe a atualização do mesmo jeito. Sem o segredo da chave, o workflow falha com o motivo: as TVs não receberiam nada.
+
+O APK precisa ser assinado com a **mesma chave** das versões anteriores (segredo `ANDROID_KEYSTORE_BASE64`), senão o Android não instala por cima. O segredo não pode ser lido de volta: guarde uma cópia da chave fora do PC com `scripts/backup-chave.ps1`.
 
 Código: `AppUpdater.java` (GitHub, download, instalador), `src/services/AppUpdate`, `src/App/TvUpdatePrompt.tsx`.

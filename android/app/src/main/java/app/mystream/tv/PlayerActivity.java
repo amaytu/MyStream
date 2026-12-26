@@ -187,6 +187,7 @@ public class PlayerActivity extends Activity {
     private boolean silent;
 
     // troca automática de fonte
+    private final androidx.media3.datasource.DefaultHttpDataSource.Factory http = new androidx.media3.datasource.DefaultHttpDataSource.Factory();
     private final java.util.ArrayList<String> fallbackUrls = new java.util.ArrayList<>();
     private boolean sourceReady;
     private long sourceStartedAt;
@@ -299,11 +300,10 @@ public class PlayerActivity extends Activity {
                 // Torrent novo: o servidor local só responde quando acha peers e o começo do
                 // arquivo; o padrão (8 s) desistia antes disso e mostrava erro.
                 .setMediaSourceFactory(new androidx.media3.exoplayer.source.DefaultMediaSourceFactory(
-                        new androidx.media3.datasource.DefaultDataSource.Factory(this,
-                                new androidx.media3.datasource.DefaultHttpDataSource.Factory()
-                                        .setConnectTimeoutMs(15000)
-                                        .setReadTimeoutMs(45000)
-                                        .setAllowCrossProtocolRedirects(true))))
+                        new androidx.media3.datasource.DefaultDataSource.Factory(this, http
+                                .setConnectTimeoutMs(15000)
+                                .setReadTimeoutMs(45000)
+                                .setAllowCrossProtocolRedirects(true))))
                 // pausa quando outro app (ou o Assistente) toma o áudio e quando o fone desconecta
                 .setAudioAttributes(new androidx.media3.common.AudioAttributes.Builder()
                         .setUsage(androidx.media3.common.C.USAGE_MEDIA)
@@ -1343,6 +1343,9 @@ public class PlayerActivity extends Activity {
     private void prepare(SubtitleLoader.Result subtitle, long positionMs, boolean play) {
         if (player == null || url == null) return;
         embeddedChecked = false; // fonte nova (ou a mesma recarregada): confere as faixas de novo
+        // Referer/User-Agent que este link pede (vazio para os outros); vale também para os
+        // redirecionamentos e os pedaços do HLS
+        http.setDefaultRequestProperties(StreamHeaders.of(url));
         MediaItem.Builder item = new MediaItem.Builder().setUri(Uri.parse(url));
         if (subtitle != null) {
             item.setSubtitleConfigurations(java.util.Collections.singletonList(

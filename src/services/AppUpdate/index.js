@@ -47,12 +47,23 @@ const dismiss = (version, storage = globalThis.localStorage, now = Date.now()) =
     }
 };
 
+/** Há uma versão mais nova para instalar? A última Release pode ser igual ou mais antiga. */
+const canInstall = (status) => Boolean(status && status.latest && status.newer === true && ['available', 'ready', 'error'].includes(status.state));
+
+const checkedAt = (status) => {
+    if (!(status.lastCheckAt > 0)) return '';
+    const date = new Date(status.lastCheckAt);
+    const two = (value) => String(value).padStart(2, '0');
+    return ` Conferido em ${two(date.getDate())}/${two(date.getMonth() + 1)} às ${two(date.getHours())}:${two(date.getMinutes())}.`;
+};
+
 /** Texto da situação (Ajustes > Sobre e o aviso). */
 const describe = (status) => {
     if (status === null) return '';
     switch (status.state) {
         case 'checking': return 'Procurando atualização…';
-        case 'upToDate': return 'Você está na versão mais nova.';
+        // com a hora: apertar "Procurar atualização" de novo mostra que a TV conferiu mesmo
+        case 'upToDate': return `Você já está na versão mais nova (${status.current}).${checkedAt(status)}`;
         case 'available': return status.error || `Versão ${status.latest} disponível.`;
         case 'downloading': return `Baixando a versão ${status.latest}… ${status.progress}%`;
         case 'ready': return 'Download concluído. Confirme a instalação na tela da TV.';
@@ -61,4 +72,4 @@ const describe = (status) => {
     }
 };
 
-module.exports = { bridge, readStatus, readDismissed, shouldPrompt, dismiss, describe, DISMISS_KEY };
+module.exports = { bridge, readStatus, readDismissed, shouldPrompt, dismiss, describe, canInstall, DISMISS_KEY };

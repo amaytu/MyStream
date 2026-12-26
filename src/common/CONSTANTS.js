@@ -59,7 +59,7 @@ const EXTERNAL_PLAYERS = [
     {
         label: 'EXTERNAL_PLAYER_DISABLED',
         value: null,
-        platforms: ['ios', 'visionos', 'android', 'windows', 'linux', 'macos'],
+        platforms: ['ios', 'visionos', 'android', 'windows', 'linux'],
     },
     {
         label: 'EXTERNAL_PLAYER_ALLOW_CHOOSING',
@@ -70,16 +70,6 @@ const EXTERNAL_PLAYERS = [
         label: 'VLC',
         value: 'vlc',
         platforms: ['ios', 'visionos', 'android', 'windows'],
-    },
-    {
-        label: 'MPV',
-        value: 'mpv',
-        platforms: ['macos'],
-    },
-    {
-        label: 'IINA',
-        value: 'iina',
-        platforms: ['macos'],
     },
     {
         label: 'MX Player',
@@ -109,7 +99,7 @@ const EXTERNAL_PLAYERS = [
     {
         label: 'Infuse',
         value: 'infuse',
-        platforms: ['ios', 'visionos', 'macos'],
+        platforms: ['ios', 'visionos'],
     },
     {
         label: 'Vidhub',
@@ -119,7 +109,7 @@ const EXTERNAL_PLAYERS = [
     {
         label: 'M3U Playlist',
         value: 'm3u',
-        platforms: ['ios', 'visionos', 'android', 'windows', 'linux', 'macos'],
+        platforms: ['ios', 'visionos', 'android', 'windows', 'linux'],
     },
 ];
 

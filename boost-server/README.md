@@ -19,7 +19,7 @@ Arquitetura completa: [docs/PC-BOOST.md](../docs/PC-BOOST.md).
 2. Dê dois cliques. Como o arquivo não é assinado, o Windows pode mostrar "O Windows protegeu o computador": clique em **Mais informações → Executar assim mesmo**. Quando o firewall perguntar, permita em **Redes privadas**.
 3. Opcional: para iniciar junto com o Windows, coloque o `instalar-windows.ps1` na mesma pasta e rode com o botão direito → **Executar com o PowerShell**.
 
-Para gerar o `.exe` a partir do código: `npm ci && npm run build:exe` (sai em `dist/MyStream-Boost.exe`; funciona no Windows, Linux ou macOS). No `.exe` o WebTorrent usa TCP + uTP; só a conexão WebRTC com peers de navegador fica de fora.
+Para gerar o `.exe` a partir do código: `npm ci && npm run build:exe` (sai em `dist/MyStream-Boost.exe`; funciona no Windows e no Linux). No `.exe` o WebTorrent usa TCP + uTP; só a conexão WebRTC com peers de navegador fica de fora.
 
 **Pacote portátil (zip):**
 
@@ -29,13 +29,12 @@ Para gerar o `.exe` a partir do código: `npm ci && npm run build:exe` (sai em `
 
 Deixe a sua rede do Windows como **Privada** (Configurações → Rede → propriedades da conexão).
 
-## Instalar (Linux / macOS)
+## Instalar (Linux)
 
-1. Baixe `MyStream-Boost-linux-x64.tar.gz` ou `MyStream-Boost-macos-arm64.tar.gz` da [última Release](https://github.com/amaytu/MyStream/releases/latest) e extraia (`tar xzf …`).
-2. Rode o instalador, que coloca o servidor para iniciar com o sistema e já o liga:
-   - Linux: `sh MyStream-Boost/instalar-linux.sh` (serviço `systemd --user`; logs com `journalctl --user -u mystream-boost -f`). Se você usa `ufw` com sudo sem senha, as portas são liberadas só para a rede local; senão libere 7000/TCP, 6881 e 5353/UDP à mão.
-   - macOS: `sh MyStream-Boost/instalar-macos.sh` (LaunchAgent; logs em `~/Library/Logs/MyStream-Boost.log`). Na 1ª vez, permita conexões de rede quando o macOS perguntar.
-3. Para remover: o mesmo script com `--remover`.
+As Releases trazem só o pacote do Windows. No Linux, rode pelo código-fonte (abaixo).
+
+1. Para iniciar com o sistema: `sh boost-server/scripts/instalar-linux.sh` (serviço `systemd --user`; logs com `journalctl --user -u mystream-boost -f`). Se você usa `ufw` com sudo sem senha, as portas são liberadas só para a rede local; senão libere 7000/TCP, 6881 e 5353/UDP à mão.
+2. Para remover: o mesmo script com `--remover`.
 
 ## Rodar pelo código-fonte
 

@@ -6,6 +6,7 @@
 const parseStream = require('./parseStream');
 const scoreStream = require('./scoreStream');
 const { withoutCinema } = require('./inCinemas');
+const { markAdCopies } = require('./adCopies');
 
 // fonte que não responde em 1,5 s já é lenta demais para começar rápido
 const DEFAULT_PROBE = { candidates: 3, timeoutMs: 1500 };
@@ -59,7 +60,7 @@ const selectStreams = async (groups, { audio, device, probe = DEFAULT_PROBE, fet
             all.push(parseStream(stream, addon));
         }
     }
-    const ranked = withoutCinema(all)
+    const ranked = withoutCinema(markAdCopies(all))
         .map((parsed) => ({ ...parsed, score: scoreStream(parsed, { audio, device }) }))
         .filter(({ score }) => score !== -Infinity);
     ranked.sort((a, b) => b.score - a.score);
@@ -67,7 +68,8 @@ const selectStreams = async (groups, { audio, device, probe = DEFAULT_PROBE, fet
     if (probe && typeof fetchImpl === 'function') {
         // fontes do PC não são medidas: estão na LAN, e o 1º byte de um torrent via PC espera os
         // metadados (a medição de 1,5 s jogaria a fonte mais rápida para o fim da fila)
-        const candidates = ranked.slice(0, probe.candidates).filter((item) => item.kind === 'http' && !item.local);
+        // nem as que pedem cabeçalhos: sem eles o site recusa, e a medição diria que está fora do ar
+        const candidates = ranked.slice(0, probe.candidates).filter((item) => item.kind === 'http' && !item.local && !item.needsHeaders);
         const timings = await Promise.all(candidates.map((item) => probeHttp(item.stream.url, probe.timeoutMs, fetchImpl)));
         // Se nenhum respondeu, o problema é a medição (CORS, rede bloqueada), não as fontes:
         // penalizar todos jogaria os melhores para trás dos que nem foram medidos.

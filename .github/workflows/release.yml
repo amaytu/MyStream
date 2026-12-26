@@ -4,12 +4,15 @@ name: Release
 #   - MyStream.apk                      (app da TV, com o motor de torrent embutido; só o assinado)
 #   - MyStream-Boost.exe                (servidor do PC num arquivo só — duplo clique e pronto)
 #   - MyStream-Boost-windows-x64.zip    (servidor do PC, com Node portátil — não precisa instalar nada)
-#   - MyStream-Boost-linux-x64.tar.gz   (idem, Linux)
-#   - MyStream-Boost-macos-arm64.tar.gz (idem, Mac com Apple Silicon)
 #
-# Dispare criando uma tag "v1.1.0" (git tag v1.1.0 && git push origin v1.1.0, ou
-# gh release create v1.1.0 MyStream.apk) ou pelo botão "Run workflow" na aba Actions (esse só
-# gera os arquivos nos artefatos da execução, sem publicar).
+# O app da TV sai primeiro e sozinho: se o PC Boost falhar, a TV recebe a atualização do mesmo jeito,
+# e os arquivos do PC entram depois, quando ficarem prontos.
+#
+# Como disparar:
+#   - aba Actions > Release > "Run workflow" com "Publicar" marcado: usa a versão de
+#     android/app/build.gradle (1.6.0 vira a tag v1.6.0) e publica. Desmarcado, só gera os arquivos
+#     nos artefatos da execução;
+#   - ou criando uma tag "v1.1.0" (git push origin v1.1.0, ou gh release create v1.1.0 MyStream.apk).
 #
 # APK da TV — a Release nunca recebe um APK que não atualize a TV:
 #   - sem ANDROID_KEYSTORE_BASE64 o APK sai com chave de debug: fica só nos artefatos da execução
@@ -33,9 +36,19 @@ on:
     tags:
       - "v*"
   workflow_dispatch:
+    inputs:
+      publicar:
+        description: "Publicar (cria a Release com a versão de android/app/build.gradle)"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
+
+# duas publicações ao mesmo tempo brigariam pela mesma Release
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   boost-windows:
@@ -78,40 +91,6 @@ jobs:
           path: |
             dist/MyStream-Boost-windows-x64.zip
             dist/MyStream-Boost.exe
-
-  boost-unix:
-    name: PC Boost (${{ matrix.target }})
-    strategy:
-      matrix:
-        include:
-          - os: ubuntu-latest
-            target: linux-x64
-          - os: macos-latest
-            target: macos-arm64
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-      - name: Instalar dependências (binários nativos da plataforma)
-        working-directory: boost-server
-        run: npm ci --omit=dev
-      - name: Montar pacote portátil
-        run: |
-          out=dist/MyStream-Boost
-          mkdir -p "$out/app"
-          cp -R boost-server/src boost-server/node_modules boost-server/examples boost-server/package.json \
-            boost-server/config.example.json boost-server/README.md "$out/app/"
-          cp boost-server/scripts/mystream-boost.sh boost-server/scripts/instalar-linux.sh boost-server/scripts/instalar-macos.sh "$out/"
-          cp "$(command -v node)" "$out/node"
-          cp LICENSE.md "$out/"
-          chmod +x "$out"/*.sh "$out/node"
-          tar -C dist -czf "dist/MyStream-Boost-${{ matrix.target }}.tar.gz" MyStream-Boost
-      - uses: actions/upload-artifact@v7
-        with:
-          name: boost-${{ matrix.target }}
-          path: dist/MyStream-Boost-${{ matrix.target }}.tar.gz
 
   tv-apk:
     name: App da TV (APK)
@@ -202,56 +181,61 @@ jobs:
           path: MyStream*.apk
 
   release:
-    name: Publicar Release
-    needs: [boost-windows, boost-unix, tv-apk]
-    # O APK do CI é só reserva (a Release leva o assinado, enviado à mão): se ele falhar, os
-    # pacotes do PC Boost saem do mesmo jeito. Na v1.4.1 a falha do APK pulou a Release inteira.
-    if: >-
-      !cancelled() && startsWith(github.ref, 'refs/tags/v') &&
-      needs.boost-windows.result == 'success' && needs.boost-unix.result == 'success'
+    name: Publicar o app da TV
+    needs: tv-apk
+    if: startsWith(github.ref, 'refs/tags/v') || inputs.publicar
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Qual versão?
+        id: version
+        run: |
+          version=$(sed -nE "s/^ *versionName '([^']+)'.*/\1/p" android/app/build.gradle)
+          if [ -z "$version" ]; then echo "::error::versionName não encontrado em android/app/build.gradle"; exit 1; fi
+          if [ "$GITHUB_REF_TYPE" = "tag" ] && [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::A tag é $GITHUB_REF_NAME, mas o app é a versão $version: as TVs não instalariam."
+            exit 1
+          fi
+          echo "tag=v$version" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v8
+        with:
+          name: tv-apk
+          path: out
+      # O APK de debug (MyStream-debug.apk) nunca entra na Release: ele não atualiza a TV.
+      - name: O APK está assinado?
+        run: |
+          if [ ! -f out/MyStream.apk ]; then
+            echo "::error::Sem MyStream.apk assinado. Cadastre ANDROID_KEYSTORE_BASE64 (a mesma chave das versões anteriores)."
+            exit 1
+          fi
+      # A Release já nasce com o APK (as TVs olham a última Release: sem ele, ninguém atualizaria).
+      # Se ela foi criada à mão, as notas e o APK que já estiverem lá ficam como estão.
+      - name: Publicar
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release create "$TAG" out/MyStream.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "MyStream ${TAG#v}" --generate-notes
+          elif ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | grep -qx MyStream.apk; then
+            gh release upload "$TAG" out/MyStream.apk --repo "$GITHUB_REPOSITORY"
+          else
+            echo "::warning::A Release $TAG já tem um MyStream.apk: ele não foi trocado. Para publicar mudanças novas, suba versionCode e versionName em android/app/build.gradle."
+          fi
+
+  # Depois do app da TV, e sem segurar nada: se falhar, a Release já está no ar com o APK.
+  release-boost:
+    name: Anexar o PC Boost (Windows)
+    needs: [release, boost-windows]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v8
         with:
+          name: boost-windows
           path: out
-          merge-multiple: true
-      # Release criada à mão (gh release create, com notas escritas): não mexe nas notas. Só a
-      # que o workflow cria sozinho (tag enviada com git push) ganha as notas automáticas.
-      - name: A Release já existe?
-        id: existing
+      - name: Anexar
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
-            echo "exists=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "exists=false" >> "$GITHUB_OUTPUT"
-          fi
-      - name: Pacotes do PC Boost
-        uses: softprops/action-gh-release@v3
-        with:
-          files: |
-            out/MyStream-Boost.exe
-            out/MyStream-Boost-windows-x64.zip
-            out/MyStream-Boost-linux-x64.tar.gz
-            out/MyStream-Boost-macos-arm64.tar.gz
-          # pacote faltando = execução vermelha (antes a Release saía incompleta sem aviso)
-          fail_on_unmatched_files: true
-          generate_release_notes: ${{ steps.existing.outputs.exists != 'true' }}
-      # O APK de debug (MyStream-debug.apk) nunca entra aqui. E o MyStream.apk que já estiver na
-      # Release (enviado à mão) fica: overwrite_files false.
-      - name: APK da TV (só o assinado, sem trocar o que já está na Release)
-        if: hashFiles('out/MyStream.apk') != ''
-        uses: softprops/action-gh-release@v3
-        with:
-          files: out/MyStream.apk
-          overwrite_files: false
-      # as TVs procuram o MyStream.apk na última Release: sem ele, ninguém recebe a atualização
-      - name: A Release tem o APK da TV?
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          if ! gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | grep -qx MyStream.apk; then
-            echo "::error::A Release $GITHUB_REF_NAME saiu sem MyStream.apk. Cadastre ANDROID_KEYSTORE_BASE64 (a mesma chave das versões anteriores) ou envie o APK: gh release upload $GITHUB_REF_NAME MyStream.apk"
-            exit 1
-          fi
+        run: gh release upload "${{ needs.release.outputs.tag }}" out/MyStream-Boost.exe out/MyStream-Boost-windows-x64.zip --repo "$GITHUB_REPOSITORY" --clobber

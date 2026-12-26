@@ -14,15 +14,15 @@ import { avatarGallery } from './avatars';
 import styles from './ProfilePicker.less';
 
 type Photo = { url: string, title: string };
-type Profile = { id: string, name: string, color: string, avatar?: Photo };
-type Changes = { name?: string, avatar?: Photo | null };
+type Profile = { id: string, name: string, color: string, avatar?: Photo, kids?: boolean };
+type Changes = { name?: string, avatar?: Photo | null, kids?: boolean };
 
 type Props = {
     profiles: { active: string, list: Profile[] },
     // perfil sendo aberto (troca com recarga): mostra "Abrindo…"
     opening: string | null,
     onChoose: (id: string) => void,
-    onCreate: (name: string, avatar: Photo | null) => void,
+    onCreate: (name: string, avatar: Photo | null, kids: boolean) => void,
     onUpdate: (id: string, changes: Changes) => void,
     onDelete: (id: string) => void,
 };
@@ -56,11 +56,16 @@ const TEXT = {
     confirm: (name: string) => `Excluir o perfil "${name}"?`,
     confirmHint: 'O histórico, o Continuar assistindo e o Assistir mais tarde dele serão apagados em todas as TVs.',
     delete: 'Excluir',
+    kids: 'Perfil infantil',
+    kidsHint: 'Mostra só filmes, desenhos e séries para crianças e para a família.',
+    kidsBadge: 'Infantil',
+    on: 'Ligado',
+    off: 'Desligado',
     opening: (name: string) => `Abrindo o perfil de ${name}…`,
 };
 
 // rascunho da edição: só vai para o perfil no "Salvar"
-type Draft = { id: string, name: string, avatar: Photo | null };
+type Draft = { id: string, name: string, avatar: Photo | null, kids: boolean };
 type Mode =
     | { kind: 'pick' }
     | { kind: 'manage' }
@@ -103,8 +108,19 @@ const Avatar = ({ name, color, avatar, big = false }: { name: string, color: str
     );
 };
 
+/** Liga/desliga o perfil infantil. */
+const KidsToggle = ({ value, onToggle }: { value: boolean, onToggle: () => void }) => (
+    <Button className={classNames(styles['toggle'], { [styles['on']]: value })} role={'switch'} aria-checked={value} onClick={onToggle}>
+        <span className={styles['toggle-text']}>
+            <span className={styles['toggle-label']}>{TEXT.kids}</span>
+            <span className={styles['toggle-hint']}>{TEXT.kidsHint}</span>
+        </span>
+        <span className={styles['toggle-value']}>{value ? TEXT.on : TEXT.off}</span>
+    </Button>
+);
+
 /** Teclado na tela para o nome (o mesmo da busca, só letras). */
-const NameKeyboard = ({ title, initial, confirmLabel, onConfirm, onCancel }: { title: string, initial: string, confirmLabel: string, onConfirm: (name: string) => void, onCancel: () => void }) => {
+const NameKeyboard = ({ title, initial, confirmLabel, onConfirm, onCancel, children }: { title: string, initial: string, confirmLabel: string, onConfirm: (name: string) => void, onCancel: () => void, children?: React.ReactNode }) => {
     const [name, setName] = useState(initial.toLowerCase());
     const press = useCallback((key: string) => setName((current) => applyKey(current, key).slice(0, 20)), []);
     const empty = name.trim().length === 0;
@@ -121,6 +137,7 @@ const NameKeyboard = ({ title, initial, confirmLabel, onConfirm, onCancel }: { t
                 <Button className={classNames(styles['key'], styles['wide'])} onClick={() => press('space')}>{TEXT.space}</Button>
                 <Button className={classNames(styles['key'], styles['wide'])} onClick={() => press('backspace')}>{TEXT.erase}</Button>
             </div>
+            {children}
             <div className={styles['actions']}>
                 <Button className={classNames(styles['action'], styles['primary'])} disabled={empty} onClick={() => !empty && onConfirm(capitalize(name.trim()))}>{confirmLabel}</Button>
                 <Button className={styles['action']} onClick={onCancel}>{TEXT.cancel}</Button>
@@ -133,6 +150,7 @@ const ProfilePicker = ({ profiles, opening, onChoose, onCreate, onUpdate, onDele
     const [mode, setMode] = useState<Mode>(PICK);
     const [gallery] = useState<Photo[]>(avatarGallery);
     const [focusedTitle, setFocusedTitle] = useState('');
+    const [newKids, setNewKids] = useState(false); // perfil sendo criado
     const rootRef = useRef<HTMLDivElement>(null);
 
     // foco previsível a cada tela: perfil em uso / 1ª tecla / foto atual / botão principal
@@ -142,7 +160,7 @@ const ProfilePicker = ({ profiles, opening, onChoose, onCreate, onUpdate, onDele
         const target = root.querySelector<HTMLElement>('[data-autofocus="true"]') ?? root.querySelector<HTMLElement>('[tabindex]');
         target?.focus();
         setFocusedTitle('');
-    }, [mode]);
+    }, [mode.kind]); // só ao trocar de tela: ligar o modo infantil não tira o foco do botão
 
     // Voltar do controle: o Android pergunta à página antes de sair do app (MainActivity),
     // então nas subtelas ele sobe um nível como o "Cancelar" em vez de fechar o MyStream
@@ -162,7 +180,7 @@ const ProfilePicker = ({ profiles, opening, onChoose, onCreate, onUpdate, onDele
 
     const profileOf = (id: string) => profiles.list.find((profile) => profile.id === id);
     const colorOf = (id: string) => profileOf(id)?.color ?? '#7B61FF';
-    const draftOf = (profile: Profile): Draft => ({ id: profile.id, name: profile.name, avatar: profile.avatar ?? null });
+    const draftOf = (profile: Profile): Draft => ({ id: profile.id, name: profile.name, avatar: profile.avatar ?? null, kids: profile.kids === true });
 
     const openingProfile = opening !== null ? profileOf(opening) ?? null : null;
     if (openingProfile !== null) {
@@ -183,9 +201,11 @@ const ProfilePicker = ({ profiles, opening, onChoose, onCreate, onUpdate, onDele
                     title={TEXT.newTitle}
                     initial={''}
                     confirmLabel={TEXT.create}
-                    onConfirm={(name) => onCreate(name, randomAvatar(gallery, profiles.list))}
+                    onConfirm={(name) => onCreate(name, randomAvatar(gallery, profiles.list), newKids)}
                     onCancel={() => setMode(PICK)}
-                />
+                >
+                    <KidsToggle value={newKids} onToggle={() => setNewKids((value) => !value)} />
+                </NameKeyboard>
             </div>
         );
     }
@@ -275,7 +295,7 @@ const ProfilePicker = ({ profiles, opening, onChoose, onCreate, onUpdate, onDele
         const original = profileOf(draft.id);
         const active = draft.id === profiles.active;
         const canDelete = profiles.list.length > 1 && !active;
-        const changed = original !== undefined && (original.name !== draft.name || (original.avatar?.url ?? null) !== (draft.avatar?.url ?? null));
+        const changed = original !== undefined && (original.name !== draft.name || (original.avatar?.url ?? null) !== (draft.avatar?.url ?? null) || (original.kids === true) !== draft.kids);
         return (
             <div ref={rootRef} className={styles['picker']}>
                 <h1 className={styles['title']}>{TEXT.editTitle}</h1>
@@ -286,6 +306,7 @@ const ProfilePicker = ({ profiles, opening, onChoose, onCreate, onUpdate, onDele
                     </Button>
                     <div className={styles['edit-fields']}>
                         <Button className={styles['field']} onClick={() => setMode({ kind: 'rename', draft })}>{draft.name}</Button>
+                        <KidsToggle value={draft.kids} onToggle={() => setMode({ kind: 'edit', draft: { ...draft, kids: !draft.kids } })} />
                         {
                             canDelete ?
                                 <Button className={classNames(styles['action'], styles['outline-danger'])} onClick={() => setMode({ kind: 'confirm', draft })}>{TEXT.deleteProfile}</Button>
@@ -300,7 +321,7 @@ const ProfilePicker = ({ profiles, opening, onChoose, onCreate, onUpdate, onDele
                         disabled={!changed}
                         onClick={() => {
                             if (!changed) return;
-                            onUpdate(draft.id, { name: draft.name, avatar: draft.avatar });
+                            onUpdate(draft.id, { name: draft.name, avatar: draft.avatar, kids: draft.kids });
                             setMode(MANAGE);
                         }}
                     >
@@ -330,11 +351,15 @@ const ProfilePicker = ({ profiles, opening, onChoose, onCreate, onUpdate, onDele
                             {managing ? <span className={styles['pencil']} aria-hidden={true}>✎</span> : null}
                         </span>
                         <span className={styles['name']}>{profile.name}</span>
+                        {profile.kids === true ? <span className={styles['kids-badge']}>{TEXT.kidsBadge}</span> : null}
                     </Button>
                 ))}
                 {
                     !managing && profiles.list.length < MAX_PROFILES &&
-                    <Button className={styles['tile']} onClick={() => setMode({ kind: 'add' })}>
+                    <Button className={styles['tile']} onClick={() => {
+                        setNewKids(false);
+                        setMode({ kind: 'add' });
+                    }}>
                         <span className={classNames(styles['avatar'], styles['plus'])}>{TEXT.plus}</span>
                         <span className={styles['name']}>{TEXT.add}</span>
                     </Button>
