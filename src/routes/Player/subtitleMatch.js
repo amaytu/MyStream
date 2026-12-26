@@ -15,7 +15,7 @@
 // legenda em qualquer língua feita para a versão do vídeo mede quanto cada legenda do Brasil tem de
 // andar, e a escolhida vai para o player com o acerto ("shift").
 
-const { inPortuguese, isBrazilian } = require('./nativeStream');
+const { brazilianOnly } = require('./nativeStream');
 const { searchAccountSubtitles } = require('./accountSubtitles');
 const { parseCueStarts, alignCues, sameTiming } = require('./subtitleSync');
 
@@ -293,7 +293,7 @@ const syncToReference = ({ ranked, all, video, deadline, fetchImpl }) => {
 };
 
 /**
- * Legendas do Brasil (sem nenhuma, as de Portugal) para este vídeo, da mesma versão primeiro, acertadas pela régua quando dá
+ * Legendas do Brasil para este vídeo, da mesma versão primeiro, acertadas pela régua quando dá
  * (campo `shift`). Nunca falha: sem resposta dos addons no tempo, devolve [] e o player fica com
  * as que o core trouxer.
  * @param {number} budgetMs tempo máximo até a lista acertada (sem tempo para a régua, vai sem acerto)
@@ -310,12 +310,11 @@ const matchSubtitles = ({ addons, type, videoId, stream, timeoutMs = TIMEOUT_MS,
     ])
         .then(([lists, found]) => {
             const all = lists.flat().filter((subtitle) => subtitle && typeof subtitle.url === 'string');
-            const ranked = rankSubtitles(inPortuguese(all), video);
+            const ranked = rankSubtitles(brazilianOnly(all), video);
             const accounts = rankSubtitles(found, video).slice(0, MAX_ACCOUNT);
             const sync = () => syncToReference({ ranked, all, video, deadline, fetchImpl: doFetch });
             if (accounts.length === 0) return sync();
-            // só há de Portugal nos addons: a do Brasil vai antes, seja de que versão for
-            if (ranked.length === 0 || !isBrazilian(ranked[0])) return accounts.concat(ranked);
+            if (ranked.length === 0) return accounts;
             const mixed = rankSubtitles(ranked.concat(accounts), video);
             if (referenceTrust(mixed[0], video) === 'exact') return mixed;
             // As de conta não são baixadas para medir (gastaria o limite). Se a régua acertou uma

@@ -21,6 +21,11 @@ const BRAZILIAN_ADDONS = /brazuca|brazilian|mico|dublad|fenix|iracema|cinetorren
 // Sites brasileiros dentro do Torrentio ("⚙️ BluDV"): o título diz só "DUAL".
 const BRAZILIAN_SITES = /^(comando|bludv|mico)/i;
 
+// Sites de vídeo pronto: o rótulo "Legendado" quer dizer só "áudio original". Conferido em dez/2026
+// abrindo 4 vídeos do FenixFlix: em 3 não havia legenda em português na imagem nem em faixa
+// separada (I Play Rocky só tinha uma em inglês).
+const VIDEO_SITES = /fenix|iracema|frost/i;
+
 // Gravação de cinema (CAM, telesync, telecine) e cópia de divulgação (screener).
 const CINEMA = /\b((hd|hq)?[ -]?cam([ -]?rip)?|(hd|hq)[ -]?t[sc]([ -]?rip)?|t[sc]([ -]?rip)?|telesync|telecine|pre[ -]?dvd([ -]?rip)?|(dvd|bd|web|hd)?[ -]?scr|screener|workprint)\b/;
 // Versão de casa escrita por extenso. "WEB" sozinho não vale: é o que os arquivos falsos usam.
@@ -79,7 +84,7 @@ const parseStream = (stream, addon = {}) => {
 
     const resolution = (RESOLUTIONS.find(([, re]) => re.test(text)) || [null])[0];
     const dual = /\b(dual|dual ?audio|multi ?audio|multi)\b/.test(text);
-    const subbedPt = /(legendad|sub(s|title)?s? ?pt|pt-?br ?subs?)/.test(text);
+    const subbedLabel = /(legendad|sub(s|title)?s? ?pt|pt-?br ?subs?)/.test(text);
     // "PT-BR"/bandeira sozinhos são ambíguos (podem ser da legenda): só contam como dublado se não for legendado
     const dubExplicit = /(dublad|nacional)/.test(text);
     // "Dub" em inglês não diz o idioma: lançamentos russos marcam "Dub" na dublagem russa
@@ -95,7 +100,8 @@ const parseStream = (stream, addon = {}) => {
     const upstream = local === 'boost' ? origin : '';
     const brazilianAddon = BRAZILIAN_ADDONS.test(addonName) || BRAZILIAN_ADDONS.test(upstream) || BRAZILIAN_SITES.test(origin);
     const dubWord = /\bdub\b/.test(text) && (dubHint || brazilianAddon);
-    const dubbed = dubExplicit || dubWord || (dual && (dubHint || brazilianAddon)) || (dubHint && !subbedPt);
+    const dubbed = dubExplicit || dubWord || (dual && (dubHint || brazilianAddon)) || (dubHint && !subbedLabel);
+    const videoSite = VIDEO_SITES.test(addonName) || VIDEO_SITES.test(upstream);
 
     let kind = 'other';
     if (typeof stream.url === 'string') kind = 'http';
@@ -111,8 +117,10 @@ const parseStream = (stream, addon = {}) => {
         resolution,
         dubbed,
         dual,
-        subbedPt,
-        cached: /\[(rd|ad|pm|tb|dl|ed|oc|pk)\+\]|⚡|\bcached\b|\binstant\b/.test(text),
+        // a legenda em português vem no arquivo
+        subbedPt: subbedLabel && !videoSite,
+        // no FenixFlix o ⚡ é o nome de um servidor ("⚡ Zeus"), não um torrent já no debrid
+        cached: !videoSite && /\[(rd|ad|pm|tb|dl|ed|oc|pk)\+\]|⚡|\bcached\b|\binstant\b/.test(text),
         cam: isCinema(normalize(withoutTsExtension(stream))),
         homeRelease: HOME_RELEASE.test(text),
         fake: FAKE.test(text),

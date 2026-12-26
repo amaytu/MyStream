@@ -44,20 +44,20 @@ O resultado é uma **lista ordenada**: o primeiro toca, os demais ficam prontos 
 
 `src/App/defaultAddonRules.js` completa a lista do build com Torrentio, TorrentsDB, FenixFlix, Mico-Leão Dublado e OpenSubtitles v3. Se `default-addons.json` já traz o mesmo endereço com outra configuração, vale a dele.
 
-Testados em dez/2026 e deixados de fora: FrostStream (exige conta), CineTorrent (vazio em 4 títulos), IracemaFlix (fora do ar), Peerflix (espanhol), Comet (recusou), ThePirateBay+ (não respondeu).
+Testados em dez/2026 e deixados de fora: FrostStream (exige conta: a URL de cada pessoa vai no `default-addons.json` dela; com conta, achou dublado em 71 de 118 títulos, só 5 que os outros não tinham), CineTorrent (vazio em 4 títulos), IracemaFlix (responde em até 11 s e não diz o áudio), Peerflix (espanhol), Comet (recusou), ThePirateBay+ (não respondeu).
 
 ## Só aparece o que dá para assistir
 
 Início, Explorar, Top 10 e Busca mostram só filmes e séries com versão **dublada**, ou **legendada com a legenda existindo**. "Continuar assistindo" e "Assistir mais tarde" ficam inteiros. Código: `services/Watchable` (lista da tela) e `services/AudioBadges` (consulta e cache, os mesmos do selo dub/leg).
 
 - **Dublado**: além de "Dublado"/"PT-BR" no nome, conta o "DUAL" do BluDV, Comando e Mico-Leão dentro do Torrentio.
-- **Legendado**: a fonte já diz "Legendado", ou algum addon de legenda tem português (Brasil ou Portugal). Sem nenhuma, "legendado" some do selo, da tela do título e, se não houver dublado, o título some. Faltando só a legenda, o app ainda procura nas contas de legenda, uma a cada 4 s; se achar, o título aparece na próxima vez que a tela abrir.
+- **Legendado**: algum addon de legenda tem português **do Brasil**, ou o torrent já diz "Legendado". Legenda de Portugal não conta. O rótulo "Legendado" dos sites de vídeo pronto (FenixFlix) também não: em 3 dos 4 vídeos conferidos em 25/12/2026 não havia legenda em português. Sem nenhuma, "legendado" some do selo, da tela do título e, se não houver dublado, o título some. Faltando só a legenda, o app ainda procura nas contas de legenda, uma a cada 4 s; se achar, o título aparece na próxima vez que a tela abrir.
 - **Ainda no cinema** (`inCinemas.js`): 3 ou mais gravações de cinema e quase nenhuma versão de casa (WEB-DL, WEBRip, Blu-ray, DVDRip): menos de 1 para cada 10 gravações. Aí nenhuma fonte vale, nem as que não dizem CAM no nome.
 - **Na dúvida, mostra**: nenhum addon respondeu, addon de legenda fora do ar, canal, ou anime do Kitsu (nenhum addon de legenda atende pelo id dele).
 - **Série** é conferida pelo 1º episódio.
 - **Ordem**: a lista cresce pelo fim, na ordem do catálogo; nada entra no meio nem sai enquanto a tela está aberta.
 - **Custo**: 3 títulos por vez, só com o controle parado. Guardado por 7 dias (dub e leg), 2 dias (um dos dois) ou 12 h (nenhum); falha, 10 min. Ajustes → "Recalcular selos dub/leg" refaz tudo.
-- **O que pode sumir sem dever**: título dublado só no Brazuca, que tem 5 consultas por dia e fica fora desta conferência.
+- **O que pode sumir sem dever**: título dublado só no Brazuca (5 consultas por dia) ou só no FrostStream (bloqueia quem consulta em série): os dois ficam fora desta conferência.
 
 Medido em 22/12/2026 com 60 títulos do Cinemeta (populares e lançamentos): 53 continuam aparecendo e nenhum addon respondeu 429.
 
@@ -103,7 +103,7 @@ Quase nunca há legenda do Brasil feita para um Blu-ray: as que existem são da 
 - **Escolha**: das 4 primeiras PT-BR, a que casa mais falas com a régua vai na frente, com o acerto (`shift`: `[[instante, ms], …]`, positivo atrasa). Sem régua confiável, sem tempo (a lista acertada tem de chegar em até 6 s, porque o player espera a legenda até 7 s) ou se nenhuma casar, a lista fica como antes. Se a 1ª PT-BR já é do mesmo grupo do vídeo, nada é baixado.
 - **Player**: o `SubtitleLoader` desloca os tempos do SRT/WebVTT/SSA antes de entregar ao ExoPlayer (`SubtitleShift`; cada fala anda o deslocamento do seu começo). O logcat (`MyStreamSubtitles`) mostra `legenda acertada pela régua (+1449 a +1644 ms, 19 marcas)`.
 - **Resultado no T2E17**: com a régua Blu-ray, 55% das falas da PT-BR ficam a até 150 ms do vídeo e 72% a até 300 ms (antes: 11% e 22%).
-- **Só há legenda de Portugal** (comum em lançamento): ela entra, da mesma versão do vídeo primeiro, em vez de o filme ficar sem legenda. Havendo qualquer uma do Brasil, as de Portugal ficam de fora. A de Portugal embutida no arquivo só entra se a busca não achar nada em 7 s. Sem nenhuma, o player avisa na tela.
+- **Legenda de Portugal nunca entra**, nem baixada nem embutida no arquivo, mesmo quando é a única (comum em lançamento). Sem nenhuma do Brasil, o vídeo toca sem legenda e o player avisa na tela. Quem quiser a embutida escolhe no painel "Áudio e legendas".
 - Se o próprio arquivo tem legenda do Brasil completa (não a "forçada"), ela ganha: foi feita para aquele arquivo. Se as faixas do vídeo chegam depois da baixada (comum em torrent), o player troca para a embutida assim que elas chegam (`PlayerActivity.preferEmbeddedBrazil`). A baixada fica de reserva para o caso de trocar de fonte. O logcat (`MyStreamPlayer`) diz qual está na tela: `legenda: embutida` ou `legenda: baixada`.
 
 ## Contas de legenda (Legendas.net e SubSource)
@@ -111,6 +111,6 @@ Quase nunca há legenda do Brasil feita para um Blu-ray: as que existem são da 
 Os addons quase só têm o OpenSubtitles; lançamento costuma sair antes nestes dois sites. Em **Ajustes** a pessoa entra com a conta do Legendas.net e/ou digita a chave do SubSource (as duas grátis). E-mail, senha e chave são digitados numa janela do Android, ficam cifrados pelo Android Keystore naquela TV e nunca passam pela página.
 
 - `SubtitleProviders.java`: busca e download nos dois sites (episódio pelo nome, arquivo certo do zip). `SubtitleAccounts.java`: contas, limites e cache. `routes/Player/accountSubtitles.js`: pede ao app e espera até 4,6 s.
-- **Ordem**: se os addons só têm legenda de Portugal, a do Brasil das contas vai na frente. Havendo do Brasil nos addons, a da conta só passa quando é a da mesma versão do vídeo e a do addon não é. No máximo 4 por vídeo.
+- **Ordem**: sem legenda do Brasil nos addons, vale a das contas. Havendo do Brasil nos addons, a da conta só passa quando é a da mesma versão do vídeo e a do addon não é. No máximo 4 por vídeo.
 - **Limite do dia** (Legendas.net grátis: 15 downloads): a conta pausa até meia-noite, e o player usa a próxima legenda da lista.
 - Os testes usam um servidor local que imita as duas APIs; falta conferir com contas de verdade.

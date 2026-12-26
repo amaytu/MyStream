@@ -13,9 +13,9 @@ const { backgroundAddons, pauseAddon } = require('../AutoSource/limitedAddons');
 const { supportsSubtitles, subtitlesUrl } = require('../../routes/Player/subtitleMatch');
 const { searchAccountSubtitles, hasAccounts } = require('../../routes/Player/accountSubtitles');
 
-const STORAGE_KEY = 'mystream.audioBadges.v2';
-// até a 1.5.0: "leg" não conferia a legenda e o dublado do BluDV/Comando não contava
-const OLD_STORAGE_KEY = 'mystream.audioBadges';
+const STORAGE_KEY = 'mystream.audioBadges.v3';
+// até a 1.5.0: "leg" valia com legenda de Portugal ou só pelo rótulo do FenixFlix
+const OLD_STORAGE_KEYS = ['mystream.audioBadges', 'mystream.audioBadges.v2'];
 const HOUR_MS = 60 * 60 * 1000;
 // com as duas versões não há mais o que aparecer; com uma, a outra pode sair
 const TTL_BOTH_MS = 7 * 24 * HOUR_MS;
@@ -77,7 +77,7 @@ const loadStored = () => {
     if (target === null || target === loadedFrom) return;
     loadedFrom = target;
     try {
-        target.removeItem(OLD_STORAGE_KEY);
+        OLD_STORAGE_KEYS.forEach((key) => target.removeItem(key));
         const parsed = JSON.parse(target.getItem(STORAGE_KEY));
         Object.keys(parsed || {}).forEach((key) => {
             const { b, u } = parsed[key] || {};

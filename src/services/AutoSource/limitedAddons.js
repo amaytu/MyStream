@@ -10,13 +10,14 @@
 //
 // Regra: consulta de fundo não usa addon de cota pequena. A cota fica para o pedido do core,
 // quando a pessoa abre um episódio. O PC Boost também fica de fora: ele repassa a consulta aos
-// mesmos addons, do mesmo endereço de internet. Um addon que responde 429 a uma consulta de fundo
-// sai delas por 12 h.
+// mesmos addons, do mesmo endereço de internet. O FrostStream (conta pessoal) também: ele responde
+// 403 "Acesso permanentemente bloqueado" a parte das consultas em série (dez/2026), e a conferência
+// dos cartões são centenas. Um addon que responde 429 a uma consulta de fundo sai delas por 12 h.
 
 const STORAGE_KEY = 'mystream.limitedAddons';
 const PAUSE_MS = 12 * 60 * 60 * 1000;
-// ids de manifesto com cota diária pequena
-const SMALL_QUOTA = ['com.stremio.brazuca.addon'];
+// ids de manifesto com cota pequena, ou que bloqueiam quem consulta muito
+const SMALL_QUOTA = ['com.stremio.brazuca.addon', 'com.froststream'];
 // pergunta aos addons acima pelo mesmo endereço de internet
 const FORWARDS = ['community.mystream.boost'];
 

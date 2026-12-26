@@ -394,10 +394,10 @@ describe('faixa de áudio: dublado em português, legendado no original', () => 
 });
 
 describe('legendas do player nativo', () => {
-    const { portugueseSubtitles } = require('../src/routes/Player/nativeStream');
+    const { brazilianSubtitles } = require('../src/routes/Player/nativeStream');
 
     it('fica só com as do Brasil (sem as de Portugal)', () => {
-        const list = portugueseSubtitles([[
+        const list = brazilianSubtitles([[
             { url: 'u1', lang: 'por' },
             { url: 'u2', lang: 'pob' },
             { url: 'u3', lang: 'pt' },
@@ -408,15 +408,15 @@ describe('legendas do player nativo', () => {
         expect(list.map((subtitle) => subtitle.url)).toEqual(['u2', 'u4']);
     });
 
-    it('sem nenhuma do Brasil, usa as de Portugal em vez de ficar sem legenda', () => {
+    it('só há de Portugal: fica sem nenhuma', () => {
         const por = [{ url: 'u1', lang: 'por' }, { url: 'u2', lang: 'eng' }, { url: 'u3', lang: 'pt-PT' }];
-        expect(portugueseSubtitles([por]).map(({ url }) => url)).toEqual(['u1', 'u3']);
-        expect(portugueseSubtitles([por, [{ url: 'u4', lang: 'Portuguese (Brazil)' }]]).map(({ url }) => url)).toEqual(['u4']);
-        expect(portugueseSubtitles([[{ url: 'u2', lang: 'eng' }, null]])).toEqual([]);
+        expect(brazilianSubtitles([por])).toEqual([]);
+        expect(brazilianSubtitles([por, [{ url: 'u4', lang: 'Portuguese (Brazil)' }]]).map(({ url }) => url)).toEqual(['u4']);
+        expect(brazilianSubtitles([[{ url: 'u2', lang: 'eng' }, null]])).toEqual([]);
     });
 
     it('leva o acerto pela régua junto (e só ele)', () => {
-        const list = portugueseSubtitles([[
+        const list = brazilianSubtitles([[
             { url: 'u1', lang: 'pob', shift: [[1000, 1500]], releaseFormat: 'HDTV' },
             { url: 'u2', lang: 'pob', shift: [] },
         ]]);

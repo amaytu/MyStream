@@ -18,7 +18,7 @@ const { getAudioPreference, fallbacksFor, rememberFallbacks, prewarmTorrent, pic
 const { fetchSkipTimes, lookupFor } = require('stremio/services/SkipTimes/skipTimes');
 const { audioLanguagesFor, fetchCountry } = require('./audioLanguage');
 const usePlayer = require('./usePlayer');
-const { nativeStreamUrl, resumeTime, portugueseSubtitles, nextEpisode, episodeTag, episodeTitle, playerPath, episodePath, sameEpisode } = require('./nativeStream');
+const { nativeStreamUrl, resumeTime, brazilianSubtitles, nextEpisode, episodeTag, episodeTitle, playerPath, episodePath, sameEpisode } = require('./nativeStream');
 const { matchSubtitles } = require('./subtitleMatch');
 
 const DEVICE = 'MyStream TV';
@@ -71,7 +71,7 @@ const NativePlayer = () => {
             cancelled = true;
         };
     }, [wantsSubtitles, url, type, videoId]);
-    const subtitles = React.useMemo(() => portugueseSubtitles([
+    const subtitles = React.useMemo(() => brazilianSubtitles([
         player.selected?.stream?.subtitles ?? [],
         matched ?? [],
         Array.isArray(player.subtitles) ? player.subtitles : [],
@@ -229,7 +229,7 @@ const NativePlayer = () => {
                     episodeTitle: titleOfRef.current(next.id),
                     startMs: 0,
                     showSubtitles: wantsSubtitles,
-                    subtitles: wantsSubtitles ? portugueseSubtitles([Array.isArray(best.subtitles) ? best.subtitles : [], matchedNext]) : [],
+                    subtitles: wantsSubtitles ? brazilianSubtitles([Array.isArray(best.subtitles) ? best.subtitles : [], matchedNext]) : [],
                     hasNext: nextEpisode(metaItem.videos, next.id) !== null,
                     fallbacks: rest.slice(0, NEXT_FALLBACKS).map((stream) => nativeStreamUrl(stream, serverUrl)).filter((value) => typeof value === 'string' && value !== nextUrl),
                     audioLanguages,

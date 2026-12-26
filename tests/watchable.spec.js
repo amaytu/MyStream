@@ -85,15 +85,27 @@ describe('dublado e legendado de verdade', () => {
 
     test('áudio original sem legenda em português: não é "legendado"', async () => {
         expect(await report([original], [{ lang: 'eng' }])).toMatchObject({ badge: null, missingSubtitles: true, failed: false });
-        expect((await report([original], [{ lang: 'eng' }, { lang: 'por' }])).badge).toBe('leg');
+        // de Portugal não conta
+        expect(await report([original], [{ lang: 'eng' }, { lang: 'por' }, { lang: 'pt-PT' }])).toMatchObject({ badge: null, missingSubtitles: true });
+        expect((await report([original], [{ lang: 'por' }, { lang: 'pob' }])).badge).toBe('leg');
         expect((await report([original, torrent('Filme 2025 1080p WEB-DL DUBLADO')], [])).badge).toBe('dub');
     });
 
-    test('a própria fonte é legendada: nem pergunta aos addons de legenda', async () => {
-        const fetchImpl = answer([{ name: 'FenixFlix 1080p', title: 'Eu Sou o Rocky\n🇺🇸 Legendado', url: 'https://x/1' }], []);
-        const result = await computeBadgeReport([{ url: 'https://f.test/stream/movie/tt1.json', addon: { name: 'FenixFlix' } }], fetchImpl, ['https://s.test/subtitles/movie/tt1.json']);
+    test('o torrent já é legendado: nem pergunta aos addons de legenda', async () => {
+        const fetchImpl = answer([torrent('Filme 2025 1080p WEB-DL LEGENDADO')], []);
+        const result = await computeBadgeReport([{ url: 'https://t.test/stream/movie/tt1.json', addon: { name: 'Torrentio' } }], fetchImpl, ['https://s.test/subtitles/movie/tt1.json']);
         expect(result.badge).toBe('leg');
         expect(fetchImpl).toHaveBeenCalledTimes(1);
+    });
+
+    test('"Legendado" do FenixFlix (I Play Rocky) não garante a legenda: só vale com uma do Brasil', async () => {
+        const fenix = [{ name: 'FenixFlix 1080p', title: 'Eu Sou o Rocky\n🇺🇸 Legendado\n⚡ Zeus', url: 'https://x/1' }];
+        const ask = (subtitles) => computeBadgeReport([{ url: 'https://f.test/stream/movie/tt1.json', addon: { name: 'FenixFlix' } }], answer(fenix, subtitles), ['https://s.test/subtitles/movie/tt1.json']);
+        expect(await ask([{ lang: 'por' }])).toMatchObject({ badge: null, missingSubtitles: true });
+        expect((await ask([{ lang: 'pob' }])).badge).toBe('leg');
+        // continua sendo áudio original, e o ⚡ do nome do servidor não é debrid
+        expect(parseStream(fenix[0], { name: 'FenixFlix' })).toMatchObject({ dubbed: false, subbedPt: false, cached: false });
+        expect(parseStream({ name: 'Comet [RD⚡] 1080p', url: 'https://x' }, { name: 'Comet' }).cached).toBe(true);
     });
 
     test('addon de legenda fora do ar não esconde o título', async () => {

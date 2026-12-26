@@ -4,7 +4,7 @@
 // Roda no Web Worker (app) ou direto (testes).
 
 const { availableAudio, audioBadge } = require('../AutoSource/availableAudio');
-const { inPortuguese } = require('../../routes/Player/nativeStream');
+const { brazilianOnly } = require('../../routes/Player/nativeStream');
 
 const TIMEOUT_MS = 6000;
 // O Torrentio devolve até 500 fontes por resolução, e as brasileiras (poucos seeds) ficam no
@@ -29,21 +29,21 @@ const fetchJson = async (url, fetchImpl) => {
 };
 
 /**
- * Há legenda em português nestes endereços?
+ * Há legenda em português do Brasil nestes endereços?
  * @param {string[]} urls recurso de legendas de cada addon
  * @returns {Promise<{ found: boolean, failed: boolean }>} failed: algum não respondeu
  */
 const findSubtitles = async (urls, fetchImpl) => {
     const answers = await Promise.all(urls.map((url) => fetchJson(url, fetchImpl)));
     return {
-        found: answers.some(({ json }) => inPortuguese(json && Array.isArray(json.subtitles) ? json.subtitles : []).length > 0),
+        found: answers.some(({ json }) => brazilianOnly(json && Array.isArray(json.subtitles) ? json.subtitles : []).length > 0),
         failed: answers.some(({ failed }) => failed),
     };
 };
 
 /**
  * Selo, os addons que responderam 429 (quem chama tira esses das próximas consultas) e se deu
- * para conferir. "Legendado" só conta se existir mesmo legenda em português: na própria fonte ou
+ * para conferir. "Legendado" só conta se existir mesmo legenda do Brasil: no próprio torrent ou
  * nos addons de legenda. Sem addon de legenda para o título (anime do Kitsu), não há como conferir
  * e a legendada fica.
  * @param {Array<{ url: string, addon: object }>} sources URL de streams de cada addon

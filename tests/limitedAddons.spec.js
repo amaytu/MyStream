@@ -44,6 +44,7 @@ describe('addons de cota pequena', () => {
         expect(backgroundAddons([brazuca, torrentio, pcBoost, other]).map((addon) => addon.manifest.id))
             .toEqual(['com.stremio.torrentio.addon', 'org.outro.addon']);
         expect(skipInBackground({ id: 'com.stremio.brazuca.addon' })).toBe(true);
+        expect(skipInBackground({ id: 'com.froststream' })).toBe(true); // bloqueia quem consulta em série
         expect(backgroundAddons(null)).toEqual([]);
     });
 

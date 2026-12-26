@@ -224,7 +224,6 @@ public class PlayerActivity extends Activity {
     private boolean showSubtitles;
     private boolean playStarted;
     private boolean subtitleApplied;
-    private boolean allowPortugal; // passou da espera sem nenhuma do Brasil: a de Portugal serve
     private boolean subtitlesChosen; // a pessoa escolheu a legenda no painel
     private boolean loadingSubtitles;
     private final java.util.ArrayList<String> subtitleQueue = new java.util.ArrayList<>();
@@ -487,7 +486,6 @@ public class PlayerActivity extends Activity {
         error = null;
         playStarted = false;
         subtitleApplied = false;
-        allowPortugal = false;
         subtitlesChosen = false;
         loadingSubtitles = false;
         subtitleQueue.clear();
@@ -1166,7 +1164,8 @@ public class PlayerActivity extends Activity {
 
     /**
      * Legenda embutida de Portugal selecionada: troca por uma do Brasil. Sem nenhuma do Brasil no
-     * arquivo, desliga enquanto a busca corre; se a busca não achar, ela volta (subtitleDeadline).
+     * arquivo, desliga; a baixada, quando chega, liga de novo. A de Portugal só entra se a pessoa
+     * escolher no painel.
      */
     private void avoidPortugalSubtitle(androidx.media3.common.Tracks tracks) {
         if (player == null || !showSubtitles || subtitlesChosen) return;
@@ -1184,7 +1183,7 @@ public class PlayerActivity extends Activity {
                 }
             }
         }
-        if (!portugalSelected || (brazil == null && allowPortugal)) return;
+        if (!portugalSelected) return;
         android.util.Log.i("MyStreamPlayer", "legenda de Portugal evitada" + (brazil != null ? "; usando a do Brasil" : ""));
         androidx.media3.common.TrackSelectionParameters.Builder params = player.getTrackSelectionParameters().buildUpon();
         if (brazil != null) {
@@ -1319,16 +1318,7 @@ public class PlayerActivity extends Activity {
 
     // a legenda demorou demais: começa sem; se ela chegar depois, entra no mesmo ponto
     private final Runnable subtitleDeadline = () -> {
-        if (player == null) return;
-        if (showSubtitles && !subtitleApplied) {
-            // nenhuma do Brasil a tempo: a de Portugal embutida é melhor que nada (uma baixada que
-            // chegue depois ainda entra no lugar dela)
-            allowPortugal = true;
-            player.setTrackSelectionParameters(player.getTrackSelectionParameters().buildUpon()
-                    .setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_TEXT, false)
-                    .build());
-        }
-        if (!playStarted) startPlaying();
+        if (player != null && !playStarted) startPlaying();
     };
 
     private final Runnable missingSubtitle = this::checkMissingSubtitle;
@@ -1340,8 +1330,8 @@ public class PlayerActivity extends Activity {
             return;
         }
         if (player.getCurrentTracks().isTypeSelected(androidx.media3.common.C.TRACK_TYPE_TEXT)) return;
-        android.util.Log.w("MyStreamPlayer", "nenhuma legenda em português");
-        android.widget.Toast.makeText(this, "Ainda não há legenda em português para este vídeo.", android.widget.Toast.LENGTH_LONG).show();
+        android.util.Log.w("MyStreamPlayer", "nenhuma legenda do Brasil");
+        android.widget.Toast.makeText(this, "Ainda não há legenda em português do Brasil para este vídeo.", android.widget.Toast.LENGTH_LONG).show();
     }
 
     /** Dá o play, a não ser que o app esteja fora da frente (aí começa na volta: onStart). */

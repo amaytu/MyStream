@@ -2,8 +2,6 @@
 
 // Funções puras do player nativo (testáveis sem DOM).
 
-const { isAccountSubtitle } = require('./accountSubtitles');
-
 /**
  * URL que o player nativo abre. HTTP/debrid: a própria URL. Torrent: o streaming server local
  * (Rivulet) em /{infoHash}/{fileIdx}, com os trackers do addon para achar fontes mais rápido.
@@ -30,26 +28,20 @@ const resumeTime = (player) => {
     return Math.max(0, item.state.timeOffset || 0);
 };
 
-// Legendas do Brasil. "por"/"pt" é português de Portugal (no OpenSubtitles o do Brasil é "pob"):
-// só entra quando não existe nenhuma do Brasil (comum em lançamento), para não ficar sem legenda.
-// O player nativo tenta uma por uma e fica com a primeira que baixar e for válida. As de conta
-// (Legendas.net, SubSource) têm limite por dia: se só há delas, as de Portugal vão de reserva.
+// Só legendas do Brasil. "por"/"pt" é português de Portugal (no OpenSubtitles o do Brasil é "pob")
+// e nunca entra, nem quando é a única: para o app, é como se o vídeo não tivesse legenda.
+// O player nativo tenta uma por uma e fica com a primeira que baixar e for válida.
 const BRAZILIAN = /^(pob|pb|pt[-_]?br|ptbr|bra[sz]il|portugu.*(bra[sz]il|\bbr\b))/i;
-const PORTUGUESE = /^(por|pt)/i;
-const speaks = (pattern) => (subtitle) => pattern.test(String((subtitle && subtitle.lang) || ''));
-const isBrazilian = speaks(BRAZILIAN);
-const inPortuguese = (subtitles) => {
-    const brazilian = subtitles.filter(isBrazilian);
-    return brazilian.every(isAccountSubtitle) ? brazilian.concat(subtitles.filter((subtitle) => speaks(PORTUGUESE)(subtitle) && !isBrazilian(subtitle))) : brazilian;
-};
+const isBrazilian = (subtitle) => BRAZILIAN.test(String((subtitle && subtitle.lang) || ''));
+const brazilianOnly = (subtitles) => subtitles.filter(isBrazilian);
 const MAX_SUBTITLES = 8;
 
 // O acerto medido pela régua (subtitleMatch/subtitleSync) vai junto: o player desloca a legenda
 // antes de mostrar.
-const portugueseSubtitles = (lists) => {
+const brazilianSubtitles = (lists) => {
     const seen = new Set();
     const ranked = [];
-    for (const subtitle of inPortuguese(lists.flat())) {
+    for (const subtitle of brazilianOnly(lists.flat())) {
         if (!subtitle || typeof subtitle.url !== 'string' || subtitle.url.length === 0 || seen.has(subtitle.url)) continue;
         const lang = String(subtitle.lang);
         seen.add(subtitle.url);
@@ -134,4 +126,4 @@ const episodePath = ({ type, id, videoId }) => `/detail/${encodeURIComponent(typ
  */
 const sameEpisode = (detail, episode) => !detail || typeof detail.episode !== 'string' || detail.episode === episode;
 
-module.exports = { nativeStreamUrl, resumeTime, portugueseSubtitles, nextEpisode, episodeTag, episodeTitle, videoFromHref, playerPath, episodePath, sameEpisode, inPortuguese, isBrazilian };
+module.exports = { nativeStreamUrl, resumeTime, brazilianSubtitles, nextEpisode, episodeTag, episodeTitle, videoFromHref, playerPath, episodePath, sameEpisode, brazilianOnly };

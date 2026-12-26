@@ -2,7 +2,7 @@
 
 const { searchAccountSubtitles, hasAccounts, toSubtitles } = require('../src/routes/Player/accountSubtitles');
 const { matchSubtitles } = require('../src/routes/Player/subtitleMatch');
-const { portugueseSubtitles } = require('../src/routes/Player/nativeStream');
+const { brazilianSubtitles } = require('../src/routes/Player/nativeStream');
 const { SITES, siteLine } = require('../src/routes/MyStreamSettings/subtitleAccountsText');
 
 const account = (id, release, hi = false) => ({ url: `mystream-sub://subsource/${id}`, release, hi });
@@ -71,11 +71,10 @@ describe('contas junto com os addons de legenda', () => {
     };
     const neonoir = account(1, 'I.Play.Rocky.2026.1080p.WEBRip.10bit.DDP5.1.X265-NeoNoir');
 
-    test('só há de Portugal nos addons: a do Brasil vai antes, e a de Portugal fica de reserva', async () => {
+    test('só há de Portugal nos addons: fica só a do Brasil, da conta', async () => {
         const { list, urls } = await run([release('pt', 'por', 'I.Play.Rocky.2026.1080p.AMZN.WEB-DL-playWEB')], [neonoir]);
-        expect(urls).toEqual([neonoir.url, 'https://subs.test/pt']);
-        // limite do dia estourado na hora de baixar: o player ainda tem a de Portugal
-        expect(portugueseSubtitles([list]).map(({ url }) => url)).toEqual(urls);
+        expect(urls).toEqual([neonoir.url]);
+        expect(brazilianSubtitles([list]).map(({ url }) => url)).toEqual(urls);
     });
 
     test('mesma versão do vídeo ganha; empate fica com o addon, que não gasta o limite', async () => {
