@@ -247,6 +247,7 @@ const useVideo = () => {
                 }
             }
         };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- um vídeo por tela; rodar de novo o destruiria no meio
     }, []);
 
     return {

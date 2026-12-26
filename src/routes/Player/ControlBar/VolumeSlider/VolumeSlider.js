@@ -15,7 +15,7 @@ const VolumeSlider = ({ className, volume, onVolumeChangeRequested, muted }) => 
     const routeFocused = useRouteFocused();
     const [slidingVolume, setSlidingVolume] = React.useState(null);
     const maxVolume = shell.active ? 200: 100;
-    const resetVolumeDebounced = React.useCallback(debounce(() => {
+    const resetVolumeDebounced = React.useMemo(() => debounce(() => {
         setSlidingVolume(null);
     }, 100), []);
     const onSlide = React.useCallback((volume) => {
@@ -24,25 +24,25 @@ const VolumeSlider = ({ className, volume, onVolumeChangeRequested, muted }) => 
         if (typeof onVolumeChangeRequested === 'function') {
             onVolumeChangeRequested(volume);
         }
-    }, [onVolumeChangeRequested]);
+    }, [onVolumeChangeRequested, resetVolumeDebounced]);
     const onComplete = React.useCallback((volume) => {
         resetVolumeDebounced();
         setSlidingVolume(volume);
         if (typeof onVolumeChangeRequested === 'function') {
             onVolumeChangeRequested(volume);
         }
-    }, [onVolumeChangeRequested]);
+    }, [onVolumeChangeRequested, resetVolumeDebounced]);
     React.useLayoutEffect(() => {
         if (!routeFocused || disabled) {
             resetVolumeDebounced.cancel();
             setSlidingVolume(null);
         }
-    }, [routeFocused, disabled]);
+    }, [routeFocused, disabled, resetVolumeDebounced]);
     React.useEffect(() => {
         return () => {
             resetVolumeDebounced.cancel();
         };
-    }, []);
+    }, [resetVolumeDebounced]);
     return (
         <Slider
             className={classnames(className, styles['volume-slider'], { 'active': slidingVolume !== null })}

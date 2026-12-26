@@ -8,10 +8,13 @@
 const selectStreams = require('./selectStreams');
 const { prewarmTorrent } = require('./prewarm');
 const { backgroundAddons, pauseAddon } = require('./limitedAddons');
+const { withStandardHeaders } = require('../../core/streamHeaders');
 const { supportsStreams, streamUrl } = require('../AudioBadges/audioBadges');
 
 const TIMEOUT_MS = 8000;
-const MAX_STREAMS_PER_ADDON = 80;
+// as brasileiras (poucos seeds) ficam no meio da lista do Torrentio: com 80, o próximo episódio
+// ficava sem o dublado
+const MAX_STREAMS_PER_ADDON = 600;
 
 // De qual addon veio cada fonte (transportUrl): com ele o player do próximo episódio abre direto,
 // sem passar pela tela do episódio (o core precisa dele para saber qual episódio está tocando).
@@ -44,7 +47,7 @@ const pickNextEpisode = async ({ addons, type, videoId, audio, device, fetchImpl
     const usable = backgroundAddons(addons).filter((addon) => addon && addon.manifest && supportsStreams(addon.manifest, type, videoId));
     const groups = await Promise.all(usable.map(async (addon) => {
         const json = await fetchJson(streamUrl(addon.transportUrl, type, videoId), fetchImpl, () => pauseAddon(addon));
-        const streams = json && Array.isArray(json.streams) ? json.streams.slice(0, MAX_STREAMS_PER_ADDON) : [];
+        const streams = json && Array.isArray(json.streams) ? json.streams.slice(0, MAX_STREAMS_PER_ADDON).map(withStandardHeaders) : [];
         streams.forEach((stream) => {
             if (stream && typeof stream === 'object' && typeof addon.transportUrl === 'string') origins.set(stream, addon.transportUrl);
         });

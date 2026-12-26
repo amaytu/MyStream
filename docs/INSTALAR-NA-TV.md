@@ -22,7 +22,7 @@ powershell -ExecutionPolicy Bypass -File scripts\install-tv.ps1
 ```
 
 ```bash
-# macOS / Linux
+# Linux
 bash scripts/install-tv.sh
 ```
 
@@ -45,7 +45,7 @@ Se o script não achar a TV, siga as etapas abaixo (ligar a depuração, achar o
 1. Qual é a TV (marca/modelo) e se é Android TV / Google TV. (Tizen da Samsung e webOS da LG **não** rodam este APK.)
 2. Vai ligar por **cabo USB** ou pela **rede (Wi-Fi/cabo de rede)**? Veja a nota da etapa 2: na maioria das TVs só a rede funciona.
 3. Se ele já tem o arquivo `config/default-addons.json` (lista de addons). Sem ele, o app abre, mas não acha fontes.
-4. Sistema do computador (Windows, macOS ou Linux). Os comandos abaixo usam PowerShell (Windows); no macOS/Linux troque `\` por `/` e `.\gradlew` por `./gradlew`.
+4. Sistema do computador (Windows ou Linux). Os comandos abaixo usam PowerShell (Windows); no Linux troque `\` por `/` e `.\gradlew` por `./gradlew`.
 
 ---
 
@@ -164,6 +164,8 @@ $env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
 ```
 
 **Verificar:** existe `android/app/build/outputs/apk/release/app-release.apk` (~26 MB com o servidor de torrents).
+
+> **Cópia da chave.** `powershell -ExecutionPolicy Bypass -File scripts\backup-chave.ps1 -Destino E:\Backup` copia a chave das Releases para outro disco e confere a cópia. Sem ela, se o PC pifar, as TVs param de aceitar atualizações.
 
 > **Assinatura.** Um APK compilado em outra máquina sai com outra assinatura, e o Android não deixa atualizar por cima de uma versão assinada com outra chave (`INSTALL_FAILED_UPDATE_INCOMPATIBLE`): seria preciso desinstalar, o que apaga os dados do app. Para TVs que já têm o MyStream da Release, prefira o **caminho rápido**. A chave das Releases fica fora do git (`android/keystore.properties`). A tarefa `copyWebBuild` copia a pasta `build/` para dentro do APK; sempre rode `pnpm build` antes do Gradle quando mudar a interface.
 

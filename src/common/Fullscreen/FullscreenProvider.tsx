@@ -13,7 +13,7 @@ type Props = {
 };
 
 const hasWebkitFullscreen = typeof HTMLVideoElement !== 'undefined' &&
-    typeof HTMLVideoElement.prototype.webkitEnterFullscreen === 'function';
+    'webkitEnterFullscreen' in HTMLVideoElement.prototype;
 
 const FullscreenProvider = ({ children }: Props) => {
     const { shell } = usePlatform();

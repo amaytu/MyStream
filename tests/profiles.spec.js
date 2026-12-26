@@ -2,7 +2,7 @@
 
 const Profiles = require('../src/services/Profiles');
 const { buildSnapshot, parseSnapshot, mergeSnapshots, applyToStorage, readLocalLibrary } = require('../src/services/GoogleSync/snapshot');
-const { shouldPrompt, describe: describeUpdate } = require('../src/services/AppUpdate');
+const { shouldPrompt, canInstall, describe: describeUpdate } = require('../src/services/AppUpdate');
 
 const memory = (data = {}) => {
     const map = new Map(Object.entries(data));
@@ -195,5 +195,17 @@ describe('Atualização automática: aviso', () => {
     test('textos de situação', () => {
         expect(describeUpdate(status('downloading', { progress: 42 }))).toBe('Baixando a versão 1.4.0… 42%');
         expect(describeUpdate(status('upToDate'))).toMatch(/mais nova/);
+        // a hora muda a cada verificação: dá para ver que o botão funcionou
+        const at = new Date(2026, 11, 26, 9, 5).getTime();
+        expect(describeUpdate({ ...status('upToDate'), current: '1.6.0', lastCheckAt: at })).toBe('Você já está na versão mais nova (1.6.0). Conferido em 26/12 às 09:05.');
+    });
+
+    it('só oferece instalar uma versão mais nova que a da TV', () => {
+        expect(canInstall(status('available', { newer: true }))).toBe(true);
+        expect(canInstall(status('error', { newer: true }))).toBe(true); // o download falhou: tenta de novo
+        // a TV tem a 1.5.0 e a última Release é a 1.4.1: a verificação falhou e o botão oferecia "Atualizar para 1.4.1"
+        expect(canInstall(status('error', { current: '1.5.0', latest: '1.4.1', newer: false }))).toBe(false);
+        expect(canInstall(status('upToDate', { newer: true }))).toBe(false);
+        expect(canInstall(null)).toBe(false);
     });
 });

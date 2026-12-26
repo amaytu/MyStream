@@ -83,78 +83,94 @@ const SubtitlesMenu = React.memo(React.forwardRef((props, ref) => {
     const onMouseDown = React.useCallback((event) => {
         event.nativeEvent.subtitlesMenuClosePrevented = true;
     }, []);
+    const {
+        extraSubtitlesDelay,
+        extraSubtitlesOffset,
+        extraSubtitlesSize,
+        onExtraSubtitlesDelayChanged,
+        onExtraSubtitlesOffsetChanged,
+        onExtraSubtitlesSizeChanged,
+        onExtraSubtitlesTrackSelected,
+        onSubtitlesOffsetChanged: onSubtitlesOffsetChangedProp,
+        onSubtitlesSizeChanged: onSubtitlesSizeChangedProp,
+        onSubtitlesTrackSelected,
+        selectedExtraSubtitlesTrackId,
+        selectedSubtitlesTrackId,
+        subtitlesOffset,
+        subtitlesSize,
+    } = props;
     const subtitlesLanguageOnClick = React.useCallback((event) => {
         const tracks = allSubtitles.filter(({ lang }) => lang === event.currentTarget.dataset.lang);
         const track = sortByValues(tracks, ORIGIN_PRIORITIES, ({ origin }) => origin).shift();
 
         if (!track) {
-            if (typeof props.onSubtitlesTrackSelected === 'function') {
-                props.onSubtitlesTrackSelected(null);
+            if (typeof onSubtitlesTrackSelected === 'function') {
+                onSubtitlesTrackSelected(null);
             }
-            if (typeof props.onExtraSubtitlesTrackSelected === 'function') {
-                props.onExtraSubtitlesTrackSelected(null);
+            if (typeof onExtraSubtitlesTrackSelected === 'function') {
+                onExtraSubtitlesTrackSelected(null);
             }
         } else if (track.embedded) {
-            if (typeof props.onSubtitlesTrackSelected === 'function') {
-                props.onSubtitlesTrackSelected(track);
+            if (typeof onSubtitlesTrackSelected === 'function') {
+                onSubtitlesTrackSelected(track);
             }
         } else {
-            if (typeof props.onExtraSubtitlesTrackSelected === 'function') {
-                props.onExtraSubtitlesTrackSelected(track);
+            if (typeof onExtraSubtitlesTrackSelected === 'function') {
+                onExtraSubtitlesTrackSelected(track);
             }
         }
-    }, [allSubtitles, props.onSubtitlesTrackSelected, props.onExtraSubtitlesTrackSelected]);
+    }, [allSubtitles, onSubtitlesTrackSelected, onExtraSubtitlesTrackSelected]);
     const subtitlesTrackOnSelect = React.useCallback((track) => {
         if (track.embedded) {
-            if (typeof props.onSubtitlesTrackSelected === 'function') {
-                props.onSubtitlesTrackSelected(track);
+            if (typeof onSubtitlesTrackSelected === 'function') {
+                onSubtitlesTrackSelected(track);
             }
         } else {
-            if (typeof props.onExtraSubtitlesTrackSelected === 'function') {
-                props.onExtraSubtitlesTrackSelected(track);
+            if (typeof onExtraSubtitlesTrackSelected === 'function') {
+                onExtraSubtitlesTrackSelected(track);
             }
         }
-    }, [props.onSubtitlesTrackSelected, props.onExtraSubtitlesTrackSelected]);
+    }, [onSubtitlesTrackSelected, onExtraSubtitlesTrackSelected]);
     const onSubtitlesDelayChanged = React.useCallback((value) => {
-        if (typeof props.selectedExtraSubtitlesTrackId === 'string') {
-            if (props.extraSubtitlesDelay !== null && !isNaN(props.extraSubtitlesDelay)) {
-                if (typeof props.onExtraSubtitlesDelayChanged === 'function') {
+        if (typeof selectedExtraSubtitlesTrackId === 'string') {
+            if (extraSubtitlesDelay !== null && !isNaN(extraSubtitlesDelay)) {
+                if (typeof onExtraSubtitlesDelayChanged === 'function') {
                     const delay = Math.round(value * 1000);
-                    props.onExtraSubtitlesDelayChanged(snapSubtitleDelay(delay, delay - props.extraSubtitlesDelay));
+                    onExtraSubtitlesDelayChanged(snapSubtitleDelay(delay, delay - extraSubtitlesDelay));
                 }
             }
         }
-    }, [props.selectedExtraSubtitlesTrackId, props.extraSubtitlesDelay, props.onExtraSubtitlesDelayChanged]);
+    }, [selectedExtraSubtitlesTrackId, extraSubtitlesDelay, onExtraSubtitlesDelayChanged]);
     const onSubtitlesSizeChanged = React.useCallback((value) => {
-        if (typeof props.selectedSubtitlesTrackId === 'string') {
-            if (props.subtitlesSize !== null && !isNaN(props.subtitlesSize)) {
-                if (typeof props.onSubtitlesSizeChanged === 'function') {
-                    props.onSubtitlesSizeChanged(value);
+        if (typeof selectedSubtitlesTrackId === 'string') {
+            if (subtitlesSize !== null && !isNaN(subtitlesSize)) {
+                if (typeof onSubtitlesSizeChangedProp === 'function') {
+                    onSubtitlesSizeChangedProp(value);
                 }
             }
-        } else if (typeof props.selectedExtraSubtitlesTrackId === 'string') {
-            if (props.extraSubtitlesSize !== null && !isNaN(props.extraSubtitlesSize)) {
-                if (typeof props.onExtraSubtitlesSizeChanged === 'function') {
-                    props.onExtraSubtitlesSizeChanged(value);
+        } else if (typeof selectedExtraSubtitlesTrackId === 'string') {
+            if (extraSubtitlesSize !== null && !isNaN(extraSubtitlesSize)) {
+                if (typeof onExtraSubtitlesSizeChanged === 'function') {
+                    onExtraSubtitlesSizeChanged(value);
                 }
             }
         }
-    }, [props.selectedSubtitlesTrackId, props.selectedExtraSubtitlesTrackId, props.subtitlesSize, props.extraSubtitlesSize, props.onSubtitlesSizeChanged, props.onExtraSubtitlesSizeChanged]);
+    }, [selectedSubtitlesTrackId, selectedExtraSubtitlesTrackId, subtitlesSize, extraSubtitlesSize, onSubtitlesSizeChangedProp, onExtraSubtitlesSizeChanged]);
     const onSubtitlesOffsetChanged = React.useCallback((value) => {
-        if (typeof props.selectedSubtitlesTrackId === 'string') {
-            if (props.subtitlesOffset !== null && !isNaN(props.subtitlesOffset)) {
-                if (typeof props.onSubtitlesOffsetChanged === 'function') {
-                    props.onSubtitlesOffsetChanged(value);
+        if (typeof selectedSubtitlesTrackId === 'string') {
+            if (subtitlesOffset !== null && !isNaN(subtitlesOffset)) {
+                if (typeof onSubtitlesOffsetChangedProp === 'function') {
+                    onSubtitlesOffsetChangedProp(value);
                 }
             }
-        } else if (typeof props.selectedExtraSubtitlesTrackId === 'string') {
-            if (props.extraSubtitlesOffset !== null && !isNaN(props.extraSubtitlesOffset)) {
-                if (typeof props.onExtraSubtitlesOffsetChanged === 'function') {
-                    props.onExtraSubtitlesOffsetChanged(value);
+        } else if (typeof selectedExtraSubtitlesTrackId === 'string') {
+            if (extraSubtitlesOffset !== null && !isNaN(extraSubtitlesOffset)) {
+                if (typeof onExtraSubtitlesOffsetChanged === 'function') {
+                    onExtraSubtitlesOffsetChanged(value);
                 }
             }
         }
-    }, [props.selectedSubtitlesTrackId, props.selectedExtraSubtitlesTrackId, props.subtitlesOffset, props.extraSubtitlesOffset, props.onSubtitlesOffsetChanged, props.onExtraSubtitlesOffsetChanged]);
+    }, [selectedSubtitlesTrackId, selectedExtraSubtitlesTrackId, subtitlesOffset, extraSubtitlesOffset, onSubtitlesOffsetChangedProp, onExtraSubtitlesOffsetChanged]);
     return (
         <div ref={ref} className={classnames(props.className, styles['subtitles-menu-container'])} onMouseDown={onMouseDown}>
             <div className={styles['languages-container']}>

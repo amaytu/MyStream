@@ -67,7 +67,7 @@ final class AppUpdater {
         apkUrl = prefs.getString("apkUrl", null);
         apkSize = prefs.getLong("apkSize", 0);
         notes = prefs.getString("notes", "");
-        if (latest != null && apkUrl != null && isNewer(latest, BuildConfig.VERSION_NAME)) state = "available";
+        if (installable()) state = "available";
     }
 
     static synchronized AppUpdater get(Context context) {
@@ -83,6 +83,11 @@ final class AppUpdater {
             if (a[i] != b[i]) return a[i] > b[i];
         }
         return false;
+    }
+
+    /** A última Release tem APK e é mais nova que a instalada? */
+    private boolean installable() {
+        return apkUrl != null && isNewer(latest, BuildConfig.VERSION_NAME);
     }
 
     private static int[] parts(String version) {
@@ -105,6 +110,7 @@ final class AppUpdater {
                     .put("state", state)
                     .put("current", BuildConfig.VERSION_NAME)
                     .put("latest", latest == null ? JSONObject.NULL : latest)
+                    .put("newer", installable())
                     .put("notes", notes)
                     .put("progress", progress)
                     .put("lastCheckAt", prefs.getLong("lastCheckAt", 0));
@@ -150,14 +156,15 @@ final class AppUpdater {
                 apkSize = size;
                 prefs.edit().putLong("lastCheckAt", System.currentTimeMillis()).putString("latest", latest)
                         .putString("apkUrl", url).putLong("apkSize", size).putString("notes", notes).apply();
-                state = url != null && isNewer(latest, BuildConfig.VERSION_NAME) ? "available" : "upToDate";
+                state = installable() ? "available" : "upToDate";
                 Log.i(TAG, "instalada " + BuildConfig.VERSION_NAME + ", última " + latest + " → " + state);
                 if ("available".equals(state)) MainActivity.dispatchEvent("mystream-update", "{\"event\":\"available\"}");
             } catch (IOException | JSONException failure) {
                 Log.w(TAG, "verificação: " + failure.getMessage());
                 failedAt = "check";
-                state = "error";
-                error = "Não deu para procurar atualização agora.";
+                // uma versão nova que já tinha sido achada continua podendo ser instalada
+                error = installable() ? null : "Não deu para procurar atualização agora. Confira a internet da TV e tente de novo.";
+                state = error == null ? "available" : "error";
             } finally {
                 if (connection != null) connection.disconnect();
             }
@@ -167,7 +174,8 @@ final class AppUpdater {
     /** Baixa o APK novo e abre o instalador. */
     void install() {
         if (!"available".equals(state) && !"error".equals(state) && !"ready".equals(state)) return;
-        if (apkUrl == null) return;
+        // nunca uma versão igual ou mais antiga: o Android recusaria a instalação
+        if (!installable()) return;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !context.getPackageManager().canRequestPackageInstalls()) {
             // 1ª vez: a TV precisa liberar "instalar apps desconhecidos" para o MyStream
             openUnknownSourcesSettings();

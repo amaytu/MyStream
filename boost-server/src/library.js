@@ -102,7 +102,7 @@ export class Library {
         for (const folder of this.config.library.folders) {
             if (!fs.existsSync(folder.path)) continue;
             try {
-                // recursive funciona no Windows/macOS e no Linux com Node 20+
+                // recursive funciona no Windows e no Linux com Node 20+
                 const watcher = fs.watch(folder.path, { recursive: true }, (_event, name) => {
                     if (name && (isVideo(name) || SUBTITLE_EXT.has(path.extname(name).toLowerCase()))) this.scanSoon();
                 });

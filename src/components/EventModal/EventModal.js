@@ -22,11 +22,11 @@ const EventModal = () => {
 
     const onClose = React.useCallback(() => {
         modal?.id && dismissEvent(modal.id);
-    }, [modal]);
+    }, [dismissEvent, modal]);
 
     React.useEffect(() => {
         pullEvents();
-    }, []);
+    }, [pullEvents]);
 
     return (
         modal !== null ?

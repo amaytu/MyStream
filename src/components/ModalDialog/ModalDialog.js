@@ -59,7 +59,7 @@ const ModalDialog = ({ className, title, buttons, checkboxes, children, dataset,
         return () => {
             window.removeEventListener('keydown', onKeyDown);
         };
-    }, [routeFocused, dataset, onCloseRequest]);
+    }, [routeFocused, dataset, onCloseRequest, modalsContainer]);
     return (
         <Modal ref={modalContainerRef} {...props} className={classnames(className, styles['modal-container'])} onMouseDown={onModalContainerMouseDown}>
             <div className={styles['modal-dialog-container']} onMouseDown={onModalDialogContainerMouseDown}>

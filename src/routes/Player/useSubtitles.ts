@@ -180,7 +180,7 @@ const useSubtitles = ({
     toggleSubtitlesMenu,
 }: UseSubtitlesArgs): UseSubtitlesResult => {
     const { t } = useTranslation();
-    const { setSubtitlesTrack, setExtraSubtitlesTrack, setSubtitlesDelay, setSubtitlesSize, setSubtitlesOffset } = video;
+    const { addExtraSubtitlesTracks, setSubtitlesTrack, setExtraSubtitlesTrack, setSubtitlesDelay, setSubtitlesSize, setSubtitlesOffset } = video;
     const toast = useToast();
     const videoRef = useRef(video);
     const settingsRef = useRef(settings);
@@ -276,7 +276,7 @@ const useSubtitles = ({
             const delay = hold.value + hold.direction * SUBTITLES_DELAY_STEP_MS;
             changeDelay(snapSubtitleDelay(delay, hold.direction));
         }
-    }, [changeDelay]);
+    }, [changeDelay, subtitleDelayInterval, subtitleDelayTimeout]);
 
     const startSubtitleDelayHold = useCallback((combo: number, key: string, repeat: boolean) => {
         if (repeat || subtitleDelayHold.current) return;
@@ -304,7 +304,7 @@ const useSubtitles = ({
             hold.value = snapSubtitleDelay(delay, hold.direction);
             changeDelay(hold.value);
         }));
-    }, [changeDelay, finishSubtitleDelayHold]);
+    }, [changeDelay, finishSubtitleDelayHold, subtitleDelayInterval, subtitleDelayTimeout]);
 
     useEffect(() => {
         const onKeyUp = (event: KeyboardEvent) => {
@@ -356,9 +356,9 @@ const useSubtitles = ({
 
     useEffect(() => {
         if (video.state.stream !== null) {
-            video.addExtraSubtitlesTracks(externalSubtitles);
+            addExtraSubtitlesTracks(externalSubtitles);
         }
-    }, [externalSubtitles, video.state.stream]);
+    }, [addExtraSubtitlesTracks, externalSubtitles, video.state.stream]);
 
     useEffect(() => {
         trackSelectionLocked.current = false;
@@ -388,7 +388,7 @@ const useSubtitles = ({
             video.state.subtitlesTracks,
             video.state.extraSubtitlesTracks,
         );
-        const selectedSource = video.state.selectedSubtitlesTrackId !== null ?
+        const selectedSource: SubtitleSource | undefined = video.state.selectedSubtitlesTrackId !== null ?
             'embedded'
             :
             video.state.selectedExtraSubtitlesTrackId !== null ?
@@ -423,7 +423,7 @@ const useSubtitles = ({
 
         // Reapply once per stream even if the controller already reports the same track.
         if (appliedTrack.current?.id === trackToApply.track.id &&
-            appliedTrack.current.source === trackToApply.source) {
+            appliedTrack.current?.source === trackToApply.source) {
             return;
         }
 

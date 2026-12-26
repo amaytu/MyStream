@@ -68,10 +68,10 @@ const randomAvatar = (gallery, profiles = [], random = Math.random) => {
 /**
  * @param {string} name
  * @param {Storage|null} [storage]
- * @param {{ avatar?: { url: string, title?: string }|null }} [options]
+ * @param {{ avatar?: { url: string, title?: string }|null, kids?: boolean }} [options] kids: perfil infantil (services/Kids)
  * @returns {string|null} id do perfil novo (null se o nome for vazio ou já houver 5)
  */
-const createProfile = (name, storage = defaultStorage(), { avatar = null } = {}) => {
+const createProfile = (name, storage = defaultStorage(), { avatar = null, kids = false } = {}) => {
     const clean = cleanName(name);
     if (!storage || clean.length === 0) return null;
     const state = readProfiles(storage);
@@ -81,16 +81,16 @@ const createProfile = (name, storage = defaultStorage(), { avatar = null } = {})
     const id = newId();
     const now = new Date().toISOString();
     const photo = cleanAvatar(avatar);
-    state.list = [...state.list, { id, name: clean, color, ...(photo ? { avatar: photo } : {}), createdAt: now, updatedAt: now }];
+    state.list = [...state.list, { id, name: clean, color, ...(photo ? { avatar: photo } : {}), ...(kids ? { kids: true } : {}), createdAt: now, updatedAt: now }];
     writeProfiles(storage, state);
     writeSlot(storage, id, { library: {}, audio: { last: null, titles: {} } });
     return id;
 };
 
 /**
- * Edita nome e/ou foto (avatar: null volta para a inicial). A edição chega às outras TVs: na
+ * Edita nome, foto (avatar: null volta para a inicial) e/ou o modo infantil. A edição chega às outras TVs: na
  * sincronização, vale a versão do perfil com o updatedAt mais novo.
- * @param {{ name?: string, avatar?: { url: string, title?: string }|null }} changes
+ * @param {{ name?: string, avatar?: { url: string, title?: string }|null, kids?: boolean }} changes
  * @returns {boolean} mudou algo
  */
 const updateProfile = (id, changes = {}, storage = defaultStorage(), now = Date.now()) => {
@@ -110,7 +110,11 @@ const updateProfile = (id, changes = {}, storage = defaultStorage(), now = Date.
         if (photo) next.avatar = photo;
         else delete next.avatar;
     }
-    if (next.name === current.name && JSON.stringify(next.avatar) === JSON.stringify(current.avatar)) return false;
+    if (changes.kids !== undefined) {
+        if (changes.kids) next.kids = true;
+        else delete next.kids;
+    }
+    if (next.name === current.name && (next.kids === true) === (current.kids === true) && JSON.stringify(next.avatar) === JSON.stringify(current.avatar)) return false;
     next.updatedAt = new Date(now).toISOString();
     state.list = state.list.map((profile, position) => (position === index ? next : profile));
     writeProfiles(storage, state);

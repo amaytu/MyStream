@@ -78,6 +78,81 @@ describe('selectStreams', () => {
     });
 });
 
+describe('cópia com propaganda de aposta', () => {
+    const TV = { ...TV_1080, nativePlayer: true, hevc10: true, audio: { ac3: true, eac3: true } };
+    const video = (name, title, url) => ({ name, title, url, behaviorHints: { notWebReady: true } });
+    const hollymovies = video('FenixFlix 720p', 'Paper Tiger\n🇧🇷 Dublado\n⭐️ Hollymovies', 'https://f/holly');
+    const zeus = video('FenixFlix 1080p', 'Paper Tiger\n🇧🇷 Dublado\n⚡ Zeus', 'https://f/zeus');
+    const cam = (n) => ({ name: 'Torrentio', title: `Paper.Tiger.2026.720p.HDCAM.${n}\n👤 50`, infoHash: `cam${n}` });
+    const home = (n) => ({ name: 'Torrentio', title: `Paper.Tiger.2026.1080p.WEB-DL.${n}\n👤 50`, infoHash: `web${n}` });
+    const urls = async (fenix, torrentio) => (await selectStreams([{ addon: { name: 'FenixFlix' }, streams: fenix }, { addon: { name: 'Torrentio' }, streams: torrentio }], { audio: 'dub', device: TV, probe: false }))
+        .map(({ stream }) => stream.url || stream.infoHash);
+
+    test('a limpa vem antes, mesmo com nota menor; a com propaganda continua de reserva', async () => {
+        const clean = { name: 'Torrentio', title: 'Paper.Tiger.2026.480p.WEB-DL.DUBLADO\n👤 2', infoHash: 'limpa' };
+        const branded = { name: 'Torrentio', title: 'Paper Tiger 2026 1080p WEB-DL DUBLADO 1XBET\n👤 900', infoHash: 'aposta' };
+        const ranked = await urls([hollymovies], [branded, clean]);
+        expect(ranked[0]).toBe('limpa');
+        expect([...ranked].sort()).toEqual(['aposta', 'https://f/holly', 'limpa']);
+        // é a única dublada: toca
+        expect(await urls([hollymovies], [])).toEqual(['https://f/holly']);
+    });
+
+    test('vídeo pronto em 720p de filme com gravações de cinema é suspeito; o de 1080p e o de filme antigo não', async () => {
+        const plain = video('FenixFlix 720p', 'Paper Tiger\n🇧🇷 Dublado\n⚡ Zeus', 'https://f/720');
+        const cams = [cam(1), cam(2), cam(3)];
+        const homes = Array.from({ length: 5 }, (_, i) => home(i));
+        const adsOf = async (list, torrentio) => (await selectStreams([{ addon: { name: 'FenixFlix' }, streams: list }, { addon: { name: 'Torrentio' }, streams: torrentio }], { audio: 'dub', device: TV, probe: false })).map(({ ads }) => ads);
+        expect(await adsOf([plain], [...cams, ...homes])).toEqual([true]);
+        expect(await adsOf([zeus], [...cams, ...homes])).toEqual([false]);
+        expect(await adsOf([plain], homes)).toEqual([false]);
+    });
+
+    test('nome de filme não é confundido com casa de aposta', () => {
+        const ads = (title) => parseStream({ title, url: 'https://x' }, { name: 'Torrentio' }).ads;
+        expect(ads('The Alphabet Murders 1080p WEB-DL')).toBe(false);
+        expect(ads('Elizabeth 1998 1080p BluRay')).toBe(false);
+        expect(ads('Better Man 2024 1080p')).toBe(false);
+        expect(ads('Clayface 2026 1080p WEB-DL [1xBet]')).toBe(true);
+        expect(ads('Clayface 2026 1080p MostBet')).toBe(true);
+    });
+});
+
+describe('fonte que pede cabeçalhos (FrostStream)', () => {
+    const { withStandardHeaders, wrapFetch } = require('../src/core/streamHeaders');
+    const frost = { name: 'Frost', url: 'https://site.test/v.mp4', headers: { Referer: 'https://site.test/', 'User-Agent': 'UA' }, behaviorHints: { notWebReady: true, bingeGroup: 'x' } };
+
+    test('"headers" solto vai para o lugar padrão, que o core conhece', () => {
+        expect(withStandardHeaders(frost)).toEqual({
+            name: 'Frost',
+            url: 'https://site.test/v.mp4',
+            behaviorHints: { notWebReady: true, bingeGroup: 'x', proxyHeaders: { request: frost.headers } },
+        });
+        const plain = { url: 'https://a', behaviorHints: { notWebReady: true } };
+        expect(withStandardHeaders(plain)).toBe(plain);
+        // o addon já manda no padrão: não mexe
+        const standard = { url: 'https://a', headers: { Referer: 'errado' }, behaviorHints: { proxyHeaders: { request: { Referer: 'certo' } } } };
+        expect(withStandardHeaders(standard).behaviorHints).toEqual(standard.behaviorHints);
+    });
+
+    test('só mexe na resposta de fontes que traz "headers"', async () => {
+        const body = (json) => async () => new Response(JSON.stringify(json), { status: 200 });
+        const read = async (response) => (await response).json();
+        const out = await read(wrapFetch(body({ streams: [frost] }))('https://f.test/x/stream/movie/tt1.json'));
+        expect(out.streams[0].behaviorHints.proxyHeaders.request.Referer).toBe('https://site.test/');
+        const other = { metas: [{ headers: { a: 'b' } }] };
+        expect(await read(wrapFetch(body(other))({ url: 'https://f.test/catalog/movie/x.json' }))).toEqual(other);
+        const broken = wrapFetch(async () => new Response('{"headers"', { status: 200 }))('https://f.test/stream/movie/tt1.json');
+        expect(await (await broken).text()).toBe('{"headers"');
+    });
+
+    test('sem o player nativo, não dá para mandar cabeçalhos: fica de fora', () => {
+        const parsed = parseStream({ ...withStandardHeaders(frost), title: 'Filme 1080p DUBLADO', behaviorHints: { proxyHeaders: { request: frost.headers } } });
+        expect(scoreStream(parsed, { audio: 'dub', device: TV_1080 })).toBe(-Infinity);
+        expect(scoreStream(parsed, { audio: 'dub', device: { ...TV_1080, nativePlayer: true, audio: {} } })).toBeGreaterThan(0);
+    });
+});
+
 describe('selectStreams sem medição possível', () => {
     test('mantém a ordem quando nenhuma sonda responde (ex.: CORS)', async () => {
         const groups = [{ addon: { name: 'A' }, streams: [

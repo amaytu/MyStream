@@ -85,7 +85,7 @@ const usePlayer = (urlParams) => {
                 action: 'Unload'
             };
         }
-    }, [urlParams]);
+    }, [stream, urlParams.id, urlParams.metaTransportUrl, urlParams.streamTransportUrl, urlParams.type, urlParams.videoId]);
 
     const player = useModelState({ model: 'player', action, map });
 
@@ -97,7 +97,7 @@ const usePlayer = (urlParams) => {
                 args: { videoParams }
             }
         }, 'player');
-    }, []);
+    }, [core.transport]);
     const timeChanged = React.useCallback((time, duration, device) => {
         // live streams have no duration - report 0 instead of skipping the
         // action, otherwise the library item is never updated while watching
@@ -114,7 +114,7 @@ const usePlayer = (urlParams) => {
                 }
             }, 'player');
         }
-    }, []);
+    }, [core.transport]);
 
     const seek = React.useCallback((time, duration, device) => {
         if (typeof time === 'number' && typeof duration === 'number' && typeof device === 'string') {
@@ -130,7 +130,7 @@ const usePlayer = (urlParams) => {
                 }
             }, 'player');
         }
-    }, []);
+    }, [core.transport]);
 
     const ended = React.useCallback(() => {
         core.transport.dispatch({
@@ -139,7 +139,7 @@ const usePlayer = (urlParams) => {
                 action: 'Ended'
             }
         }, 'player');
-    }, []);
+    }, [core.transport]);
     const pausedChanged = React.useCallback((paused) => {
         core.transport.dispatch({
             action: 'Player',
@@ -148,7 +148,7 @@ const usePlayer = (urlParams) => {
                 args: { paused }
             }
         }, 'player');
-    }, []);
+    }, [core.transport]);
     const nextVideo = React.useCallback(() => {
         core.transport.dispatch({
             action: 'Player',
@@ -156,7 +156,7 @@ const usePlayer = (urlParams) => {
                 action: 'NextVideo'
             }
         }, 'player');
-    }, []);
+    }, [core.transport]);
 
     const streamStateChanged = React.useCallback((partialStreamState) => {
         return core.transport.dispatch({
@@ -171,7 +171,7 @@ const usePlayer = (urlParams) => {
                 },
             },
         }, 'player');
-    }, [player.streamState]);
+    }, [core.transport, player.streamState]);
 
     return [player, videoParamsChanged, streamStateChanged, timeChanged, seek, pausedChanged, ended, nextVideo];
 };

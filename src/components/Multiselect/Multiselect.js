@@ -30,15 +30,16 @@ const Multiselect = ({ className, mode, direction, title, disabled, dataset, opt
             :
             [];
     }, [props.selected]);
+    const { onClick } = props;
     const labelOnClick = React.useCallback((event) => {
-        if (typeof props.onClick === 'function') {
-            props.onClick(event);
+        if (typeof onClick === 'function') {
+            onClick(event);
         }
 
         if (!event.nativeEvent.toggleMenuPrevented) {
             toggleMenu();
         }
-    }, [props.onClick, toggleMenu]);
+    }, [onClick, toggleMenu]);
     const menuOnClick = React.useCallback((event) => {
         event.nativeEvent.toggleMenuPrevented = true;
     }, []);
@@ -59,7 +60,7 @@ const Multiselect = ({ className, mode, direction, title, disabled, dataset, opt
         if (!event.nativeEvent.closeMenuPrevented) {
             closeMenu();
         }
-    }, [dataset, onSelect]);
+    }, [closeMenu, dataset, onSelect]);
     const mountedRef = React.useRef(false);
     React.useLayoutEffect(() => {
         if (mountedRef.current) {
@@ -81,6 +82,7 @@ const Multiselect = ({ className, mode, direction, title, disabled, dataset, opt
         }
 
         mountedRef.current = true;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- avisa só quando o menu abre ou fecha
     }, [menuOpen]);
     const renderLabel = React.useCallback(({ children, className, ...props }) => (
         <Button {...props} className={classnames(className, styles['label-container'], { 'active': menuOpen })} title={title} disabled={disabled} onClick={labelOnClick}>
@@ -128,7 +130,7 @@ const Multiselect = ({ className, mode, direction, title, disabled, dataset, opt
                     </div>
             }
         </div>
-    ), [filteredOptions, selected, menuOnKeyDown, menuOnClick, optionOnClick]);
+    ), [menuOnKeyDown, menuOnClick, filteredOptions, t, selected, optionOnClick]);
     const renderPopupLabel = React.useMemo(() => (labelProps) => {
         return renderLabel({
             ...labelProps,

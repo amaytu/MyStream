@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import CoreContext from './CoreContext';
 import createTransport from './createTransport';
 import Error from './Error';
@@ -19,17 +19,19 @@ const Core = (props: Props) => {
     const eventListeners = useRef(new Set<CoreEventListener>());
     const errorListeners = useRef(new Set<CoreErrorListener>());
 
-    const on = (name: CoreListenerType, listener: CoreListener) => {
+    const on = useCallback((name: CoreListenerType, listener: CoreListener) => {
         if (name === 'state') stateListeners.current.add(listener as CoreStateListener);
         if (name === 'event') eventListeners.current.add(listener as CoreEventListener);
         if (name === 'error') errorListeners.current.add(listener as CoreErrorListener);
-    };
+    }, []);
 
-    const off = (name: CoreListenerType, listener: CoreListener) => {
+    const off = useCallback((name: CoreListenerType, listener: CoreListener) => {
         if (name === 'state') stateListeners.current.delete(listener as CoreStateListener);
         if (name === 'event') eventListeners.current.delete(listener as CoreEventListener);
         if (name === 'error') errorListeners.current.delete(listener as CoreErrorListener);
-    };
+    }, []);
+
+    const value = useMemo(() => ({ transport, on, off }), [on, off]);
 
     useEffect(() => {
         if (initialized.current) return;
@@ -85,10 +87,11 @@ const Core = (props: Props) => {
             eventListeners.current = new Set();
             errorListeners.current = new Set();
         };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- o core inicia uma vez só; rodar de novo apagaria os ouvintes
     }, []);
 
     return (
-        <CoreContext.Provider value={{ transport, on, off }}>
+        <CoreContext.Provider value={value}>
             { error && !ready && <Error message={error.message} /> }
             { ready && !error && props.children }
         </CoreContext.Provider>

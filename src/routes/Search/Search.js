@@ -11,14 +11,17 @@ const styles = require('./styles');
 const { useSearchParams } = require('react-router-dom');
 const { default: TvKeyboard } = require('./TvKeyboard');
 const { default: SearchRow } = require('./SearchRow');
+const { isKidsProfile } = require('stremio/services/Kids');
 const { default: useRowNavigation } = require('stremio/common/useRowNavigation');
 
 const SEARCH_HINT = 'Digite o nome de um filme, série ou ator.';
 const NOTHING_TO_WATCH = 'Nada dublado nem legendado em português com esse nome.';
+const NOTHING_FOR_KIDS = 'Nada para o perfil infantil com esse nome.';
 
 const Search = () => {
     const [queryParams, setQueryParams] = useSearchParams();
     const t = useTranslate();
+    const [kids] = React.useState(() => isKidsProfile());
     // MyStream: teclado da TV escreve direto na URL (replace: não enche o histórico do Voltar)
     const onKeyboardSearch = React.useCallback((text) => {
         setQueryParams(text.length > 0 ? { search: text } : {}, { replace: true });
@@ -116,7 +119,7 @@ const Search = () => {
                     {
                         query !== null && nothingToWatch ?
                             <div className={classnames(styles['search-hints-wrapper'], 'animation-fade-in')}>
-                                <div className={styles['search-hints-title']}>{NOTHING_TO_WATCH}</div>
+                                <div className={styles['search-hints-title']}>{kids ? NOTHING_FOR_KIDS : NOTHING_TO_WATCH}</div>
                             </div>
                             :
                             null

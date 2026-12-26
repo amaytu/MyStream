@@ -47,9 +47,10 @@ const LibItem = ({ _id, removable, notifications, watched, detailsVideosFirst, .
         }));
     }, [_id, removable, props.progress, props.onDismissClick, playerHref, detailsHref, watched]);
 
+    const { optionOnSelect: optionOnSelectProp } = props;
     const optionOnSelect = React.useCallback((event) => {
-        if (typeof props.optionOnSelect === 'function') {
-            props.optionOnSelect(event);
+        if (typeof optionOnSelectProp === 'function') {
+            optionOnSelectProp(event);
         }
 
         if (!event.nativeEvent.optionSelectPrevented) {
@@ -119,7 +120,7 @@ const LibItem = ({ _id, removable, notifications, watched, detailsVideosFirst, .
                 }
             }
         }
-    }, [_id, detailsHref, navigate, navigateWithOrigin, playerHref, props.optionOnSelect, watched]);
+    }, [_id, detailsHref, navigate, navigateWithOrigin, playerHref, optionOnSelectProp, watched, core.transport]);
 
     const onPlayClick = React.useCallback((event) => {
         event.preventDefault();

@@ -1,5 +1,7 @@
 // Copyright (C) 2026 MyStream contributors — GPL-2.0
 
+const { saysAds } = require('./adCopies');
+
 // Extrai características de um stream a partir do que os addons escrevem em name/title/description.
 // Os addons não seguem um padrão, então tudo aqui é heurística tolerante.
 
@@ -123,6 +125,9 @@ const parseStream = (stream, addon = {}) => {
         cached: !videoSite && /\[(rd|ad|pm|tb|dl|ed|oc|pk)\+\]|⚡|\bcached\b|\binstant\b/.test(text),
         cam: isCinema(normalize(withoutTsExtension(stream))),
         homeRelease: HOME_RELEASE.test(text),
+        videoSite,
+        // propaganda gravada na imagem: toca só se não houver outra
+        ads: saysAds(text),
         fake: FAKE.test(text),
         hevc: /\b(x265|h\.?265|hevc)\b/.test(text),
         av1: /\bav1\b/.test(text),
@@ -134,6 +139,8 @@ const parseStream = (stream, addon = {}) => {
         sizeMb: parseSize(text),
         seeders: parseSeeders(raw.toLowerCase()),
         notWebReady: Boolean(stream.behaviorHints && stream.behaviorHints.notWebReady),
+        // o link só abre com cabeçalhos que o navegador não deixa mandar (o player nativo manda)
+        needsHeaders: Boolean(stream.behaviorHints && stream.behaviorHints.proxyHeaders && stream.behaviorHints.proxyHeaders.request),
         audioCodec: (AUDIO_CODECS.find(([, re]) => re.test(text)) || [null])[0],
     };
 };

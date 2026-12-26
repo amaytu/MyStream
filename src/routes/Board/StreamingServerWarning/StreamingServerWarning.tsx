@@ -42,7 +42,7 @@ const StreamingServerWarning = ({ className }: Props) => {
                 }
             }
         });
-    }, [profile.settings]);
+    }, [core.transport, profile.settings]);
 
     const onLater = useCallback(() => {
         updateSettings(createDismissalDate(1));

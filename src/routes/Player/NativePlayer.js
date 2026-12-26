@@ -18,7 +18,7 @@ const { getAudioPreference, fallbacksFor, rememberFallbacks, prewarmTorrent, pic
 const { fetchSkipTimes, lookupFor } = require('stremio/services/SkipTimes/skipTimes');
 const { audioLanguagesFor, fetchCountry } = require('./audioLanguage');
 const usePlayer = require('./usePlayer');
-const { nativeStreamUrl, resumeTime, brazilianSubtitles, nextEpisode, episodeTag, episodeTitle, playerPath, episodePath, sameEpisode } = require('./nativeStream');
+const { nativeStreamUrl, nativeHeaders, unproxied, resumeTime, brazilianSubtitles, nextEpisode, episodeTag, episodeTitle, playerPath, episodePath, sameEpisode } = require('./nativeStream');
 const { matchSubtitles } = require('./subtitleMatch');
 
 const DEVICE = 'MyStream TV';
@@ -45,7 +45,8 @@ const NativePlayer = () => {
     const sentSubtitlesRef = React.useRef(new Set());
 
     const serverUrl = streamingServer.selected?.transportUrl ?? 'http://127.0.0.1:11470/';
-    const selected = player.stream?.type === 'Ready' ? player.stream.content : null;
+    const content = player.stream?.type === 'Ready' ? player.stream.content : null;
+    const selected = React.useMemo(() => unproxied(content), [content]);
     const url = React.useMemo(() => (selected !== null ? nativeStreamUrl(selected, serverUrl) : null), [selected, serverUrl]);
     const metaItem = player.metaItem?.type === 'Ready' ? player.metaItem.content : null;
     // a escolha "Assistir legendado" fica guardada por título (audioPreference)
@@ -133,6 +134,7 @@ const NativePlayer = () => {
             subtitles: initial,
             hasNext: next !== null,
             fallbacks,
+            headers: nativeHeaders(selected !== null ? [selected, ...fallbacksFor(selected)] : [], serverUrl),
             audioLanguages,
         }));
         sentAudioRef.current = audioLanguages.join(',');
@@ -232,6 +234,7 @@ const NativePlayer = () => {
                     subtitles: wantsSubtitles ? brazilianSubtitles([Array.isArray(best.subtitles) ? best.subtitles : [], matchedNext]) : [],
                     hasNext: nextEpisode(metaItem.videos, next.id) !== null,
                     fallbacks: rest.slice(0, NEXT_FALLBACKS).map((stream) => nativeStreamUrl(stream, serverUrl)).filter((value) => typeof value === 'string' && value !== nextUrl),
+                    headers: nativeHeaders([best, ...rest.slice(0, NEXT_FALLBACKS)], serverUrl),
                     audioLanguages,
                 }));
             }).catch(() => null);

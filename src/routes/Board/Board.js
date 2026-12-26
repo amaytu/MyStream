@@ -15,6 +15,7 @@ const { default: StreamingServerWarning } = require('./StreamingServerWarning');
 const { default: RemoteNotification } = require('stremio/components/RemoteNotification');
 const { useBecauseYouWatched, useHomeCatalogs, recommendedFor, ROW_SIZE, BANNER_SIZE } = require('./useHomeRows');
 const { default: useWatchable } = require('stremio/services/Watchable');
+const { isKidsProfile } = require('stremio/services/Kids');
 
 // MyStream: Início em fileiras fixas, nesta ordem (pedido do usuário):
 //   banner → Recomendado pra você → Continuar assistindo → Filmes, Séries e Animes recentes.
@@ -23,6 +24,8 @@ const HOME_TEXT = {
     movies: 'Filmes recentes',
     series: 'Séries recentes',
     animes: 'Animes recentes',
+    kidsMovies: 'Filmes para a família',
+    kidsSeries: 'Desenhos e séries',
 };
 
 const SHOW_SERVER_WARNING = false;
@@ -36,7 +39,9 @@ const Board = () => {
     // MyStream: "Novo episódio" também nas séries vistas sem salvar (o core só avisa as salvas)
     const notifications = useNewEpisodeNotifications(continueWatchingPreview.items, coreNotifications);
     const profile = useProfile();
-    const home = useHomeCatalogs();
+    // trocar de perfil remonta a tela: basta ler uma vez
+    const [kids] = React.useState(() => isKidsProfile());
+    const home = useHomeCatalogs(kids);
     const becauseYouWatched = useBecauseYouWatched(continueWatchingPreview.items);
     const suggestions = React.useMemo(() => (
         recommendedFor(becauseYouWatched.map((row) => row.items), home.popular, continueWatchingPreview.items)
@@ -48,10 +53,10 @@ const Board = () => {
     const series = useWatchable(home.series, ROW_SIZE);
     const animes = useWatchable(home.animes, ROW_SIZE);
     const rows = React.useMemo(() => [
-        { id: 'movies', title: HOME_TEXT.movies, items: movies.items },
-        { id: 'series', title: HOME_TEXT.series, items: series.items },
+        { id: 'movies', title: kids ? HOME_TEXT.kidsMovies : HOME_TEXT.movies, items: movies.items },
+        { id: 'series', title: kids ? HOME_TEXT.kidsSeries : HOME_TEXT.series, items: series.items },
         { id: 'animes', title: HOME_TEXT.animes, items: animes.items },
-    ].filter((row) => row.items.length > 0), [movies.items, series.items, animes.items]);
+    ].filter((row) => row.items.length > 0), [kids, movies.items, series.items, animes.items]);
     const showStreamingServerWarning = React.useMemo(() => {
         // MyStream: o servidor vem embutido no app da TV; sem ele o AutoSource usa HTTP/debrid.
         // O aviso (com link para instalar o servidor do Stremio) não faz sentido aqui.

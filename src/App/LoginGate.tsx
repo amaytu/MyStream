@@ -151,12 +151,12 @@ const LoginGate = ({ children }: Props) => {
             setStage('app');
         }
     }, []);
-    const create = useCallback((name: string, avatar: { url: string, title: string } | null) => {
-        const id = createProfile(name, undefined, { avatar });
+    const create = useCallback((name: string, avatar: { url: string, title: string } | null, kids: boolean) => {
+        const id = createProfile(name, undefined, { avatar, kids });
         setProfiles(listProfiles());
         if (id !== null) choose(id);
     }, [choose]);
-    const update = useCallback((id: string, changes: { name?: string, avatar?: { url: string, title: string } | null }) => {
+    const update = useCallback((id: string, changes: { name?: string, avatar?: { url: string, title: string } | null, kids?: boolean }) => {
         updateProfile(id, changes);
         setProfiles(listProfiles());
     }, []);

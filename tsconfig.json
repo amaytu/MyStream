@@ -16,6 +16,7 @@
         "checkJs": false,
         "noEmit": false,
         "strict": true,
+        "skipLibCheck": true,
     },
     "include": [
         "src/",

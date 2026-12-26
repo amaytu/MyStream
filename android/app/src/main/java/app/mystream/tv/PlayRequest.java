@@ -42,6 +42,7 @@ final class PlayRequest {
             String reserve = reserves.optString(i, "");
             if (reserve.startsWith("http")) fallbacks.add(reserve);
         }
+        StreamHeaders.accept(data.optJSONObject("headers"));
         JSONArray languages = data.optJSONArray("audioLanguages");
         for (int i = 0; languages != null && i < languages.length(); i++) {
             String language = languages.optString(i, "");

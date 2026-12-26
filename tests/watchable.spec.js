@@ -128,6 +128,52 @@ describe('dublado e legendado de verdade', () => {
         expect(cached('movie:tt902').badge).toBe('leg');
     });
 
+    describe('série além do 1º episódio', () => {
+        const NOW = Date.parse('2026-12-26T00:00:00Z');
+        const meta = { meta: { videos: [
+            { id: 'tt5:1:1', season: 1, episode: 1, released: '2020-01-01T00:00:00Z' },
+            { id: 'tt5:3:4', season: 3, episode: 4, released: '2026-12-10T00:00:00Z' },
+            { id: 'tt5:3:5', season: 3, episode: 5, released: '2026-12-25T00:00:00Z' }, // saiu ontem: o dublado ainda não
+        ] } };
+        // episódio → fontes e legendas
+        const site = (streams, subtitles = {}, metaAnswer = meta) => jest.fn(async (url) => {
+            const id = (/(tt5:\d+:\d+)/.exec(decodeURIComponent(url)) || [])[1];
+            if (url.includes('/meta/')) return { ok: metaAnswer !== null, status: metaAnswer !== null ? 200 : 503, json: async () => metaAnswer };
+            return { ok: true, status: 200, json: async () => (url.includes('/subtitles/') ? { subtitles: subtitles[id] || [] } : { streams: streams[id] || [] }) };
+        });
+        const ask = (fetchImpl) => computeBadgeReport([{ url: 'https://t.test/stream/series/tt5%3A1%3A1.json', addon: {} }], fetchImpl, ['https://s.test/subtitles/series/tt5:1:1.json'], { videoId: 'tt5:1:1', metaUrl: 'https://m.test/meta/series/tt5.json' }, NOW);
+        const dub = torrent('Serie.S03E04.1080p.WEB-DL.DUBLADO\n👤 9');
+
+        test('só a temporada nova tem versão: a série aparece', async () => {
+            expect(await ask(site({ 'tt5:3:4': [dub] }))).toMatchObject({ badge: 'dub', failed: false });
+            // soma os dois episódios: legendado no 1º, dublado no último
+            expect((await ask(site({ 'tt5:1:1': [original], 'tt5:3:4': [dub] }, { 'tt5:1:1': [{ lang: 'pob' }] }))).badge).toBe('dub/leg');
+        });
+
+        test('só falta a legenda: diz em qual episódio', async () => {
+            const result = await ask(site({ 'tt5:3:4': [original] }));
+            expect(result).toMatchObject({ badge: null, missingSubtitles: true, missingId: 'tt5:3:4' });
+        });
+
+        test('1º episódio completo: nenhuma consulta a mais', async () => {
+            const fetchImpl = site({ 'tt5:1:1': [dual] }, { 'tt5:1:1': [{ lang: 'pob' }] });
+            expect((await ask(fetchImpl)).badge).toBe('dub/leg');
+            expect(fetchImpl.mock.calls.some(([url]) => url.includes('/meta/') || url.includes('3%3A4'))).toBe(false);
+        });
+
+        test('sem a lista de episódios, "nada" não é resposta definitiva', async () => {
+            expect(await ask(site({}, {}, null))).toMatchObject({ badge: null, failed: true });
+            expect(await ask(site({ 'tt5:1:1': [dub] }, {}, null))).toMatchObject({ badge: 'dub', failed: false });
+        });
+
+        test('o endereço da lista vem do addon que atende o id', async () => {
+            const cinemeta = { transportUrl: 'https://m.test/manifest.json', manifest: { id: 'cinemeta', name: 'Cinemeta', resources: ['catalog', 'meta'], types: ['movie', 'series'], idPrefixes: ['tt'] } };
+            const fetchImpl = site({ 'tt5:3:4': [dub] });
+            await expect(requestBadge([cinemeta, addon('fontes', 'stream')], 'series', 'tt5', fetchImpl, null)).resolves.toBe('dub');
+            expect(fetchImpl.mock.calls.map(([url]) => url)).toContain('https://m.test/meta/series/tt5.json');
+        });
+    });
+
     test('sem addon para perguntar, ou canal: não dá para conferir', () => {
         expect(checkable([addon('x', 'stream')], 'movie', 'tt1')).toBe(true);
         expect(checkable([addon('x', 'stream')], 'tv', 'tt1')).toBe(false);

@@ -115,9 +115,9 @@ const pickFeatured = (movies, series) => {
     return slides;
 };
 
-const readCache = (storage) => {
+const readCache = (storage, storageKey) => {
     try {
-        const parsed = JSON.parse(storage.getItem(STORAGE_KEY));
+        const parsed = JSON.parse(storage.getItem(storageKey));
         return parsed && typeof parsed === 'object' ? parsed : {};
     } catch (_) {
         return {};
@@ -133,8 +133,8 @@ const defaultStorage = () => {
 };
 
 /** O que já está guardado (mesmo vencido: é melhor mostrar algo e atualizar por trás). */
-const cachedHome = (storage = defaultStorage()) => {
-    const cache = storage ? readCache(storage) : {};
+const cachedHome = (storage = defaultStorage(), storageKey = STORAGE_KEY) => {
+    const cache = storage ? readCache(storage, storageKey) : {};
     const list = (key) => (Array.isArray(cache[key]) ? cache[key] : []);
     return { featured: list('featured'), popular: list('popular'), movies: list('movies'), series: list('series'), animes: list('animes'), fresh: typeof cache.t === 'number' && Date.now() - cache.t < TTL_MS };
 };
@@ -235,4 +235,4 @@ const loadHome = ({ fetchImpl = globalThis.fetch, storage = defaultStorage(), ye
     return pending;
 };
 
-module.exports = { ROW_SIZE, BANNER_SIZE, cachedHome, loadHome, recommendedFor, pickFeatured, pickPopular, pickRecent, toCard, toSlide };
+module.exports = { CINEMETA, MAX_ROW, ROW_SIZE, BANNER_SIZE, fetchMetas, translateSlides, interleave, cachedHome, loadHome, recommendedFor, pickFeatured, pickPopular, pickRecent, toCard, toSlide };

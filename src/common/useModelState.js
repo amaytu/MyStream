@@ -64,9 +64,8 @@ const share = (prev, next) => {
 const useModelState = ({ action, ...args }) => {
     const core = useCore();
     const routeActive = useRouteActive();
-    const [model, timeout, map, deps] = React.useMemo(() => {
-        return [args.model, args.timeout, args.map, args.deps];
-    }, []);
+    // valem os do primeiro render (quem chama passa objetos novos a cada vez)
+    const [[model, timeout, map, deps]] = React.useState(() => [args.model, args.timeout, args.map, args.deps]);
     const { getState } = useCoreSuspender();
     const [state, setState] = React.useReducer(
         (prevState, nextState) => shareObject(prevState, nextState, share),
@@ -80,12 +79,12 @@ const useModelState = ({ action, ...args }) => {
         if (action) {
             core.transport.dispatch(action, model);
         }
-    }, [action]);
+    }, [action, core.transport, model]);
     React.useEffect(() => {
         return () => {
             core.transport.dispatch({ action: 'Unload' }, model);
         };
-    }, []);
+    }, [core.transport, model]);
     React.useEffect(() => {
         let active = true;
         let request = 0;
@@ -117,7 +116,7 @@ const useModelState = ({ action, ...args }) => {
             onNewStateThrottled.cancel();
             core.off('state', onNewStateThrottled);
         };
-    }, [routeActive]);
+    }, [core, deps, map, model, routeActive, timeout]);
     return state;
 };
 

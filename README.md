@@ -51,7 +51,7 @@ Depois disso, o MyStream **se atualiza sozinho**: quando sai uma versão nova, a
    powershell -ExecutionPolicy Bypass -File scripts\install-tv.ps1
    ```
 
-   No macOS ou Linux: `bash scripts/install-tv.sh`.
+   No Linux: `bash scripts/install-tv.sh`.
 4. Na TV, aceite **Permitir depuração** quando aparecer. O app abre sozinho no fim.
 
 O passo a passo completo, inclusive para compilar o app, está em [docs/INSTALAR-NA-TV.md](docs/INSTALAR-NA-TV.md).

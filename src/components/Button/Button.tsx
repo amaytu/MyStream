@@ -32,9 +32,10 @@ const Button = forwardRef(({ className, href, disabled, children, onLongPress, o
     const to = typeof href === 'string' && href.startsWith('#/') && typeof props.download !== 'string' ? href.slice(1) : null;
     const component: React.ElementType = to !== null ? Link : typeof href === 'string' && href.length > 0 ? 'a' : 'div';
 
+    const { onKeyDown: onKeyDownProp, onMouseDown: onMouseDownProp } = props;
     const onKeyDown = useCallback((event: React.KeyboardEvent<HTMLDivElement>) => {
-        if (typeof props.onKeyDown === 'function') {
-            props.onKeyDown(event);
+        if (typeof onKeyDownProp === 'function') {
+            onKeyDownProp(event);
         }
 
         const space = activateOnSpace && event.key === ' ';
@@ -46,11 +47,11 @@ const Button = forwardRef(({ className, href, disabled, children, onLongPress, o
                 event.currentTarget.click();
             }
         }
-    }, [props.onKeyDown, activateOnSpace]);
+    }, [onKeyDownProp, activateOnSpace]);
 
     const onMouseDown = useCallback((event: React.MouseEvent<HTMLDivElement>) => {
-        if (typeof props.onMouseDown === 'function') {
-            props.onMouseDown(event);
+        if (typeof onMouseDownProp === 'function') {
+            onMouseDownProp(event);
         }
 
         // @ts-expect-error: Property 'buttonBlurPrevented' does not exist on type 'MouseEvent'.
@@ -60,7 +61,7 @@ const Button = forwardRef(({ className, href, disabled, children, onLongPress, o
                 document.activeElement.blur();
             }
         }
-    }, [props.onMouseDown]);
+    }, [onMouseDownProp]);
 
     return createElement(
         component,

@@ -10,6 +10,7 @@ const useMediaSession = (
     onNextVideoRequested: () => void,
 ) => {
     const { shell } = usePlatform();
+    const { active: shellActive, send: shellSend } = shell;
 
     useEffect(() => {
         if (!('audioSession' in navigator)) return;
@@ -27,8 +28,8 @@ const useMediaSession = (
             navigator.mediaSession.playbackState = playbackState;
         }
 
-        if (shell.active) {
-            shell.send('media.status', {
+        if (shellActive) {
+            shellSend('media.status', {
                 paused: !videoState.loaded || !!videoState.paused,
             });
         }
@@ -38,9 +39,8 @@ const useMediaSession = (
                 navigator.mediaSession.playbackState = 'none';
             }
         };
-    }, [videoState.paused, videoState.loaded]);
+    }, [videoState.paused, videoState.loaded, shellActive, shellSend]);
 
-    const { active: shellActive, send: shellSend } = shell;
     useEffect(() => {
         return () => {
             if (shellActive) {
@@ -84,14 +84,14 @@ const useMediaSession = (
             });
         }
 
-        if (shell.active) {
-            shell.send('media.metadata', {
+        if (shellActive) {
+            shellSend('media.metadata', {
                 title,
                 artist,
                 artUrl: imageUrl,
             });
         }
-    }, [metadata, loaded]);
+    }, [metadata, loaded, shellActive, shellSend]);
 
     // Callbacks
     useEffect(() => {

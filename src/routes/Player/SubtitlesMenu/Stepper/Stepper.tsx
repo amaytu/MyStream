@@ -40,10 +40,10 @@ const Stepper = ({ className, label, value, unit, step, min, max, disabled, acce
     const interval = useInterval(SUBTITLES_DELAY_REPEAT_INTERVAL_MS);
     const timeout = useTimeout(SUBTITLES_DELAY_REPEAT_DELAY_MS);
 
-    const cancel = () => {
+    const cancel = useCallback(() => {
         interval.cancel();
         timeout.cancel();
-    };
+    }, [interval, timeout]);
 
     const decreaseDisabled = useMemo(() => {
         return disabled || typeof value !== 'number' || (typeof min === 'number' && value <= min);
@@ -79,7 +79,7 @@ const Stepper = ({ className, label, value, unit, step, min, max, disabled, acce
             repeatValue = clamp(repeatValue + direction * step * multiplier, min, max);
             onChange(repeatValue);
         }));
-    }, [accelerate, max, min, onChange, step, updateValue]);
+    }, [accelerate, cancel, interval, max, min, onChange, step, timeout, updateValue]);
 
     const onDecrementMouseDown = useCallback(() => {
         startRepeating(-1);
@@ -88,7 +88,7 @@ const Stepper = ({ className, label, value, unit, step, min, max, disabled, acce
     const onDecrementMouseUp = useCallback(() => {
         cancel();
         if (!accelerate || !hasRepeated.current) updateValue(-step);
-    }, [accelerate, step, updateValue]);
+    }, [accelerate, cancel, step, updateValue]);
 
     const onIncrementMouseDown = useCallback(() => {
         startRepeating(1);
@@ -97,7 +97,7 @@ const Stepper = ({ className, label, value, unit, step, min, max, disabled, acce
     const onIncrementMouseUp = useCallback(() => {
         cancel();
         if (!accelerate || !hasRepeated.current) updateValue(step);
-    }, [accelerate, step, updateValue]);
+    }, [accelerate, cancel, step, updateValue]);
 
     useEffect(() => {
         localValue.current = value;

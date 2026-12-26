@@ -29,12 +29,21 @@ const TABS = [
     { id: 'library', label: 'Assistir mais tarde', href: '/library' },
     { id: 'settings', label: 'Ajustes', href: '/settings' },
 ];
+// Perfil infantil: sem as listas gerais (Séries, Animes e Temas quase não têm o que mostrar lá)
+const KIDS_TABS = [
+    { id: 'search', label: 'Buscar', href: '/search' },
+    { id: 'board', label: 'Início', href: '/' },
+    { id: 'movies', label: 'Filmes', href: catalogHref('movie', 'Family') },
+    { id: 'library', label: 'Assistir mais tarde', href: '/library' },
+    { id: 'settings', label: 'Ajustes', href: '/settings' },
+];
 const NAV_LABEL = 'Menu principal';
 const SWITCH_LABEL = 'Trocar perfil';
 const FOCUSABLE = '[tabindex]:not([tabindex="-1"]), a[href]:not([tabindex="-1"]), button:not([tabindex="-1"])';
 
-const getSelectedTab = (route: string | undefined, pathname: string, search: string) => {
+const getSelectedTab = (route: string | undefined, pathname: string, search: string, kids: boolean) => {
     if (route === 'discover') {
+        if (kids) return 'movies';
         if (pathname.includes('anime-kitsu')) return 'animes';
         if (search.includes('genre=')) return 'themes'; // catálogo aberto a partir de Temas
         if (pathname.includes('/movie/top')) return 'movies';
@@ -88,8 +97,9 @@ const MainNavBars = memo(({ className, route, children }: Props) => {
     const isHome = route === 'board';
     const contentFallback = React.useCallback(() => (isHome ? null : firstVisible(contentRef.current)), [isHome]);
     useFocusMemory(contentRef, routeActive, contentFallback);
-    const selected = getSelectedTab(route, pathname, search);
     const profile = React.useMemo(activeProfile, [routeActive]);
+    const kids = profile?.kids === true;
+    const selected = getSelectedTab(route, pathname, search, kids);
 
     // Escolheu um item do menu: o foco vai para o conteúdo assim que o primeiro item surgir
     // (o catálogo ainda carregando deixava o foco perdido e o 1º ◀ ou OK só servia para achá-lo;
@@ -194,7 +204,7 @@ const MainNavBars = memo(({ className, route, children }: Props) => {
                         null
                 }
                 <div className={styles['items']}>
-                    {TABS.map((tab) => (
+                    {(kids ? KIDS_TABS : TABS).map((tab) => (
                         <Button
                             key={tab.id}
                             className={classnames(styles['item'], { [styles['selected']]: tab.id === selected })}

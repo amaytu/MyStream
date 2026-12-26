@@ -28,7 +28,7 @@ const ContinueWatchingItem = ({ _id, notifications, ...props }) => {
                 }
             });
         }
-    }, [_id]);
+    }, [_id, core.transport]);
 
     // MyStream: com foco, o cartão mostra a cena do episódio em que parou
     const { deepLinks, poster, posterShape } = props;

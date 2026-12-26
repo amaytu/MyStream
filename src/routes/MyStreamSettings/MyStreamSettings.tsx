@@ -7,7 +7,7 @@ import MainNavBars from 'stremio/components/MainNavBars';
 import { getAudioPreference, setAudioPreference, clearTitleChoices, getMaxQuality, setMaxQuality } from 'stremio/services/AutoSource';
 import { clearBadges } from 'stremio/services/AudioBadges/audioBadges';
 import PcBoost from './PcBoost';
-import { bridge as updateBridge, readStatus as readUpdate, describe as describeUpdate } from 'stremio/services/AppUpdate';
+import { bridge as updateBridge, readStatus as readUpdate, describe as describeUpdate, canInstall } from 'stremio/services/AppUpdate';
 import GoogleAccount from './GoogleAccount';
 import SubtitleAccounts from './SubtitleAccounts';
 import { listProfiles, initialOf } from 'stremio/services/Profiles';
@@ -33,6 +33,7 @@ const TEXT = {
     switchProfile: 'Trocar perfil',
     aboutTitle: 'Sobre',
     checkUpdate: 'Procurar atualização',
+    checkingUpdate: 'Procurando…',
     installUpdate: (version: string) => `Atualizar para ${version}`,
     about: (version: string, commit: string) => `MyStream ${version} (${commit}). Software livre (GPL-2.0), baseado no Stremio Web.`,
 };
@@ -80,7 +81,7 @@ const ChoiceRow = <T extends string>({ title, hint, options, value, onSelect, fi
 );
 
 // Ajustes do MyStream: só o que faz sentido na TV (sem conta, Trakt, addons ou atalhos).
-type UpdateStatus = { state: string, current: string, latest: string | null, progress: number, error?: string } | null;
+type UpdateStatus = { state: string, current: string, latest: string | null, newer?: boolean, progress: number, lastCheckAt?: number, error?: string } | null;
 
 // Sobre: versão instalada, situação da atualização e o botão para procurar/instalar
 const useUpdate = () => {
@@ -198,10 +199,10 @@ const MyStreamSettings = () => {
                         update.available &&
                         <div className={styles['choices']}>
                             {
-                                update.status !== null && update.status.latest && update.status.latest !== update.status.current && ['available', 'ready', 'error'].includes(update.status.state) ?
-                                    <Button className={classNames(styles['choice'], styles['on'])} onClick={update.install}>{TEXT.installUpdate(update.status.latest)}</Button>
+                                canInstall(update.status) ?
+                                    <Button className={classNames(styles['choice'], styles['on'])} onClick={update.install}>{TEXT.installUpdate(update.status?.latest ?? '')}</Button>
                                     :
-                                    <Button className={styles['choice']} disabled={update.status?.state === 'checking' || update.status?.state === 'downloading'} onClick={update.check}>{TEXT.checkUpdate}</Button>
+                                    <Button className={styles['choice']} disabled={update.status?.state === 'checking' || update.status?.state === 'downloading'} onClick={update.check}>{update.status?.state === 'checking' ? TEXT.checkingUpdate : TEXT.checkUpdate}</Button>
                             }
                         </div>
                     }

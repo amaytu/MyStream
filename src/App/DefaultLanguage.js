@@ -41,7 +41,7 @@ const DefaultLanguage = () => {
                 args: { ...profile.settings, interfaceLanguage: LANGUAGE },
             },
         });
-    }, [profile.settings]);
+    }, [core.transport, profile.settings]);
 
     return null;
 };

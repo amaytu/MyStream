@@ -127,7 +127,7 @@ const ControlBar = React.forwardRef(({
             return;
         }
         chromecast.transport.requestSession();
-    }, [castButtonDisabled, platform.shell.active, shellCastSupported, onToggleCastDevicesMenu]);
+    }, [chromecast, castButtonDisabled, platform.shell.active, shellCastSupported, onToggleCastDevicesMenu]);
     React.useEffect(() => {
         if (typeof onButtonsMenuOpenChanged === 'function') {
             onButtonsMenuOpenChanged(buttonsMenuOpen && buttonsMenuCollapsed);
@@ -141,7 +141,7 @@ const ControlBar = React.forwardRef(({
         return () => {
             chromecast.off('stateChanged', onStateChanged);
         };
-    }, []);
+    }, [chromecast]);
     return (
         <div ref={ref} {...props} onTouchStart={props.onMouseOver} onTouchMove={props.onMouseMove} onTouchEnd={onTouchEnd} className={classnames(className, styles['control-bar-container'])}>
             <SeekBar

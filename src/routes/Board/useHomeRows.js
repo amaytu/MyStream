@@ -9,6 +9,7 @@
 const React = require('react');
 const { recommendationsFor, cachedRecommendations } = require('stremio/services/Recommendations');
 const { cachedHome, loadHome, recommendedFor, ROW_SIZE, BANNER_SIZE } = require('stremio/services/HomeCatalogs');
+const { cachedKidsHome, loadKidsHome } = require('stremio/services/HomeCatalogs/kids');
 
 const MAX_SEEDS = 2;
 
@@ -36,13 +37,13 @@ const useBecauseYouWatched = (continueWatching) => {
  * guardado e atualiza por trás para a próxima visita (nada troca enquanto você navega); na
  * primeira abertura, mostra assim que chegar.
  */
-const useHomeCatalogs = () => {
-    const [home, setHome] = React.useState(() => cachedHome());
+const useHomeCatalogs = (kids) => {
+    const [home, setHome] = React.useState(() => (kids ? cachedKidsHome() : cachedHome()));
     React.useEffect(() => {
         const empty = home.featured.length === 0 && home.movies.length === 0;
         if (home.fresh) return;
         let alive = true;
-        loadHome().then((fresh) => {
+        (kids ? loadKidsHome() : loadHome()).then((fresh) => {
             if (alive && empty) setHome({ ...fresh, fresh: true });
         });
         return () => {
