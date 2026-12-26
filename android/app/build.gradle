@@ -82,6 +82,8 @@ dependencies {
     implementation 'androidx.core:core:1.12.0'
     // Player nativo: decodifica AC3/E-AC3/DTS no hardware da TV (o WebView não toca esses áudios)
     implementation 'androidx.media3:media3-exoplayer:1.6.1'
+    // HLS (.m3u8): formato de várias fontes de vídeo pronto (FrostStream)
+    implementation 'androidx.media3:media3-exoplayer-hls:1.6.1'
     implementation 'androidx.media3:media3-ui:1.6.1'
     // QR code da tela "Entrar com Google" (só o codificador, sem câmera)
     implementation 'com.google.zxing:core:3.5.3'

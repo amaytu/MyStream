@@ -11,8 +11,8 @@ const { markAdCopies } = require('./adCopies');
 // fonte que não responde em 1,5 s já é lenta demais para começar rápido
 const DEFAULT_PROBE = { candidates: 3, timeoutMs: 1500 };
 
-// Addons que não podem ser medidos: o link do FrostStream é da conta da pessoa (plays contados) e
-// respondeu 410 ao player depois de medido. O primeiro acesso ao link tem que ser o do player.
+// Addons que não são medidos: o link do FrostStream é da conta da pessoa, com plays contados; abrir
+// o link só para medir pode gastar um.
 const NEVER_PROBE = ['com.froststream'];
 
 // Mede o tempo até o primeiro byte pedindo só 1 byte do arquivo.

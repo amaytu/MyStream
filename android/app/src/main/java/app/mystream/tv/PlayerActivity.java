@@ -188,6 +188,7 @@ public class PlayerActivity extends Activity {
 
     // troca automática de fonte
     private final androidx.media3.datasource.DefaultHttpDataSource.Factory http = new androidx.media3.datasource.DefaultHttpDataSource.Factory();
+    private final HlsRedirect hls = new HlsRedirect();
     private final java.util.ArrayList<String> fallbackUrls = new java.util.ArrayList<>();
     private boolean sourceReady;
     private long sourceStartedAt;
@@ -303,6 +304,7 @@ public class PlayerActivity extends Activity {
                         new androidx.media3.datasource.DefaultDataSource.Factory(this, http
                                 .setConnectTimeoutMs(15000)
                                 .setReadTimeoutMs(45000)
+                                .setTransferListener(hls)
                                 .setAllowCrossProtocolRedirects(true))))
                 // pausa quando outro app (ou o Assistente) toma o áudio e quando o fone desconecta
                 .setAudioAttributes(new androidx.media3.common.AudioAttributes.Builder()
@@ -771,6 +773,12 @@ public class PlayerActivity extends Activity {
             handler.postDelayed(() -> {
                 if (retrying.equals(url)) prepare(currentSubtitle, position, playStarted || !showSubtitles);
             }, 3000);
+            return;
+        }
+        // o link não dizia que era HLS (só o endereço para onde ele redireciona): abre como HLS
+        if (exception.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED && hls.playlistFor(url) == null && hls.accept(url)) {
+            android.util.Log.i("MyStreamPlayer", "a fonte é HLS; abrindo a lista");
+            prepare(currentSubtitle, playStarted ? player.getCurrentPosition() : startMs, playStarted || !showSubtitles);
             return;
         }
         if (!fallbackUrls.isEmpty()) {
@@ -1346,7 +1354,9 @@ public class PlayerActivity extends Activity {
         // Referer/User-Agent que este link pede (vazio para os outros); vale também para os
         // redirecionamentos e os pedaços do HLS
         http.setDefaultRequestProperties(StreamHeaders.of(url));
-        MediaItem.Builder item = new MediaItem.Builder().setUri(Uri.parse(url));
+        String playlist = hls.playlistFor(url);
+        MediaItem.Builder item = new MediaItem.Builder().setUri(Uri.parse(playlist != null ? playlist : url));
+        if (playlist != null) item.setMimeType(androidx.media3.common.MimeTypes.APPLICATION_M3U8);
         if (subtitle != null) {
             item.setSubtitleConfigurations(java.util.Collections.singletonList(
                     new MediaItem.SubtitleConfiguration.Builder(Uri.fromFile(subtitle.file))
