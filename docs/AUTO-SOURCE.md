@@ -30,7 +30,7 @@ Detalhes ──► [Dublado | Legendado] ──► Episódio / Assistir
 | Latência medida | < 0,5 s +30 · < 1,5 s +15 · < 3 s 0 · lenta −30 · sem resposta −200. |
 | Fora sempre | Gravação de cinema (CAM, TS, telecine, screener) e torrent-isca (`readme.mkv`). |
 | Propaganda gravada na imagem | −250: fica atrás de todas as limpas, mas não sai da lista (às vezes é a única dublada). Detalhes abaixo. |
-| Penalidades | HDR em tela SDR −20, arquivo > 20 GB −20. |
+| Penalidades | HDR em tela SDR −20, arquivo > 20 GB −20, vídeo pronto acima de 6 GB até −20, só áudio indiano (HdHub) −250. |
 
 O resultado é uma **lista ordenada**: o primeiro toca, os demais ficam prontos como fallback.
 
@@ -61,7 +61,11 @@ Alguns links só abrem com `Referer`/`User-Agent` certos. O padrão do Stremio �
 
 ### Embutidos (sem conta nem chave)
 
-`src/App/defaultAddonRules.js` completa a lista do build com Torrentio, TorrentsDB, FenixFlix, Mico-Leão Dublado e OpenSubtitles v3. Se `default-addons.json` já traz o mesmo endereço com outra configuração, vale a dele.
+`src/App/defaultAddonRules.js` completa a lista do build com Torrentio, TorrentsDB, FenixFlix, Mico-Leão Dublado, HdHub e OpenSubtitles v3. Se `default-addons.json` já traz o mesmo endereço com outra configuração, vale a dele.
+
+**HdHub** (`hdHub.js`): vídeo pronto com áudio original, só para o **legendado**; não tem português. Os links do HubCloud, HubDrive e Google são descartados (abrem uma página, não o vídeo), arquivo só com áudio indiano fica por último, e ele não entra nas consultas de fundo.
+
+Exigem conta, então só entram pelo `default-addons.json` de cada pessoa: PenguPlay, BestCine, Sessão Fechada e LAT-ADD (este em espanhol).
 
 Testados em dez/2026 e deixados de fora: FrostStream (exige conta: a URL de cada pessoa vai no `default-addons.json` dela; com conta, achou dublado em 71 de 118 títulos, só 5 que os outros não tinham), CineTorrent (vazio em 4 títulos), IracemaFlix (responde em até 11 s e não diz o áudio), Peerflix (espanhol), Comet (recusou), ThePirateBay+ (não respondeu).
 

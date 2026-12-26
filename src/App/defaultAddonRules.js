@@ -25,6 +25,8 @@ const BUILT_IN = [
     { name: 'TorrentsDB', transportUrl: 'https://torrentsdb.com/manifest.json' },
     { name: 'FenixFlix', transportUrl: 'https://fenixflix.fenixhub.online/manifest.json' },
     { name: 'Mico-Leão Dublado', transportUrl: 'https://27a5b2bfe3c0-stremio-brazilian-addon.baby-beamup.club/manifest.json' },
+    // o trecho longo é a configuração pública do catálogo (qualidades e ordem), sem chave de ninguém
+    { name: 'HdHub', transportUrl: 'https://hdhub.thevolecitor.qzz.io/eyJ0b3Jib3giOiJ1bnNldCIsInF1YWxpdGllcyI6IjIxNjBwLDEwODBwLDcyMHAiLCJzb3J0IjoiZGVzYyJ9/manifest.json' },
     { name: 'OpenSubtitles v3', transportUrl: 'https://opensubtitles-v3.strem.io/manifest.json' },
 ];
 

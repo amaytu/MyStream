@@ -1,6 +1,7 @@
 // Copyright (C) 2026 MyStream contributors — GPL-2.0
 
 const { saysAds } = require('./adCopies');
+const { isWebPage, onlyIndianAudio } = require('./hdHub');
 
 // Extrai características de um stream a partir do que os addons escrevem em name/title/description.
 // Os addons não seguem um padrão, então tudo aqui é heurística tolerante.
@@ -128,7 +129,8 @@ const parseStream = (stream, addon = {}) => {
         videoSite,
         // propaganda gravada na imagem: toca só se não houver outra
         ads: saysAds(text),
-        fake: FAKE.test(text),
+        fake: FAKE.test(text) || isWebPage(addonId, stream.url),
+        indianOnly: onlyIndianAudio(addonId, text),
         hevc: /\b(x265|h\.?265|hevc)\b/.test(text),
         av1: /\bav1\b/.test(text),
         hdr: /\b(hdr10\+?|hdr|dolby ?vision|dovi|dv)\b/.test(text),

@@ -47,10 +47,15 @@ const swarmPoints = (p) => {
     return -Math.min(20, gb * 4 * ((SMALL_SWARM - p.seeders) / SMALL_SWARM));
 };
 
+// Vídeo pronto muito grande (o HdHub tem 1080p de 19 GB) trava no Wi-Fi da TV: até -20, para a
+// cópia menor da mesma resolução ganhar.
+const COMFORTABLE_GB = 6;
+const directPoints = (p) => (p.sizeMb === null ? 0 : -Math.min(20, Math.max(0, p.sizeMb / 1024 - COMFORTABLE_GB) * 2));
+
 const speedPoints = (p, device) => {
     if (p.local === 'file') return PC_FILE_POINTS;
     if (p.local === 'boost') return p.seeders === 0 ? -Infinity : PC_BOOST_POINTS + torrentPoints(p.seeders);
-    if (p.kind === 'http') return p.cached ? 60 : 40;
+    if (p.kind === 'http') return (p.cached ? 60 : 40) + directPoints(p);
     if (p.kind === 'torrent') {
         if (!device.torrents) return -Infinity;
         if (p.seeders === 0) return -Infinity;
@@ -61,6 +66,8 @@ const speedPoints = (p, device) => {
 
 // Maior que qualquer diferença entre fontes: a cópia com propaganda fica atrás de todas as limpas.
 const AD_COPY_POINTS = 250;
+// mesma ideia: só dublagem indiana fica atrás de tudo que tem o áudio original
+const INDIAN_ONLY_POINTS = 250;
 
 const compatibilityPoints = (p, device) => {
     let points = 0;
@@ -80,6 +87,7 @@ const compatibilityPoints = (p, device) => {
     // áudio que o player desta TV não decodifica (ex.: AC3/DTS no navegador) = vídeo mudo
     if (p.audioCodec && device.audio && device.audio[p.audioCodec] === false) return -Infinity;
     if (p.ads) points -= AD_COPY_POINTS;
+    if (p.indianOnly) points -= INDIAN_ONLY_POINTS;
     if (p.hdr && !device.hdr) points -= 20; // toca, mas com cores lavadas
     if (p.sizeMb !== null && p.sizeMb > 20 * 1024) points -= 20; // arquivos gigantes demoram para bufferizar
     return points;

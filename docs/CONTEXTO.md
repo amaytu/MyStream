@@ -1,4 +1,4 @@
-# MyStream — contexto do projeto (26/12/2026, versão 1.6.0)
+# MyStream — contexto do projeto (26/12/2026, versão 1.6.1)
 
 > Para retomar o trabalho em outra sessão ou ferramenta: o que é o projeto, as regras, como está e o que falta. Os detalhes ficam nos documentos citados.
 
@@ -41,7 +41,7 @@
 | Regras do player e das listas | [FUNCOES-TV.md](FUNCOES-TV.md) |
 | PC Boost (o PC baixa e a TV assiste). Parado: não está em uso | [PC-BOOST.md](PC-BOOST.md) |
 
-**Fontes embutidas** (sem conta): Torrentio, TorrentsDB, FenixFlix, Mico-Leão Dublado e OpenSubtitles v3 (`src/App/defaultAddonRules.js`). Brazuca e FrostStream entram pelo `config/default-addons.json` e ficam fora das consultas de fundo: o primeiro tem 5 consultas por dia, o segundo bloqueia quem consulta em série.
+**Fontes embutidas** (sem conta): Torrentio, TorrentsDB, FenixFlix, Mico-Leão Dublado, HdHub e OpenSubtitles v3 (`src/App/defaultAddonRules.js`). Brazuca e FrostStream entram pelo `config/default-addons.json` e ficam fora das consultas de fundo: o primeiro tem 5 consultas por dia, o segundo bloqueia quem consulta em série.
 
 ## 5. Rodar, testar e publicar
 

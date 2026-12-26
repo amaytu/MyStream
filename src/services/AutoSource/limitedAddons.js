@@ -13,11 +13,15 @@
 // mesmos addons, do mesmo endereço de internet. O FrostStream (conta pessoal) também: ele responde
 // 403 "Acesso permanentemente bloqueado" a parte das consultas em série (dez/2026), e a conferência
 // dos cartões são centenas. Um addon que responde 429 a uma consulta de fundo sai delas por 12 h.
+// O HdHub fica de fora por ser mantido por doações e às vezes levar 8 s: ele nunca tem dublado, e
+// para o selo "legendado" os torrents já bastam.
+
+const { ADDON_ID: HDHUB } = require('./hdHub');
 
 const STORAGE_KEY = 'mystream.limitedAddons';
 const PAUSE_MS = 12 * 60 * 60 * 1000;
 // ids de manifesto com cota pequena, ou que bloqueiam quem consulta muito
-const SMALL_QUOTA = ['com.stremio.brazuca.addon', 'com.froststream'];
+const SMALL_QUOTA = ['com.stremio.brazuca.addon', 'com.froststream', HDHUB];
 // pergunta aos addons acima pelo mesmo endereço de internet
 const FORWARDS = ['community.mystream.boost'];
 
